@@ -3,7 +3,6 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
-use Illuminate\Support\Facades\ParallelTesting;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -16,7 +15,7 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUpBeforeClass();
 
-        if (ParallelTesting::inParallel() && ! ParallelTesting::token()) {
+        if (! empty($_SERVER['LARAVEL_PARALLEL_TESTING']) && empty($_SERVER['TEST_TOKEN'])) {
             $_SERVER['TEST_TOKEN'] = uniqid('', true).'_'.getmypid();
         }
     }
