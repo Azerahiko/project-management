@@ -215,7 +215,7 @@ class User extends Authenticatable
     public function projects(): BelongsToMany
     {
         return $this->belongsToMany(Project::class, 'project_members')
-            ->withPivot('role', 'joined_at')
+            ->withPivot('role', 'project_role', 'specialization', 'joined_at')
             ->withTimestamps()
             ->using(ProjectMember::class);
     }
@@ -243,7 +243,7 @@ class User extends Authenticatable
      */
     public function getProjectRole(Project $project): ?ProjectRole
     {
-        return $this->projectMemberships()->where('project_id', $project->id)->first()?->role;
+        return $this->projectMemberships()->where('project_id', $project->id)->first()?->project_role;
     }
 
     /**

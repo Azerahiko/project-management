@@ -39,12 +39,14 @@ use Illuminate\Support\Carbon;
  * @property bool|null $can_delete
  * @property bool|null $can_restore
  * @property bool|null $can_force_delete
+ * @property bool|null $can_review
  */
 #[Fillable([
     'project_id',
     'title',
     'description',
     'status',
+    'review_status',
     'priority',
     'assignee_id',
     'creator_id',
@@ -136,6 +138,17 @@ class Task extends Model
     {
         if ($user->hasRole('administrator')) {
             return $query;
+        }
+
+        // Reviewer sees own tasks in REVIEW only (filter restored)
+        if ($user->hasRole('reviewer')) {
+            return $query->where('assignee_id', $user->id)
+                ->where('status', TaskStatus::REVIEW);
+        }
+
+        // Developer sees only assigned tasks (Tugas Saya)
+        if ($user->hasRole('developer') && ! $user->hasRole('project_manager')) {
+            return $query->where('assignee_id', $user->id);
         }
 
         return $query->where(function ($q) use ($user) {
@@ -234,12 +247,18 @@ class Task extends Model
     /**
      * Mark task as completed.
      */
-    public function markCompleted(): void
+    public function markCompleted(?string $reviewStatus = null): void
     {
-        $this->update([
+        $attributes = [
             'status' => TaskStatus::DONE,
             'completed_at' => now(),
-        ]);
+        ];
+
+        if ($reviewStatus !== null) {
+            $attributes['review_status'] = $reviewStatus;
+        }
+
+        $this->update($attributes);
     }
 
     /**

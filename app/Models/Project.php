@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ProjectPriority;
 use App\Enums\ProjectRole;
 use App\Enums\ProjectStatus;
+use App\Enums\TaskStatus;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -90,7 +91,7 @@ class Project extends Model
     public function members(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'project_members')
-            ->withPivot('role', 'joined_at')
+            ->withPivot('role', 'project_role', 'specialization', 'joined_at')
             ->withTimestamps()
             ->using(ProjectMember::class);
     }
@@ -116,7 +117,7 @@ class Project extends Model
             ->whereHas('roles', function ($roleQuery) {
                 $roleQuery->where('name', 'client');
             })
-            ->withPivot('role')
+            ->withPivot('role', 'project_role', 'specialization')
             ->using(ProjectMember::class);
     }
 
@@ -131,6 +132,18 @@ class Project extends Model
     }
 
     /**
+     * Get unfinished tasks for the project (excluding DONE).
+     *
+     * @return HasMany<Task, $this>
+     */
+    public function activeTasks(): HasMany
+    {
+        return $this->hasMany(Task::class)
+            ->where('status', '!=', TaskStatus::DONE)
+            ->orderByRaw("CASE status WHEN 'in_progress' THEN 1 WHEN 'review' THEN 2 WHEN 'todo' THEN 3 ELSE 4 END");
+    }
+
+    /**
      * Get all files uploaded to the project.
      *
      * @return HasMany<File, $this>
@@ -138,6 +151,16 @@ class Project extends Model
     public function files(): HasMany
     {
         return $this->hasMany(File::class);
+    }
+
+    /**
+     * Get all comments for the project.
+     *
+     * @return HasMany<ProjectComment, $this>
+     */
+    public function comments(): HasMany
+    {
+        return $this->hasMany(ProjectComment::class);
     }
 
     /**
@@ -153,7 +176,7 @@ class Project extends Model
      */
     public function getMemberRole(User $user): ?ProjectRole
     {
-        return $this->projectMembers()->where('user_id', $user->id)->first()?->role;
+        return $this->projectMembers()->where('user_id', $user->id)->first()?->project_role;
     }
 
     /**
