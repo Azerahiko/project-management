@@ -104,6 +104,7 @@ jobs:
           DB_USERNAME: project_management
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           LARAVEL_PARALLEL_TESTING_RECREATE_DATABASES: true
+          LARAVEL_PARALLEL_TESTING: true
 
   lint:
     runs-on: ubuntu-latest
