@@ -103,6 +103,7 @@ jobs:
           DB_DATABASE: project_management_test
           DB_USERNAME: project_management
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          MAIL_MAILER: array
 
   lint:
     runs-on: ubuntu-latest
