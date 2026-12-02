@@ -2,907 +2,314 @@
 
 namespace Database\Seeders;
 
-use App\Enums\ProjectPriority;
-use App\Enums\ProjectRole;
-use App\Enums\ProjectStatus;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Models\Project;
-use App\Models\ProjectMember;
 use App\Models\Task;
 use App\Models\TaskActivity;
 use App\Models\TaskComment;
 use App\Models\User;
-use App\Notifications\ProjectMemberAdded;
 use App\Notifications\TaskAssigned;
-use App\Notifications\TaskCommentAdded;
 use App\Notifications\TaskStatusChanged;
+use App\Services\NotificationSender;
+use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 
 class DummyDataSeeder extends Seeder
 {
+    use WithoutModelEvents;
+
     /**
-     * Seed dummy tasks, activities, and comments for realistic dashboard, calendar, and timeline data.
+     * Seed 18 tugas (6 skenario alur kerja per proyek) pada 3 proyek ProjectSeeder.
+     * Aman dijalankan ulang: activities & comments lama dibersihkan sebelum timeline baru.
+     * Tidak ada faker acak untuk data alur kerja inti; timestamp ditentukan secara eksplisit.
      */
     public function run(): void
     {
         $admin = User::where('email', 'admin@example.com')->first();
         if (! $admin) {
-            $this->command?->warn('Admin user not found, please run AdminUserSeeder first.');
+            $this->command?->warn('Admin user not found, run AdminUserSeeder first.');
 
             return;
         }
 
-        $budi = User::where('email', 'project.manager@example.com')->first()
-            ?? User::where('email', 'pm@example.com')->first()
-            ?? $admin;
+        $budi = User::where('email', 'pm@example.com')->first();
+        $siti = User::where('email', 'pm2@example.com')->first();
+        $dewi = User::where('email', 'reviewer@example.com')->first();
+        $agus = User::where('email', 'reviewer2@example.com')->first();
+        $rina = User::where('email', 'frontend@example.com')->first();
+        $dimas = User::where('email', 'backend@example.com')->first();
+        $andi = User::where('email', 'developer@example.com')->first();
+        $fani = User::where('email', 'uiux@example.com')->first();
 
-        $siti = $budi;
-        $andi = User::where('email', 'developer@example.com')->first() ?? $admin;
-        $dewi = User::where('email', 'reviewer@example.com')->first() ?? $admin;
-
-        $allUsers = [$admin, $budi, $siti, $andi, $dewi];
-
-        // 1. Project: Redesain Website Perusahaan
-        $project1 = Project::updateOrCreate(
-            ['name' => 'Redesain Website Perusahaan'],
+        $projects = [
             [
-                'description' => 'Modernisasi antarmuka portal korporat, peningkatan performa SEO, dan integrasi katalog produk digital.',
-                'status' => ProjectStatus::ACTIVE,
-                'priority' => ProjectPriority::HIGH,
-                'start_date' => Carbon::now()->startOfMonth()->subDays(7),
-                'end_date' => Carbon::now()->startOfMonth()->addMonths(2),
-                'owner_id' => $admin->id,
-            ]
-        );
-
-        foreach ([$admin, $budi, $siti, $andi, $dewi] as $u) {
-            $memberRole = match ($u->name) {
-                'Rina Developer' => ProjectRole::FRONTEND,
-                'Dimas Backend' => ProjectRole::BACKEND,
-                'Eko Fullstack' => ProjectRole::FULLSTACK,
-                'Fani UI/UX' => ProjectRole::UI_UX,
-                default => ProjectRole::FRONTEND,
-            };
-
-            ProjectMember::updateOrCreate(
-                ['project_id' => $project1->id, 'user_id' => $u->id],
-                ['role' => $u->id === $admin->id ? ProjectRole::OWNER : $memberRole, 'joined_at' => now()]
-            );
-        }
-
-        // 2. Project: Sistem Manajemen Inventaris & Logistik
-        $project2 = Project::updateOrCreate(
-            ['name' => 'Sistem Manajemen Inventaris & Logistik'],
-            [
-                'description' => 'Platform pergudangan otomatis dengan barcode scanner, pelacakan stok real-time, dan laporan opname terpadu.',
-                'status' => ProjectStatus::ACTIVE,
-                'priority' => ProjectPriority::MEDIUM,
-                'start_date' => Carbon::now()->startOfMonth()->subDays(12),
-                'end_date' => Carbon::now()->startOfMonth()->addMonths(3),
-                'owner_id' => $budi->id,
-            ]
-        );
-
-        foreach ([$admin, $budi, $siti, $andi, $dewi] as $u) {
-            $memberRole = match ($u->name) {
-                'Rina Developer' => ProjectRole::FRONTEND,
-                'Dimas Backend' => ProjectRole::BACKEND,
-                'Eko Fullstack' => ProjectRole::FULLSTACK,
-                'Fani UI/UX' => ProjectRole::UI_UX,
-                default => ProjectRole::FRONTEND,
-            };
-
-            ProjectMember::updateOrCreate(
-                ['project_id' => $project2->id, 'user_id' => $u->id],
-                ['role' => $u->id === $budi->id ? ProjectRole::OWNER : $memberRole, 'joined_at' => now()]
-            );
-        }
-
-        // 3. Project: Migrasi Infrastruktur Server Cloud
-        $project3 = Project::updateOrCreate(
-            ['name' => 'Migrasi Infrastruktur Server Cloud'],
-            [
-                'description' => 'Peningkatan arsitektur deployment multi-region, kontainerisasi Docker Kubernetes, dan otomatisasi backup data.',
-                'status' => ProjectStatus::ACTIVE,
-                'priority' => ProjectPriority::CRITICAL,
-                'start_date' => Carbon::now()->startOfMonth()->subDays(5),
-                'end_date' => Carbon::now()->startOfMonth()->addWeeks(5),
-                'owner_id' => $siti->id,
-            ]
-        );
-
-        foreach ([$admin, $siti, $dewi] as $u) {
-            $memberRole = match ($u->name) {
-                'Rina Developer' => ProjectRole::FRONTEND,
-                'Dimas Backend' => ProjectRole::BACKEND,
-                'Eko Fullstack' => ProjectRole::FULLSTACK,
-                'Fani UI/UX' => ProjectRole::UI_UX,
-                default => ProjectRole::FRONTEND,
-            };
-
-            ProjectMember::updateOrCreate(
-                ['project_id' => $project3->id, 'user_id' => $u->id],
-                ['role' => $u->id === $siti->id ? ProjectRole::OWNER : $memberRole, 'joined_at' => now()]
-            );
-        }
-
-        // 4. Project: Aplikasi Mobile Karyawan Internal
-        $project4 = Project::updateOrCreate(
-            ['name' => 'Aplikasi Mobile Karyawan Internal'],
-            [
-                'description' => 'Aplikasi smartphone untuk absensi berbasis geolokasi, pengajuan cuti instan, dan slip gaji digital terenkripsi.',
-                'status' => ProjectStatus::ACTIVE,
-                'priority' => ProjectPriority::HIGH,
-                'start_date' => Carbon::now()->startOfMonth()->addDays(2),
-                'end_date' => Carbon::now()->startOfMonth()->addMonths(2)->addWeeks(2),
-                'owner_id' => $admin->id,
-            ]
-        );
-
-        foreach ([$admin, $andi, $siti] as $u) {
-            $memberRole = match ($u->name) {
-                'Rina Developer' => ProjectRole::FRONTEND,
-                'Dimas Backend' => ProjectRole::BACKEND,
-                'Eko Fullstack' => ProjectRole::FULLSTACK,
-                'Fani UI/UX' => ProjectRole::UI_UX,
-                default => ProjectRole::FRONTEND,
-            };
-
-            ProjectMember::updateOrCreate(
-                ['project_id' => $project4->id, 'user_id' => $u->id],
-                ['role' => $u->id === $admin->id ? ProjectRole::OWNER : $memberRole, 'joined_at' => now()]
-            );
-        }
-
-        // 5. Project: Portal Layanan Mandiri Klien
-        $project5 = Project::updateOrCreate(
-            ['name' => 'Portal Layanan Mandiri Klien'],
-            [
-                'description' => 'Pusat bantuan tiket terpadu, pemantauan status kontrak kerja, dan penagihan invoice otomatis.',
-                'status' => ProjectStatus::ACTIVE,
-                'priority' => ProjectPriority::MEDIUM,
-                'start_date' => Carbon::now()->startOfMonth()->subWeeks(2),
-                'end_date' => Carbon::now()->startOfMonth()->addMonths(1),
-                'owner_id' => $budi->id,
-            ]
-        );
-
-        foreach ([$admin, $budi, $dewi, $andi] as $u) {
-            $memberRole = match ($u->name) {
-                'Rina Developer' => ProjectRole::FRONTEND,
-                'Dimas Backend' => ProjectRole::BACKEND,
-                'Eko Fullstack' => ProjectRole::FULLSTACK,
-                'Fani UI/UX' => ProjectRole::UI_UX,
-                default => ProjectRole::FRONTEND,
-            };
-
-            ProjectMember::updateOrCreate(
-                ['project_id' => $project5->id, 'user_id' => $u->id],
-                ['role' => $u->id === $budi->id ? ProjectRole::OWNER : $memberRole, 'joined_at' => now()]
-            );
-        }
-
-        // 6. Project: Sistem Kasir & Point of Sales (POS) Multi-Cabang
-        $project6 = Project::updateOrCreate(
-            ['name' => 'Sistem Kasir & Point of Sales (POS) Multi-Cabang'],
-            [
-                'description' => 'Aplikasi kasir offline-first dengan sinkronisasi cloud otomatis, integrasi printer thermal, dan kalkulasi diskon bertingkat.',
-                'status' => ProjectStatus::ACTIVE,
-                'priority' => ProjectPriority::HIGH,
-                'start_date' => Carbon::now()->startOfMonth()->subDays(8),
-                'end_date' => Carbon::now()->startOfMonth()->addMonths(2),
-                'owner_id' => $siti->id,
-            ]
-        );
-
-        foreach ([$admin, $siti, $andi, $dewi] as $u) {
-            $memberRole = match ($u->name) {
-                'Rina Developer' => ProjectRole::FRONTEND,
-                'Dimas Backend' => ProjectRole::BACKEND,
-                'Eko Fullstack' => ProjectRole::FULLSTACK,
-                'Fani UI/UX' => ProjectRole::UI_UX,
-                default => ProjectRole::FRONTEND,
-            };
-
-            ProjectMember::updateOrCreate(
-                ['project_id' => $project6->id, 'user_id' => $u->id],
-                ['role' => $u->id === $siti->id ? ProjectRole::OWNER : $memberRole, 'joined_at' => now()]
-            );
-        }
-
-        // 7. Project: Dashboard Analitik & Pelaporan Eksekutif BI
-        $project7 = Project::updateOrCreate(
-            ['name' => 'Dashboard Analitik & Pelaporan Eksekutif BI'],
-            [
-                'description' => 'Visualisasi KPI performa penjualan, proyeksi arus kas operasional, dan integrasi data pipeline real-time.',
-                'status' => ProjectStatus::ACTIVE,
-                'priority' => ProjectPriority::CRITICAL,
-                'start_date' => Carbon::now()->startOfMonth()->subDays(15),
-                'end_date' => Carbon::now()->startOfMonth()->addMonths(1)->addDays(15),
-                'owner_id' => $admin->id,
-            ]
-        );
-
-        foreach ([$admin, $siti, $dewi] as $u) {
-            ProjectMember::updateOrCreate(
-                ['project_id' => $project7->id, 'user_id' => $u->id],
-                ['role' => $u->id === $admin->id ? ProjectRole::OWNER : ProjectRole::FRONTEND, 'joined_at' => now()]
-            );
-        }
-
-        // Realistic task data mapped with distributed dates across November 2026 and surrounding months
-        $currentMonth = Carbon::now()->startOfMonth();
-
-        $tasksData = [
-            // --- Project 1: Redesain Website ---
-            [
-                'project_id' => $project1->id,
-                'title' => 'Inisialisasi Repositori & Desain Sistem Tailwind',
-                'description' => 'Setup base styling, token warna, typography Instrument Sans, dan komponen reusable.',
-                'status' => TaskStatus::DONE,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $admin->id,
-                'creator_id' => $admin->id,
-                'start_date' => $currentMonth->copy()->subDays(6),
-                'due_date' => $currentMonth->copy()->addDays(1),
-                'completed_at' => $currentMonth->copy()->addDays(1),
+                'name' => 'Portal E-Commerce & Manajemen Stok',
+                'creator' => $budi,
+                'reviewer' => $dewi,
+                'daysAgo' => 4,
             ],
             [
-                'project_id' => $project1->id,
-                'title' => 'Desain Antarmuka Alur Checkout & Pembayaran',
-                'description' => 'Membuat mockup interaktif dan slicing komponen pembayaran dengan integrasi QRIS dan VA.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $siti->id,
-                'creator_id' => $budi->id,
-                'start_date' => $currentMonth->copy()->addDays(1),
-                'due_date' => $currentMonth->copy()->addDays(3), // Nov 4
+                'name' => 'Sistem Informasi Akademik Terpadu',
+                'creator' => $siti,
+                'reviewer' => $agus,
+                'daysAgo' => 14,
             ],
             [
-                'project_id' => $project1->id,
-                'title' => 'Integrasi API Payment Gateway Midtrans & Xendit',
-                'description' => 'Implementasi modul verifikasi webhook dan enkripsi payload transaksi backend.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::URGENT,
-                'assignee_id' => $admin->id,
-                'creator_id' => $budi->id,
-                'start_date' => $currentMonth->copy()->addDays(2),
-                'due_date' => $currentMonth->copy()->addDays(5), // Nov 6
-            ],
-            [
-                'project_id' => $project1->id,
-                'title' => 'Optimasi Query Database & Konfigurasi Cache Redis',
-                'description' => 'Meningkatkan response time API katalog hingga di bawah 150ms dengan index komposit.',
-                'status' => TaskStatus::REVIEW,
-                'priority' => TaskPriority::MEDIUM,
-                'assignee_id' => $andi->id,
-                'creator_id' => $siti->id,
-                'start_date' => $currentMonth->copy()->addDays(4),
-                'due_date' => $currentMonth->copy()->addDays(8), // Nov 9
-            ],
-            [
-                'project_id' => $project1->id,
-                'title' => 'Pengujian Kompatibilitas Lintas Browser & Responsif',
-                'description' => 'Uji coba performa dan rendering tampilan di Safari, Chrome, Firefox, dan Mobile Webview.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::LOW,
-                'assignee_id' => $dewi->id,
-                'creator_id' => $siti->id,
-                'start_date' => $currentMonth->copy()->addDays(8),
-                'due_date' => $currentMonth->copy()->addDays(13), // Nov 14
-            ],
-            [
-                'project_id' => $project1->id,
-                'title' => 'Penyusunan Konten Halaman Bantuan & FAQ Interaktif',
-                'description' => 'Penulisan artikel dokumentasi solusi kendala umum dan tata cara pemesanan.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::LOW,
-                'assignee_id' => $siti->id,
-                'creator_id' => $budi->id,
-                'start_date' => $currentMonth->copy()->addDays(14),
-                'due_date' => $currentMonth->copy()->addDays(19), // Nov 20
-            ],
-            [
-                'project_id' => $project1->id,
-                'title' => 'Final Launching & Pengalihan DNS Domain Utama',
-                'description' => 'Switching server production, verifikasi sertifikat SSL, dan monitoring uptime pasca rilis.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::URGENT,
-                'assignee_id' => $admin->id,
-                'creator_id' => $budi->id,
-                'start_date' => $currentMonth->copy()->addDays(24),
-                'due_date' => $currentMonth->copy()->addDays(29), // Nov 30
-            ],
-
-            // --- Project 2: Sistem Inventaris & Logistik ---
-            [
-                'project_id' => $project2->id,
-                'title' => 'Perancangan Skema Database Multi-Gudang & SKU',
-                'description' => 'Migrasi skema database relasional dengan constraint foreign key dan audit trail.',
-                'status' => TaskStatus::DONE,
-                'priority' => TaskPriority::URGENT,
-                'assignee_id' => $budi->id,
-                'creator_id' => $budi->id,
-                'start_date' => $currentMonth->copy()->subDays(10),
-                'due_date' => $currentMonth->copy()->addDays(2), // Nov 3
-                'completed_at' => $currentMonth->copy()->addDays(2),
-            ],
-            [
-                'project_id' => $project2->id,
-                'title' => 'Implementasi Fitur Scan Barcode & QR Code Gudang',
-                'description' => 'Integrasi kamera scanner menggunakan library mobile web dan validasi SKU instan.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $siti->id,
-                'creator_id' => $budi->id,
-                'start_date' => $currentMonth->copy()->addDays(2),
-                'due_date' => $currentMonth->copy()->addDays(6), // Nov 7
-            ],
-            [
-                'project_id' => $project2->id,
-                'title' => 'Penyusunan Dokumentasi REST API Swagger & Postman',
-                'description' => 'Spesifikasi endpoint otorisasi OAuth2, data barang masuk, mutasi stok, dan laporan.',
-                'status' => TaskStatus::REVIEW,
-                'priority' => TaskPriority::MEDIUM,
-                'assignee_id' => $andi->id,
-                'creator_id' => $budi->id,
-                'start_date' => $currentMonth->copy()->addDays(5),
-                'due_date' => $currentMonth->copy()->addDays(10), // Nov 11
-            ],
-            [
-                'project_id' => $project2->id,
-                'title' => 'Modul Penyesuaian Selisih Stok Opname Otomatis',
-                'description' => 'Membuat algoritma kalkulasi selisih fisik barang dengan pencatatan pembukuan berkala.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $dewi->id,
-                'creator_id' => $siti->id,
-                'start_date' => $currentMonth->copy()->addDays(9),
-                'due_date' => $currentMonth->copy()->addDays(15), // Nov 16
-            ],
-            [
-                'project_id' => $project2->id,
-                'title' => 'Integrasi Label Printer Bluetooth untuk Nomor Resi',
-                'description' => 'Konektivitas Web Bluetooth API ke thermal label printer pengiriman logistik.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::MEDIUM,
-                'assignee_id' => $andi->id,
-                'creator_id' => $budi->id,
-                'start_date' => $currentMonth->copy()->addDays(16),
-                'due_date' => $currentMonth->copy()->addDays(21), // Nov 22
-            ],
-            [
-                'project_id' => $project2->id,
-                'title' => 'Pelatihan Operator Gudang & Simulasi Transaksi',
-                'description' => 'Penyusunan modul pelatihan dan uji coba alur barang masuk-keluar bersama tim operasional.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::LOW,
-                'assignee_id' => $budi->id,
-                'creator_id' => $admin->id,
-                'start_date' => $currentMonth->copy()->addDays(23),
-                'due_date' => $currentMonth->copy()->addDays(27), // Nov 28
-            ],
-
-            // --- Project 3: Migrasi Infrastruktur Server Cloud ---
-            [
-                'project_id' => $project3->id,
-                'title' => 'Audit Keamanan Arsitektur Jaringan & VPC Peering',
-                'description' => 'Pemeriksaan port security group, subnet isolasi, dan sertifikat enkripsi transit data.',
-                'status' => TaskStatus::DONE,
-                'priority' => TaskPriority::URGENT,
-                'assignee_id' => $siti->id,
-                'creator_id' => $admin->id,
-                'start_date' => $currentMonth->copy()->subDays(4),
-                'due_date' => $currentMonth->copy()->addDays(1), // Nov 2
-                'completed_at' => $currentMonth->copy()->addDays(1),
-            ],
-            [
-                'project_id' => $project3->id,
-                'title' => 'Penyusunan Template Infrastructure as Code (Terraform)',
-                'description' => 'Automasi provisioning compute cluster, load balancer, dan database instance.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $admin->id,
-                'creator_id' => $siti->id,
-                'start_date' => $currentMonth->copy()->addDays(1),
-                'due_date' => $currentMonth->copy()->addDays(4), // Nov 5
-            ],
-            [
-                'project_id' => $project3->id,
-                'title' => 'Konfigurasi Monitoring Grafana & Prometheus Alert',
-                'description' => 'Setup dashboard metrik real-time CPU, memori, I/O disk, dan pengiriman alert ke Telegram tim.',
-                'status' => TaskStatus::REVIEW,
-                'priority' => TaskPriority::MEDIUM,
-                'assignee_id' => $siti->id,
-                'creator_id' => $admin->id,
-                'start_date' => $currentMonth->copy()->addDays(6),
-                'due_date' => $currentMonth->copy()->addDays(11), // Nov 12
-            ],
-            [
-                'project_id' => $project3->id,
-                'title' => 'Simulasi Disaster Recovery & Uji Otomatisasi Backup',
-                'description' => 'Skenario failover database replika dan pemulihan snapshot cold storage cloud.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::URGENT,
-                'assignee_id' => $admin->id,
-                'creator_id' => $siti->id,
-                'start_date' => $currentMonth->copy()->addDays(12),
-                'due_date' => $currentMonth->copy()->addDays(17), // Nov 18
-            ],
-            [
-                'project_id' => $project3->id,
-                'title' => 'Migrasi Database Live dengan Zero Downtime',
-                'description' => 'Sinkronisasi replikasi dua arah sebelum proses cutover domain dan DNS publik.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::URGENT,
-                'assignee_id' => $admin->id,
-                'creator_id' => $admin->id,
-                'start_date' => $currentMonth->copy()->addDays(20),
-                'due_date' => $currentMonth->copy()->addDays(25), // Nov 26
-            ],
-
-            // --- Project 4: Aplikasi Mobile Karyawan Internal ---
-            [
-                'project_id' => $project4->id,
-                'title' => 'Wireframing Alur Presensi Berbasis GPS & Swafoto',
-                'description' => 'Perancangan tata letak kamera swafoto, deteksi fake GPS, dan radius kantor.',
-                'status' => TaskStatus::DONE,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $andi->id,
-                'creator_id' => $budi->id,
-                'start_date' => $currentMonth->copy()->addDays(1),
-                'due_date' => $currentMonth->copy()->addDays(3), // Nov 4
-                'completed_at' => $currentMonth->copy()->addDays(3),
-            ],
-            [
-                'project_id' => $project4->id,
-                'title' => 'Implementasi Modul Autentikasi Biometrik Face ID',
-                'description' => 'Pemanfaatan LocalAuthentication API Android dan iOS dengan kunci tersimpan aman.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $andi->id,
-                'creator_id' => $admin->id,
-                'start_date' => $currentMonth->copy()->addDays(3),
-                'due_date' => $currentMonth->copy()->addDays(7), // Nov 8
-            ],
-            [
-                'project_id' => $project4->id,
-                'title' => 'Integrasi Kalender Cuti Karyawan & Notifikasi Push',
-                'description' => 'Sistem approval berjenjang kepada atasan langsung dengan notifikasi FCM realtime.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::MEDIUM,
-                'assignee_id' => $siti->id,
-                'creator_id' => $budi->id,
-                'start_date' => $currentMonth->copy()->addDays(7),
-                'due_date' => $currentMonth->copy()->addDays(12), // Nov 13
-            ],
-            [
-                'project_id' => $project4->id,
-                'title' => 'Enkripsi & Ekspor Slip Gaji Format PDF Berpasangan',
-                'description' => 'Pembuatan dokumen PDF slip gaji dengan proteksi kata sandi tanggal lahir karyawan.',
-                'status' => TaskStatus::REVIEW,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $dewi->id,
-                'creator_id' => $budi->id,
-                'start_date' => $currentMonth->copy()->addDays(11),
-                'due_date' => $currentMonth->copy()->addDays(16), // Nov 17
-            ],
-            [
-                'project_id' => $project4->id,
-                'title' => 'Uji Coba Beta Internal Karyawan & Rilis TestFlight',
-                'description' => 'Distribusi paket APK debug dan build iOS TestFlight untuk pengujian 50 karyawan terpilih.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::MEDIUM,
-                'assignee_id' => $budi->id,
-                'creator_id' => $admin->id,
-                'start_date' => $currentMonth->copy()->addDays(18),
-                'due_date' => $currentMonth->copy()->addDays(24), // Nov 25
-            ],
-
-            // --- Project 5: Portal Layanan Mandiri Klien ---
-            [
-                'project_id' => $project5->id,
-                'title' => 'Desain Sistem Tiket Bantuan & Form Komplain Pelanggan',
-                'description' => 'Kategorisasi tiket prioritas, penugasan otomatis ke agen customer service.',
-                'status' => TaskStatus::DONE,
-                'priority' => TaskPriority::MEDIUM,
-                'assignee_id' => $dewi->id,
-                'creator_id' => $budi->id,
-                'start_date' => $currentMonth->copy()->subDays(5),
-                'due_date' => $currentMonth->copy()->addDays(2), // Nov 3
-                'completed_at' => $currentMonth->copy()->addDays(2),
-            ],
-            [
-                'project_id' => $project5->id,
-                'title' => 'Modul Tanda Tangan Digital Dokumen Perjanjian (SLA)',
-                'description' => 'Integrasi kanvas penandatanganan online dengan audit hash SHA256.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $budi->id,
-                'creator_id' => $admin->id,
-                'start_date' => $currentMonth->copy()->addDays(3),
-                'due_date' => $currentMonth->copy()->addDays(9), // Nov 10
-            ],
-            [
-                'project_id' => $project5->id,
-                'title' => 'Otomatisasi Penerbitan Faktur & Rekapitulasi Pajak PPN',
-                'description' => 'Kalkulasi tarif pajak dan pengiriman email tagihan otomatis setiap awal bulan.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::URGENT,
-                'assignee_id' => $dewi->id,
-                'creator_id' => $budi->id,
-                'start_date' => $currentMonth->copy()->addDays(8),
-                'due_date' => $currentMonth->copy()->addDays(14), // Nov 15
-            ],
-            [
-                'project_id' => $project5->id,
-                'title' => 'Survey Kepuasan Pelanggan (CSAT) & Net Promoter Score',
-                'description' => 'Widget popup interaktif saat tiket bantuan diselesaikan oleh agen dukungan.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::LOW,
-                'assignee_id' => $andi->id,
-                'creator_id' => $dewi->id,
-                'start_date' => $currentMonth->copy()->addDays(15),
-                'due_date' => $currentMonth->copy()->addDays(21), // Nov 22
-            ],
-            [
-                'project_id' => $project5->id,
-                'title' => 'Laporan Analisis Waktu Respon Dukungan & Resolusi Tiket',
-                'description' => 'Penyajian grafik KPI rata-rata penanganan masalah pelanggan untuk evaluasi bulanan.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::MEDIUM,
-                'assignee_id' => $budi->id,
-                'creator_id' => $admin->id,
-                'start_date' => $currentMonth->copy()->addDays(22),
-                'due_date' => $currentMonth->copy()->addDays(28), // Nov 29
-            ],
-
-            // --- Explicit Overdue Tasks (Lewat Tenggat) ---
-            [
-                'project_id' => $project1->id,
-                'title' => 'Audit Lisensi Font & Aset Grafis Korporat',
-                'description' => 'Memastikan semua font, ikon grafis, dan aset media berlisensi komersial legal.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::URGENT,
-                'assignee_id' => $siti->id,
-                'creator_id' => $admin->id,
-                'start_date' => Carbon::now()->subDays(6),
-                'due_date' => Carbon::now()->subDays(2), // Overdue by 2 days
-            ],
-            [
-                'project_id' => $project2->id,
-                'title' => 'Kalibrasi Barcode Scanner Hardware Honeywell',
-                'description' => 'Uji akurasi pemindaian label barcode 2D dalam kondisi pencahayaan minim gudang.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $andi->id,
-                'creator_id' => $budi->id,
-                'start_date' => Carbon::now()->subDays(7),
-                'due_date' => Carbon::now()->subDays(3), // Overdue by 3 days
-            ],
-            [
-                'project_id' => $project3->id,
-                'title' => 'Patch Keamanan Kernel Linux CVE-2026-4412',
-                'description' => 'Update patch keamanan darurat pada host server cluster staging dan verifikasi log audit.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::URGENT,
-                'assignee_id' => $admin->id,
-                'creator_id' => $siti->id,
-                'start_date' => Carbon::now()->subDays(4),
-                'due_date' => Carbon::now()->subDays(1), // Overdue by 1 day
-            ],
-
-            // --- Explicit Due Today Tasks (Tenggat Hari Ini) ---
-            [
-                'project_id' => $project1->id,
-                'title' => 'Review PR Final Integrasi API Gateway Midtrans',
-                'description' => 'Pemeriksaan kode penanganan callback status pembayaran sukses dan kadaluarsa.',
-                'status' => TaskStatus::REVIEW,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $admin->id,
-                'creator_id' => $budi->id,
-                'start_date' => Carbon::now()->subDays(2),
-                'due_date' => Carbon::now()->startOfDay(), // Due today!
-            ],
-            [
-                'project_id' => $project6->id,
-                'title' => 'Pengujian Transaksi Kasir Offline Storage Mode',
-                'description' => 'Simulasi pemadaman internet saat kasir menginput 50 transaksi berturut-turut di IndexedDB.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::URGENT,
-                'assignee_id' => $andi->id,
-                'creator_id' => $siti->id,
-                'start_date' => Carbon::now()->subDays(1),
-                'due_date' => Carbon::now()->startOfDay(), // Due today!
-            ],
-            [
-                'project_id' => $project7->id,
-                'title' => 'Verifikasi Agregasi Data Omset Harian BI Dashboard',
-                'description' => 'Validasi pencocokan angka total penjualan harian POS dengan neraca pembukuan akuntansi.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $dewi->id,
-                'creator_id' => $admin->id,
-                'start_date' => Carbon::now()->subDays(1),
-                'due_date' => Carbon::now()->startOfDay(), // Due today!
-            ],
-
-            // --- Project 6: Sistem Kasir & Point of Sales (POS) Multi-Cabang ---
-            [
-                'project_id' => $project6->id,
-                'title' => 'Desain Antarmuka Layar Sentuh Tablet Kasir',
-                'description' => 'Tata letak grid produk visual, tombol kuantiti cepat, dan navigasi kategori cepat.',
-                'status' => TaskStatus::DONE,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $siti->id,
-                'creator_id' => $siti->id,
-                'start_date' => Carbon::now()->subDays(7),
-                'due_date' => Carbon::now()->subDays(1),
-                'completed_at' => Carbon::now()->subDays(1),
-            ],
-            [
-                'project_id' => $project6->id,
-                'title' => 'Integrasi Thermal Printer Bluetooth 58mm & 80mm',
-                'description' => 'Protokol cetak ESC/POS untuk receipt nota kasir, cetak logo toko, dan qr payment.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::URGENT,
-                'assignee_id' => $andi->id,
-                'creator_id' => $siti->id,
-                'start_date' => Carbon::now(),
-                'due_date' => Carbon::now()->addDays(1), // Tomorrow (soon)
-            ],
-            [
-                'project_id' => $project6->id,
-                'title' => 'Fitur Split Bill & Multi-Metode Pembayaran Kasir',
-                'description' => 'Mendukung pembayaran parsial tunai ditambah kartu debit atau e-wallet dalam satu invoice.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $budi->id,
-                'creator_id' => $siti->id,
-                'start_date' => Carbon::now()->addDays(1),
-                'due_date' => Carbon::now()->addDays(2), // 2 days away (soon)
-            ],
-            [
-                'project_id' => $project6->id,
-                'title' => 'Modul Manajemen Shift Kasir & Rekonsiliasi Kas Laci',
-                'description' => 'Pencatatan kas modal awal, selisih uang tunai saat tutup buku, dan cetak laporan Z.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::MEDIUM,
-                'assignee_id' => $dewi->id,
-                'creator_id' => $siti->id,
-                'start_date' => Carbon::now()->addDays(3),
-                'due_date' => Carbon::now()->addDays(6), // 3-6 days away
-            ],
-            [
-                'project_id' => $project6->id,
-                'title' => 'Pengujian Beban Sinkronisasi Multi-Cabang Bersamaan',
-                'description' => 'Stresstest sync data 20 toko retail secara paralel pada jam sibuk pergantian hari.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $admin->id,
-                'creator_id' => $siti->id,
-                'start_date' => Carbon::now()->addDays(8),
-                'due_date' => Carbon::now()->addDays(14),
-            ],
-
-            // --- Project 7: Dashboard Analitik & Pelaporan Eksekutif BI ---
-            [
-                'project_id' => $project7->id,
-                'title' => 'Rancang Data Warehouse Skema Star Schema',
-                'description' => 'Pemodelan tabel dimensi waktu, cabang, produk, dan tabel fakta transaksi penjualan.',
-                'status' => TaskStatus::DONE,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $admin->id,
-                'creator_id' => $admin->id,
-                'start_date' => Carbon::now()->subDays(10),
-                'due_date' => Carbon::now()->subDays(2),
-                'completed_at' => Carbon::now()->subDays(2),
-            ],
-            [
-                'project_id' => $project7->id,
-                'title' => 'Pipeline ETL Data Penjualan PostgreSQL ke BI Engine',
-                'description' => 'Otomatisasi pembersihan dan agregasi data setiap 15 menit menggunakan background worker.',
-                'status' => TaskStatus::IN_PROGRESS,
-                'priority' => TaskPriority::URGENT,
-                'assignee_id' => $admin->id,
-                'creator_id' => $admin->id,
-                'start_date' => Carbon::now(),
-                'due_date' => Carbon::now()->addDays(2), // 2 days away (soon)
-            ],
-            [
-                'project_id' => $project7->id,
-                'title' => 'Widget Chart Interaktif Arus Kas & Burn Rate',
-                'description' => 'Visualisasi tren pemasukan vs pengeluaran operasional dengan prediksi 30 hari ke depan.',
-                'status' => TaskStatus::REVIEW,
-                'priority' => TaskPriority::HIGH,
-                'assignee_id' => $siti->id,
-                'creator_id' => $admin->id,
-                'start_date' => Carbon::now()->addDays(1),
-                'due_date' => Carbon::now()->addDays(3), // 3 days away (soon)
-            ],
-            [
-                'project_id' => $project7->id,
-                'title' => 'Ekspor Laporan PDF Eksekutif Berkala Otomatis',
-                'description' => 'Pengiriman ringkasan kinerja mingguan ke email para pemangku kepentingan setiap Senin pagi.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::MEDIUM,
-                'assignee_id' => $dewi->id,
-                'creator_id' => $admin->id,
-                'start_date' => Carbon::now()->addDays(4),
-                'due_date' => Carbon::now()->addDays(10),
-            ],
-            [
-                'project_id' => $project7->id,
-                'title' => 'Pemberian Akses Berbasis Role (RBAC) Data Finansial',
-                'description' => 'Enkripsi kolom sensitif profit margin dan batasan visibilitas level manajemen.',
-                'status' => TaskStatus::TODO,
-                'priority' => TaskPriority::URGENT,
-                'assignee_id' => $budi->id,
-                'creator_id' => $admin->id,
-                'start_date' => Carbon::now()->addDays(10),
-                'due_date' => Carbon::now()->addDays(18),
+                'name' => 'Aplikasi Mobile Layanan Pelanggan',
+                'creator' => $budi,
+                'reviewer' => $dewi,
+                'daysAgo' => 24,
             ],
         ];
 
-        $createdTasks = [];
-        foreach ($tasksData as $data) {
-            $task = Task::updateOrCreate(
-                [
-                    'project_id' => $data['project_id'],
-                    'title' => $data['title'],
-                ],
-                $data
+        $devs = [
+            'frontend' => $rina,
+            'backend' => $dimas,
+            'fullstack' => $andi,
+            'ui_ux' => $fani,
+        ];
+
+        $notificationSender = app(NotificationSender::class);
+
+        foreach ($projects as $proj) {
+            $project = Project::where('name', $proj['name'])->first();
+            if (! $project) {
+                continue;
+            }
+
+            $this->seedProject(
+                $project,
+                $proj['creator'],
+                $proj['reviewer'],
+                $devs,
+                $proj['daysAgo'],
+                $notificationSender,
             );
-            $createdTasks[] = $task;
         }
 
-        // Add Realistic Comments
-        TaskComment::firstOrCreate(
-            [
-                'task_id' => $createdTasks[1]->id,
-                'user_id' => $siti->id,
-                'content' => 'Mockup checkout sudah disesuaikan dengan instruksi klien. Desain responsif mobile siap direview.',
-            ]
-        );
-        TaskComment::firstOrCreate(
-            [
-                'task_id' => $createdTasks[1]->id,
-                'user_id' => $admin->id,
-                'content' => 'Bagus sekali. Pastikan tombol bayar tetap terlihat nyaman di perangkat layar kecil.',
-            ]
-        );
-        TaskComment::firstOrCreate(
-            [
-                'task_id' => $createdTasks[8]->id,
-                'user_id' => $andi->id,
-                'content' => 'Scanner barcode kamera sudah berhasil membaca format EAN-13 dan Code-128 dengan akurat.',
-            ]
-        );
-        TaskComment::firstOrCreate(
-            [
-                'task_id' => $createdTasks[14]->id,
-                'user_id' => $siti->id,
-                'content' => 'Koneksi ke Prometheus cluster sudah stabil, threshold alert disetel pada 85% penggunaan CPU.',
-            ]
-        );
+        $this->command?->info('18 dummy task dengan timeline & komentar alur kerja telah dibuat.');
+    }
 
-        // Create Realistic Task Activities
-        if (count($createdTasks) >= 5) {
-            $activities = [
-                [
-                    'task' => $createdTasks[1],
-                    'user' => $admin,
-                    'type' => 'task.updated',
-                    'field' => 'status',
-                    'old' => 'todo',
-                    'new' => 'in_progress',
-                    'desc' => "{$admin->name} memindahkan tugas ke status Sedang Dikerjakan.",
-                    'time' => Carbon::now()->subMinutes(15),
-                ],
-                [
-                    'task' => $createdTasks[1],
-                    'user' => $siti,
-                    'type' => 'comment.created',
-                    'field' => null,
-                    'old' => null,
-                    'new' => null,
-                    'desc' => "{$siti->name} mengirimkan catatan kemajuan desain komponen checkout.",
-                    'time' => Carbon::now()->subMinutes(50),
-                ],
-                [
-                    'task' => $createdTasks[3],
-                    'user' => $andi,
-                    'type' => 'task.updated',
-                    'field' => 'status',
-                    'old' => 'in_progress',
-                    'new' => 'review',
-                    'desc' => "{$andi->name} mengajukan tugas Optimasi Query untuk ditinjau.",
-                    'time' => Carbon::now()->subHours(2),
-                ],
-                [
-                    'task' => $createdTasks[8],
-                    'user' => $siti,
-                    'type' => 'task.updated',
-                    'field' => 'status',
-                    'old' => 'todo',
-                    'new' => 'in_progress',
-                    'desc' => "{$siti->name} memulai pengerjaan modul Scan Barcode Gudang.",
-                    'time' => Carbon::now()->subHours(4),
-                ],
-                [
-                    'task' => $createdTasks[0],
-                    'user' => $admin,
-                    'type' => 'task.updated',
-                    'field' => 'status',
-                    'old' => 'review',
-                    'new' => 'done',
-                    'desc' => "{$admin->name} menandai tugas Setup Tailwind selesai.",
-                    'time' => Carbon::now()->subDays(1),
-                ],
-            ];
+    /**
+     * Bangun 6 skenario State-Driven Auto-Handoff untuk satu proyek.
+     */
+    private function seedProject(Project $project, User $creator, User $reviewer, array $devs, int $daysAgo, NotificationSender $notificationSender): void
+    {
+        $rina = $devs['frontend'];
+        $dimas = $devs['backend'];
+        $andi = $devs['fullstack'];
+        $fani = $devs['ui_ux'];
 
-            foreach ($activities as $act) {
-                TaskActivity::firstOrCreate(
-                    [
-                        'task_id' => $act['task']->id,
-                        'user_id' => $act['user']->id,
-                        'activity_type' => $act['type'],
-                        'description' => $act['desc'],
-                    ],
-                    [
-                        'field' => $act['field'],
-                        'old_value' => $act['old'],
-                        'new_value' => $act['new'],
-                        'created_at' => $act['time'],
-                    ]
-                );
+        $stamp = function ($model, Carbon $at) {
+            $attributes = ['created_at' => $at];
+            if ($model->usesTimestamps() && $model->timestamps) {
+                $attributes['updated_at'] = $at;
             }
-        }
+            $model->forceFill($attributes)->saveQuietly();
+        };
 
-        // Seed realistic notifications for all users
-        foreach ([$admin, $budi, $siti, $andi, $dewi] as $idx => $targetUser) {
-            if ($targetUser->notifications()->count() === 0) {
-                $targetTask = $createdTasks[$idx % count($createdTasks)];
-                $targetProject = Project::find($targetTask->project_id) ?? $project1;
+        $activity = function (Task $task, User $user, string $type, string $desc, Carbon $at, array $meta = []) use ($stamp) {
+            $act = TaskActivity::create([
+                'task_id' => $task->id,
+                'user_id' => $user->id,
+                'activity_type' => $type,
+                'description' => $desc,
+                'from_assignee_id' => $meta['from'] ?? null,
+                'to_assignee_id' => $meta['to'] ?? null,
+                'metadata' => $meta,
+            ]);
+            $stamp($act, $at);
+        };
 
-                $targetUser->notify(new TaskAssigned(
-                    $targetTask->id,
-                    $targetTask->title,
-                    $targetProject->id,
-                    $targetProject->name,
-                    "seed-notif-assign-{$targetUser->id}"
-                ));
+        $comment = function (Task $task, User $user, string $content, Carbon $at, ?string $decisionType = null) use ($stamp) {
+            $c = TaskComment::create([
+                'task_id' => $task->id,
+                'user_id' => $user->id,
+                'content' => $content,
+                'decision_type' => $decisionType,
+            ]);
+            $stamp($c, $at);
+        };
 
-                $targetUser->notify(new TaskCommentAdded(
-                    $targetTask->id,
-                    $targetTask->title,
-                    $targetProject->id,
-                    $targetProject->name,
-                    $targetTask->id,
-                    'Detail spesifikasi dan checklist pengerjaan telah diperbarui.',
-                    $admin->name
-                ));
+        $at = function (int $daysAgo, int $hour = 9, int $minute = 0): Carbon {
+            return Carbon::now()->subDays($daysAgo)->setHour($hour)->setMinute($minute)->setSecond(0);
+        };
 
-                $targetUser->notify(new TaskStatusChanged(
-                    $targetTask->id,
-                    $targetTask->title,
-                    $targetProject->id,
-                    $targetProject->name,
-                    'todo',
-                    'in_progress'
-                ));
+        $upsertTask = function (string $title, string $desc, TaskStatus $status, ?string $reviewStatus,
+            TaskPriority $priority, User $assignee, ?Carbon $startDate, ?Carbon $dueDate, ?Carbon $completedAt) use ($project, $creator): Task {
+            return Task::updateOrCreate(
+                ['project_id' => $project->id, 'title' => $title],
+                [
+                    'description' => $desc,
+                    'status' => $status,
+                    'review_status' => $reviewStatus,
+                    'priority' => $priority,
+                    'assignee_id' => $assignee->id,
+                    'creator_id' => $creator->id,
+                    'start_date' => $startDate,
+                    'due_date' => $dueDate,
+                    'completed_at' => $completedAt,
+                ]
+            );
+        };
 
-                $targetUser->notify(new ProjectMemberAdded(
-                    $targetProject->id,
-                    $targetProject->name,
-                    'developer',
-                    $admin->name
-                ));
-            }
-        }
+        $notifyAssigned = function (Task $task, User $assignee) use ($notificationSender, $project): void {
+            $notificationSender->send(
+                $assignee,
+                TaskAssigned::class,
+                [
+                    'task_id' => $task->id,
+                    'task_title' => $task->title,
+                    'project_id' => $project->id,
+                    'project_name' => $project->name,
+                    'action' => 'assigned',
+                    'event_id' => "seed-task-{$task->id}-assigned",
+                ]
+            );
+        };
 
-        $this->command?->info('Dummy tasks, projects, calendar and timeline data successfully enriched!');
+        $notifyStatus = function (Task $task, string $oldStatus, string $newStatus, ?string $reviewStatus) use (
+            $notificationSender,
+            $project,
+            $reviewer
+        ): void {
+            $notificationSender->send(
+                $reviewer,
+                TaskStatusChanged::class,
+                [
+                    'task_id' => $task->id,
+                    'task_title' => $task->title,
+                    'project_id' => $project->id,
+                    'project_name' => $project->name,
+                    'old_status' => $oldStatus,
+                    'new_status' => $newStatus,
+                    'status' => $newStatus,
+                    'review_status' => $reviewStatus,
+                    'message' => 'Notifikasi status tugas dari seeder.',
+                    'action' => 'status_changed',
+                    'event_id' => "seed-task-{$task->id}-status-{$newStatus}",
+                ]
+            );
+        };
+
+        // --- Skenario 1: TODO (Vue/Tailwind → Rina) ---
+        $t1 = $upsertTask(
+            'Setup Tailwind & Komponen Desain Sistem',
+            'Setup base styling, token warna, typografi, dan komponen reusable dengan Tailwind CSS.',
+            TaskStatus::TODO, null, TaskPriority::MEDIUM, $rina,
+            $at(4), $at(4)->addDays(7), null
+        );
+        $this->resetTimeline($t1);
+        $stamp($t1, $at(4));
+        $activity($t1, $creator, 'task.created', "{$creator->name} membuat tugas baru.", $at(4));
+        $notifyAssigned($t1, $rina);
+
+        // --- Skenario 2: IN_PROGRESS (REST/PostgreSQL → Dimas) ---
+        $t2 = $upsertTask(
+            'Implementasi REST API & Query PostgreSQL',
+            'Membangun endpoint REST API dan query PostgreSQL untuk katalog produk dengan indeks komposit.',
+            TaskStatus::IN_PROGRESS, null, TaskPriority::HIGH, $dimas,
+            $at(4), $at(4)->addDays(7), null
+        );
+        $this->resetTimeline($t2);
+        $stamp($t2, $at(4));
+        $activity($t2, $creator, 'task.created', "{$creator->name} membuat tugas baru.", $at(4));
+        $activity($t2, $dimas, 'started', "{$dimas->name} mulai mengerjakan tugas.", $at(3),
+            ['from' => $dimas->id, 'to' => $dimas->id]);
+        $comment($t2, $creator, 'Konfigurasi koneksi database dan skema awal sudah disetujui tim.', $at(2));
+        $comment($t2, $dimas, 'Endpoint katalog dan query indeks sedang dalam implementasi.', $at(2)->addHour(1));
+        $notifyAssigned($t2, $dimas);
+
+        // --- Skenario 3: REVIEW (end-to-end → Andi dikerjakan, assignee Reviewer) ---
+        $t3 = $upsertTask(
+            'Pengujian End-to-End Alur Transaksi',
+            'Uji coba alur transaksi secara menyeluruh dari frontend hingga backend PostgreSQL.',
+            TaskStatus::REVIEW, null, TaskPriority::MEDIUM, $reviewer,
+            $at(6), $at(6)->addDays(7), null
+        );
+        $this->resetTimeline($t3);
+        $stamp($t3, $at(6));
+        $activity($t3, $creator, 'task.created', "{$creator->name} membuat tugas baru.", $at(6));
+        $activity($t3, $andi, 'started', "{$andi->name} mulai mengerjakan tugas.", $at(5),
+            ['from' => $andi->id, 'to' => $andi->id]);
+        $activity($t3, $andi, 'submitted_review', "{$andi->name} mengirim tugas untuk direview.", $at(2),
+            ['from' => $andi->id, 'to' => $reviewer->id]);
+        $comment($t3, $andi, 'Implementasi end-to-end selesai dan siap untuk ditinjau reviewer.', $at(2)->addHour(1));
+        $notifyAssigned($t3, $reviewer);
+        $notifyStatus($t3, 'todo', TaskStatus::REVIEW->value, null);
+
+        // --- Skenario 4: IN_PROGRESS + revision (wireframe/design → Fani) ---
+        $t4 = $upsertTask(
+            'Wireframe & Design System Halaman Produk',
+            'Membuat wireframe dan design system untuk halaman katalog dan detail produk.',
+            TaskStatus::IN_PROGRESS, TaskComment::DECISION_REVISION, TaskPriority::HIGH, $fani,
+            $at(8), $at(8)->addDays(7), null
+        );
+        $this->resetTimeline($t4);
+        $stamp($t4, $at(8));
+        $activity($t4, $creator, 'task.created', "{$creator->name} membuat tugas baru.", $at(8));
+        $activity($t4, $fani, 'started', "{$fani->name} mulai mengerjakan tugas.", $at(7),
+            ['from' => $fani->id, 'to' => $fani->id]);
+        $activity($t4, $fani, 'submitted_review', "{$fani->name} mengirim tugas untuk direview.", $at(5),
+            ['from' => $fani->id, 'to' => $reviewer->id]);
+        $activity($t4, $reviewer, 'revision_requested', "{$reviewer->name} meminta revisi tugas.", $at(3),
+            ['from' => $reviewer->id, 'to' => $fani->id, 'decision' => 'revision', 'note' => 'Perbaiki penanganan state error.']);
+        $comment($t4, $reviewer, 'Perbaiki penanganan state error pada komponen wireframe.', $at(3)->addHour(1),
+            TaskComment::DECISION_REVISION);
+        $notifyAssigned($t4, $fani);
+        $notifyStatus($t4, 'in_progress', TaskStatus::IN_PROGRESS->value, TaskComment::DECISION_REVISION);
+
+        // --- Skenario 5: TODO + rejected (end-to-end → Andi) ---
+        $t5 = $upsertTask(
+            'Uji Coba End-to-End Modul Pembayaran',
+            'Uji coba alur pembayaran akhir ke akhir termasuk webhook dan verifikasi transaksi.',
+            TaskStatus::TODO, TaskComment::DECISION_REJECTED, TaskPriority::MEDIUM, $andi,
+            $at(10), $at(10)->addDays(7), null
+        );
+        $this->resetTimeline($t5);
+        $stamp($t5, $at(10));
+        $activity($t5, $creator, 'task.created', "{$creator->name} membuat tugas baru.", $at(10));
+        $activity($t5, $andi, 'started', "{$andi->name} mulai mengerjakan tugas.", $at(9),
+            ['from' => $andi->id, 'to' => $andi->id]);
+        $activity($t5, $andi, 'submitted_review', "{$andi->name} mengirim tugas untuk direview.", $at(6),
+            ['from' => $andi->id, 'to' => $reviewer->id]);
+        $activity($t5, $reviewer, 'rejected', "{$reviewer->name} menolak tugas.", $at(4),
+            ['from' => $reviewer->id, 'to' => $andi->id, 'decision' => 'rejected', 'note' => 'Desain tidak sesuai requirement brief.']);
+        $comment($t5, $reviewer, 'Desain tidak sesuai requirement brief, dikembalikan ke To Do.', $at(4)->addHour(1),
+            TaskComment::DECISION_REJECTED);
+        $notifyAssigned($t5, $andi);
+        $notifyStatus($t5, 'in_progress', TaskStatus::TODO->value, TaskComment::DECISION_REJECTED);
+
+        // --- Skenario 6: DONE + approved (REST/PostgreSQL → Dimas dikerjakan, assignee Reviewer) ---
+        $t6 = $upsertTask(
+            'Pengoptimalan Indeks PostgreSQL & Cache',
+            'Mengoptimasi indeks tabel besar dan menambahkan lapisan cache Redis untuk katalog.',
+            TaskStatus::DONE, TaskComment::DECISION_APPROVED, TaskPriority::URGENT, $reviewer,
+            $at(12), $at(12)->addDays(7), $at(2)
+        );
+        $this->resetTimeline($t6);
+        $stamp($t6, $at(12));
+        $activity($t6, $creator, 'task.created', "{$creator->name} membuat tugas baru.", $at(12));
+        $activity($t6, $dimas, 'started', "{$dimas->name} mulai mengerjakan tugas.", $at(11),
+            ['from' => $dimas->id, 'to' => $dimas->id]);
+        $activity($t6, $dimas, 'submitted_review', "{$dimas->name} mengirim tugas untuk direview.", $at(4),
+            ['from' => $dimas->id, 'to' => $reviewer->id]);
+        $activity($t6, $reviewer, 'approved', "{$reviewer->name} menyetujui tugas.", $at(2),
+            ['from' => $reviewer->id, 'to' => $dimas->id, 'decision' => 'approved', 'note' => 'Implementasi sangat baik.']);
+        $comment($t6, $reviewer, 'Implementasi sangat baik, siap produksi.', $at(2)->addHour(1),
+            TaskComment::DECISION_APPROVED);
+        $notifyAssigned($t6, $reviewer);
+        $notifyStatus($t6, 'review', TaskStatus::DONE->value, TaskComment::DECISION_APPROVED);
+    }
+
+    /**
+     * Hapus aktivitas dan komentar lama milik tugas agar seeding ulang tidak tumpang tindih.
+     */
+    private function resetTimeline(Task $task): void
+    {
+        $task->activities()->delete();
+        $task->comments()->delete();
     }
 }
