@@ -21,6 +21,7 @@ class TaskCommentResource extends JsonResource
             'task_id' => $comment->task_id,
             'user_id' => $comment->user_id,
             'content' => $comment->content,
+            'decision_type' => $comment->decision_type,
             'created_at' => $comment->created_at?->toISOString(),
             'updated_at' => $comment->updated_at?->toISOString(),
             'user' => $comment->relationLoaded('user') ? UserResource::make($comment->user)->resolve() : null,

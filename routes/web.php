@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TaskStatus;
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InvitationController;
@@ -38,6 +39,8 @@ Route::get('/two-factor-challenge', function () {
 })->name('two-factor.login')->middleware('guest');
 
 // Fortify registers its own POST /login and POST /logout routes automatically.
+// GET /logout is a safe no-op redirect; it never ends the session.
+Route::get('/logout', fn () => redirect('/'));
 
 // Public invitation routes
 Route::get('/invite/{token}', [InvitationController::class, 'show'])
@@ -74,7 +77,14 @@ Route::middleware(['auth'])->group(function () {
     });
 
     Route::middleware('can:projects.create')->group(function () {
-        Route::inertia('/projects/create', 'Projects/Create')->name('projects.create');
+        Route::get('/projects/create', function (Request $request) {
+            return Inertia::render('Projects/Create', [
+                'reviewers' => User::whereHas('roles', fn ($q) => $q->where('name', 'reviewer'))
+                    ->where('is_active', true)
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'email', 'avatar']),
+            ]);
+        })->name('projects.create');
     });
 
     // Detailed project routes
@@ -84,7 +94,17 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/projects/{project}', function (Project $project, Request $request) {
             abort_unless($request->user()->can('view', $project), 403);
 
-            $project->load(['owner', 'projectMembers.user', 'tasks.assignee']);
+            $project->load(['owner', 'projectMembers.user', 'activeTasks.assignee:id,name,avatar']);
+
+            if ($request->user()->can('tasks.view')) {
+                $project->load('tasks.assignee');
+            }
+
+            $project->loadCount([
+                'tasks',
+                'tasks as completed_tasks_count' => fn ($query) => $query->where('status', TaskStatus::DONE),
+            ]);
+
             $project->can_update = $request->user()->can('update', $project);
             $project->can_delete = $request->user()->can('delete', $project);
             $project->can_manage_members = $request->user()->can('manageMembers', $project);
@@ -104,6 +124,8 @@ Route::middleware(['auth'])->group(function () {
             $project->can_delete = $request->user()->can('delete', $project);
             $project->can_manage_members = $request->user()->can('manageMembers', $project);
 
+            $project->loadMissing(['members', 'projectMembers.user']);
+
             return Inertia::render('Projects/Edit', [
                 'project' => ProjectResource::make($project)->toArray($request),
                 'clients' => User::whereHas('roles', function ($query) {
@@ -112,11 +134,17 @@ Route::middleware(['auth'])->group(function () {
                     ->where('is_active', true)
                     ->orderBy('name')
                     ->get(['id', 'name', 'email', 'avatar']),
+                'reviewers' => User::whereHas('roles', function ($query) {
+                    $query->where('name', 'reviewer');
+                })
+                    ->where('is_active', true)
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'email', 'avatar']),
             ]);
         })->name('projects.edit');
     });
 
-    Route::middleware(['can:tasks.view', 'can:tasks.create'])->group(function () {
+    Route::middleware(['can:tasks.create'])->group(function () {
         Route::inertia('/penugasan', 'Tasks/Index', ['mode' => 'penugasan'])->name('penugasan.index');
         Route::inertia('/penugasan/create', 'Tasks/Create')->name('penugasan.create');
         Route::inertia('/penugasan/trashed', 'Tasks/Trashed')->name('penugasan.trashed');
@@ -162,7 +190,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('can:projects.view');
     Route::get('/announcements', [AnnouncementController::class, 'index'])
         ->name('announcements.index')
-        ->middleware('can:dashboard.view');
+        ->middleware('can:task-collaboration.view');
     Route::post('/announcements', [AnnouncementController::class, 'store'])
         ->name('announcements.store')
         ->middleware('can:teams.view');

@@ -37,6 +37,7 @@ class StoreProjectRequest extends FormRequest
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'client_ids' => ['required', 'array', 'min:1'],
             'client_ids.*' => ['required', 'integer', 'distinct', Rule::exists('users', 'id')->where('is_active', true)],
+            'reviewer_id' => ['required', 'integer', Rule::exists('users', 'id')->where('is_active', true)],
         ];
     }
 
@@ -46,6 +47,8 @@ class StoreProjectRequest extends FormRequest
             'client_ids.required' => 'Proyek wajib memiliki minimal satu klien.',
             'client_ids.min' => 'Proyek wajib memiliki minimal satu klien.',
             'client_ids.*.exists' => 'Klien yang dipilih tidak valid atau tidak aktif.',
+            'reviewer_id.required' => 'Reviewer wajib dipilih.',
+            'reviewer_id.exists' => 'Reviewer yang dipilih tidak valid atau tidak aktif.',
         ];
     }
 
@@ -63,6 +66,22 @@ class StoreProjectRequest extends FormRequest
 
             if ($validClientCount !== count(array_unique($clientIds))) {
                 $v->errors()->add('client_ids', 'Semua pengguna yang dipilih sebagai klien harus memiliki role client.');
+            }
+        });
+
+        $validator->after(function (Validator $v) {
+            $reviewerId = $this->input('reviewer_id');
+            if (! $reviewerId) {
+                return;
+            }
+
+            $validReviewer = User::role(Roles::REVIEWER)
+                ->where('is_active', true)
+                ->where('id', (int) $reviewerId)
+                ->exists();
+
+            if (! $validReviewer) {
+                $v->errors()->add('reviewer_id', 'Pengguna yang dipilih sebagai reviewer harus memiliki role reviewer dan berstatus aktif.');
             }
         });
     }

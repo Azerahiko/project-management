@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Models\TaskActivity;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class TaskActivityLogger
@@ -79,6 +81,32 @@ class TaskActivityLogger
     }
 
     /**
+     * Record a workflow activity synchronously so it rolls back together with
+     * the enclosing service transaction.
+     *
+     * @param  array<string, mixed>  $metadata
+     */
+    public function record(
+        Task $task,
+        string $action,
+        ?User $actor = null,
+        ?int $fromAssigneeId = null,
+        ?int $toAssigneeId = null,
+        array $metadata = [],
+        ?string $description = null
+    ): TaskActivity {
+        return TaskActivity::create([
+            'task_id' => $task->id,
+            'user_id' => $actor?->id,
+            'activity_type' => $action,
+            'from_assignee_id' => $fromAssigneeId,
+            'to_assignee_id' => $toAssigneeId,
+            'metadata' => $metadata,
+            'description' => $description ?? $this->defaultWorkflowDescription($action, $actor, $metadata),
+        ]);
+    }
+
+    /**
      * Build a human-readable description for the activity.
      */
     private function buildDescription(string $type, ?string $field, mixed $oldValue, mixed $newValue, ?User $user): string
@@ -97,12 +125,70 @@ class TaskActivityLogger
         $base = $descriptions[$type] ?? "{$userName} melakukan aktivitas {$type}.";
 
         if ($field && ($oldValue !== null || $newValue !== null)) {
-            $oldStr = $oldValue ?? 'kosong';
-            $newStr = $newValue ?? 'kosong';
+            if ($field === 'status') {
+                $oldValue = TaskStatus::tryFrom((string) $oldValue)?->label() ?? $oldValue;
+                $newValue = TaskStatus::tryFrom((string) $newValue)?->label() ?? $newValue;
+            }
 
-            return "{$base} ({$field}: {$oldStr} \u2192 {$newStr})";
+            if ($field === 'review_status') {
+                $oldStr = match ((string) $oldValue) {
+                    'approved' => 'Disetujui',
+                    'revision' => 'Perlu Revisi',
+                    'rejected' => 'Ditolak',
+                    default => (string) $oldValue,
+                };
+                $newStr = match ((string) $newValue) {
+                    'approved' => 'Disetujui',
+                    'revision' => 'Perlu Revisi',
+                    'rejected' => 'Ditolak',
+                    default => (string) $newValue,
+                };
+            } else {
+                $oldStr = $this->toDisplayString($oldValue);
+                $newStr = $this->toDisplayString($newValue);
+            }
+
+            return "{$base} ({$field}: {$oldStr} → {$newStr})";
         }
 
         return $base;
+    }
+
+    private function toDisplayString(mixed $value): string
+    {
+        if ($value === null) {
+            return 'kosong';
+        }
+
+        if ($value instanceof \BackedEnum) {
+            return (string) $value->value;
+        }
+
+        if ($value instanceof Carbon) {
+            return $value->toISOString();
+        }
+
+        return (string) $value;
+    }
+
+    /**
+     * Default description for workflow actions.
+     *
+     * @param  array<string, mixed>  $metadata
+     */
+    private function defaultWorkflowDescription(string $action, ?User $actor, array $metadata): string
+    {
+        $name = $actor?->name ?? 'Sistem';
+
+        return match ($action) {
+            'task.created' => "{$name} membuat tugas baru.",
+            'started' => "{$name} mulai mengerjakan tugas.",
+            'submitted_review' => "{$name} mengirim tugas untuk direview.",
+            'approved' => "{$name} menyetujui tugas.",
+            'revision_requested' => "{$name} meminta revisi tugas.",
+            'rejected' => "{$name} menolak tugas.",
+            'status_changed' => "{$name} mengubah status tugas menjadi {$metadata['status_to']}.",
+            default => "{$name} melakukan aktivitas {$action}.",
+        };
     }
 }

@@ -25,6 +25,9 @@ class TaskActivityResource extends JsonResource
             'old_value' => $activity->old_value,
             'new_value' => $activity->new_value,
             'description' => $activity->description,
+            'from_assignee_id' => $activity->from_assignee_id,
+            'to_assignee_id' => $activity->to_assignee_id,
+            'metadata' => $activity->metadata,
             'created_at' => $activity->created_at?->toISOString(),
             'user' => $activity->relationLoaded('user') ? UserResource::make($activity->user)->resolve() : null,
             'task' => $activity->relationLoaded('task') ? [

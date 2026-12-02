@@ -64,6 +64,7 @@ class UpdateProjectRequest extends FormRequest
             ],
             'client_ids' => ['sometimes', 'required', 'array', 'min:1'],
             'client_ids.*' => ['required', 'integer', 'distinct', Rule::exists('users', 'id')->where('is_active', true)],
+            'reviewer_id' => ['sometimes', 'nullable', 'integer', Rule::exists('users', 'id')->where('is_active', true)],
         ];
     }
 
@@ -96,6 +97,21 @@ class UpdateProjectRequest extends FormRequest
 
             if ($validClientCount !== count(array_unique($clientIds))) {
                 $v->errors()->add('client_ids', 'Semua pengguna yang dipilih sebagai klien harus memiliki role client.');
+            }
+        });
+
+        $validator->after(function (Validator $v) {
+            $reviewerId = $this->input('reviewer_id');
+            if (! $reviewerId) {
+                return;
+            }
+
+            $validReviewer = User::where('is_active', true)
+                ->where('id', (int) $reviewerId)
+                ->exists();
+
+            if (! $validReviewer) {
+                $v->errors()->add('reviewer_id', 'Reviewer yang dipilih tidak valid atau tidak aktif.');
             }
         });
     }

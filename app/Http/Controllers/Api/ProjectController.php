@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\ProjectRole;
+use App\Enums\TaskStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\ProjectMemberRequest;
 use App\Http\Requests\Api\StoreProjectRequest;
@@ -21,6 +22,7 @@ use App\Support\Roles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 class ProjectController extends Controller
@@ -37,8 +39,12 @@ class ProjectController extends Controller
         $this->authorize('viewAny', Project::class);
 
         $projects = Project::query()
-            ->with(['owner', 'projectMembers.user'])
-            ->withCount(['members', 'tasks'])
+            ->with(['owner', 'projectMembers.user', 'activeTasks.assignee:id,name,avatar'])
+            ->withCount([
+                'members',
+                'tasks',
+                'tasks as completed_tasks_count' => fn ($query) => $query->where('status', TaskStatus::DONE),
+            ])
             ->accessibleBy($request->user())
             ->when($request->string('search')->isNotEmpty(), function ($query) use ($request) {
                 $query->search($request->string('search')->toString());
@@ -112,6 +118,19 @@ class ProjectController extends Controller
                 }
             }
 
+            // Add reviewer as project member with REVIEWER role if provided
+            if (! empty($data['reviewer_id'])) {
+                $reviewer = User::find($data['reviewer_id']);
+                if ($reviewer instanceof User && $reviewer->hasRole('reviewer')) {
+                    ProjectMember::create([
+                        'project_id' => $project->id,
+                        'user_id' => $reviewer->id,
+                        'role' => ProjectRole::REVIEWER,
+                        'joined_at' => now(),
+                    ]);
+                }
+            }
+
             // Send ProjectMemberAdded notification to assigned clients
             if ($addedClients !== []) {
                 $creator = $request->user();
@@ -145,7 +164,11 @@ class ProjectController extends Controller
     {
         $this->authorize('view', $project);
 
-        $project->load(['owner', 'projectMembers.user']);
+        $project->load(['owner', 'projectMembers.user', 'activeTasks.assignee:id,name,avatar']);
+        $project->loadCount([
+            'tasks',
+            'tasks as completed_tasks_count' => fn ($query) => $query->where('status', TaskStatus::DONE),
+        ]);
         $project->can_update = $request->user()?->can('update', $project) ?? false;
         $project->can_delete = $request->user()?->can('delete', $project) ?? false;
         $project->can_manage_members = $request->user()?->can('manageMembers', $project) ?? false;
@@ -215,6 +238,29 @@ class ProjectController extends Controller
                             'user_id' => $clientId,
                             'role' => ProjectRole::CLIENT,
                         ]);
+                    }
+                }
+            }
+
+            // Sync reviewer_id if present in payload
+            if (array_key_exists('reviewer_id', $data)) {
+                $newReviewerId = $data['reviewer_id'] ? (int) $data['reviewer_id'] : null;
+                $project->projectMembers()
+                    ->where('role', ProjectRole::REVIEWER)
+                    ->where(function ($q) use ($newReviewerId) {
+                        if ($newReviewerId) {
+                            $q->where('user_id', '!=', $newReviewerId);
+                        }
+                    })
+                    ->delete();
+
+                if ($newReviewerId) {
+                    $reviewer = User::find($newReviewerId);
+                    if ($reviewer instanceof User && $reviewer->hasRole('reviewer')) {
+                        $project->projectMembers()->updateOrCreate(
+                            ['project_id' => $project->id, 'user_id' => $newReviewerId],
+                            ['role' => ProjectRole::REVIEWER, 'joined_at' => now()]
+                        );
                     }
                 }
             }
@@ -311,12 +357,11 @@ class ProjectController extends Controller
                 abort(422, 'Pengguna sudah menjadi anggota proyek ini.');
             }
 
-            return ProjectMember::create([
+            return ProjectMember::create(array_merge([
                 'project_id' => $project->id,
                 'user_id' => $validated['user_id'],
-                'role' => $validated['role'],
                 'joined_at' => now(),
-            ])->load('user');
+            ], Arr::only($validated, ['role', 'project_role', 'specialization'])))->load('user');
         });
 
         // Send ProjectMemberAdded notification to the new developer
@@ -350,9 +395,7 @@ class ProjectController extends Controller
 
         $developer = $project->projectMembers()->where('user_id', $user->id)->firstOrFail();
 
-        $developer->update([
-            'role' => $request->validated('role'),
-        ]);
+        $developer->update(Arr::only($request->validated(), ['role', 'project_role', 'specialization']));
 
         return ProjectMemberResource::make($developer->load('user'));
     }
@@ -400,6 +443,7 @@ class ProjectController extends Controller
         $search = $request->query('search', '');
 
         $query = User::query()
+            ->with('roles')
             ->where('is_active', true)
             ->whereDoesntHave('projectMemberships', function ($q) use ($project) {
                 $q->where('project_id', $project->id);
@@ -422,6 +466,7 @@ class ProjectController extends Controller
                 'email' => $user->email,
                 'avatar' => $user->avatar,
                 'initials' => $user->initials,
+                'roles' => $user->roles->pluck('name')->all(),
             ]),
             'meta' => [
                 'current_page' => $users->currentPage(),
@@ -500,6 +545,28 @@ class ProjectController extends Controller
     }
 
     /**
+     * List active users with the reviewer role.
+     */
+    public function reviewers(Request $request): JsonResponse
+    {
+        $reviewers = User::query()
+            ->where('is_active', true)
+            ->role(Roles::REVIEWER)
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'avatar']);
+
+        return response()->json([
+            'data' => $reviewers->map(fn ($user) => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'avatar' => $user->avatar,
+                'initials' => $user->initials,
+            ]),
+        ]);
+    }
+
+    /**
      * Keep the project developer pivot in sync when ownership changes.
      */
     private function syncProjectOwner(Project $project, int $newOwnerId, int $previousOwnerId, ?User $transferredBy): void
@@ -555,8 +622,12 @@ class ProjectController extends Controller
                 $allowedSorts = ['name', 'status', 'priority', 'start_date', 'end_date', 'created_at', 'deleted_at'];
                 $query->orderBy(in_array($sortBy, $allowedSorts, true) ? $sortBy : 'deleted_at', $direction);
             }, fn ($query) => $query->latest('deleted_at'))
-            ->with(['owner', 'projectMembers.user'])
-            ->withCount(['members', 'tasks'])
+            ->with(['owner', 'projectMembers.user', 'activeTasks.assignee:id,name,avatar'])
+            ->withCount([
+                'members',
+                'tasks',
+                'tasks as completed_tasks_count' => fn ($query) => $query->where('status', TaskStatus::DONE),
+            ])
             ->paginate($perPage)
             ->withQueryString();
 

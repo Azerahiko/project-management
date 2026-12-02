@@ -2,10 +2,12 @@
 
 namespace App\Http\Requests\Api;
 
+use App\Enums\ProjectRole;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\Roles;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -49,7 +51,7 @@ class StoreTaskRequest extends FormRequest
             'project_id' => ['required', 'integer', 'exists:projects,id'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'status' => ['sometimes', 'required', 'string', Rule::in(array_column(TaskStatus::options(), 'value'))],
+            'status' => ['sometimes', 'required', 'string', Rule::in([TaskStatus::TODO->value, TaskStatus::IN_PROGRESS->value])],
             'priority' => ['sometimes', 'required', 'string', Rule::in(array_column(TaskPriority::options(), 'value'))],
             'assignee_id' => ['nullable', 'integer', 'exists:users,id'],
             'start_date' => ['nullable', 'date'],
@@ -62,10 +64,7 @@ class StoreTaskRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        // Default status and priority
-        if (! $this->has('status')) {
-            $this->merge(['status' => TaskStatus::TODO->value]);
-        }
+        // Default priority
         if (! $this->has('priority')) {
             $this->merge(['priority' => TaskPriority::MEDIUM->value]);
         }
@@ -88,14 +87,14 @@ class StoreTaskRequest extends FormRequest
         $validator->after(function ($validator) {
             if ($this->has('assignee_id') && $this->filled('assignee_id') && $this->filled('project_id')) {
                 $project = Project::find($this->integer('project_id'));
-                $assigneeId = $this->integer('assignee_id');
+                $member = $project?->projectMembers()
+                    ->where('user_id', $this->integer('assignee_id'))
+                    ->where('project_role', ProjectRole::DEVELOPER)
+                    ->whereHas('user', fn ($q) => $q->where('is_active', true)->role(Roles::DEVELOPER))
+                    ->first();
 
-                if ($project && $assigneeId) {
-                    $assignee = User::find($assigneeId);
-
-                    if ($assignee && ! $project->hasMember($assignee)) {
-                        $validator->errors()->add('assignee_id', 'Assignee must be a developer of the project.');
-                    }
+                if ($project && ! $member) {
+                    $validator->errors()->add('assignee_id', 'Assignee harus anggota proyek dengan peran Developer.');
                 }
             }
         });

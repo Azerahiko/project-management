@@ -26,7 +26,7 @@ class StoreProjectFileRequest extends FormRequest
         $project = $this->route('project');
 
         return $project instanceof Project
-            && ($this->user()?->can('update', $project) ?? false);
+            && ($this->user()?->can('uploadFiles', $project) ?? false);
     }
 
     /**

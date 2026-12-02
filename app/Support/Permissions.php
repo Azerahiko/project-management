@@ -163,6 +163,7 @@ class Permissions
                 self::CALENDAR_VIEW,
                 self::DOCUMENTS_VIEW,
                 self::SETTINGS_VIEW,
+                self::USERS_VIEW,
             ],
             Roles::REVIEWER => [
                 self::DASHBOARD_VIEW,
@@ -177,11 +178,11 @@ class Permissions
                 self::CALENDAR_VIEW,
                 self::DOCUMENTS_VIEW,
                 self::SETTINGS_VIEW,
+                self::USERS_VIEW,
             ],
             Roles::CLIENT => [
                 self::DASHBOARD_VIEW,
                 self::PROJECTS_VIEW,
-                self::TASKS_VIEW,
                 self::TASK_COMMENTS_CREATE,
                 self::TASK_COMMENTS_UPDATE,
                 self::TASK_COMMENTS_DELETE,

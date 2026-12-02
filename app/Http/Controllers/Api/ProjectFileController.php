@@ -40,7 +40,7 @@ class ProjectFileController extends Controller
      */
     public function store(StoreProjectFileRequest $request, Project $project): JsonResponse
     {
-        $this->authorize('update', $project);
+        $this->authorize('uploadFiles', $project);
 
         $upload = $request->file('file');
 
@@ -101,7 +101,7 @@ class ProjectFileController extends Controller
      */
     public function destroy(Project $project, File $file): JsonResponse
     {
-        $this->authorize('update', $project);
+        $this->authorize('uploadFiles', $project);
 
         $file->delete();
 
@@ -113,7 +113,7 @@ class ProjectFileController extends Controller
      */
     public function restore(Project $project, File $file): JsonResponse
     {
-        $this->authorize('update', $project);
+        $this->authorize('uploadFiles', $project);
 
         $file->restore();
 

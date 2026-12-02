@@ -2,9 +2,13 @@
 
 namespace App\Providers;
 
+use App\Models\CollaborationReply;
+use App\Models\CollaborationThread;
+use App\Policies\CollaborationPolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -23,6 +27,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Gate::policy(CollaborationThread::class, CollaborationPolicy::class);
+        Gate::policy(CollaborationReply::class, CollaborationPolicy::class);
+
         $this->configureDefaults();
         $this->validateActivationConfig();
     }

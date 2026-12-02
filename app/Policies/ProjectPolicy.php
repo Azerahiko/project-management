@@ -44,6 +44,14 @@ class ProjectPolicy
     }
 
     /**
+     * Determine whether the user can upload files to the project.
+     */
+    public function uploadFiles(User $user, Project $project): bool
+    {
+        return $this->view($user, $project);
+    }
+
+    /**
      * Determine whether the user can create projects.
      */
     public function create(User $user): bool

@@ -2,6 +2,8 @@
 
 namespace App\Policies;
 
+use App\Enums\ProjectRole;
+use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\Roles;
@@ -23,15 +25,33 @@ class TaskPolicy
             return true;
         }
 
-        if ($task->creator_id === $user->id) {
+        // Project reviewer can view tasks in their project (any status)
+        if ($task->project->getMemberRole($user) === ProjectRole::REVIEWER) {
             return true;
         }
 
-        if ($task->assignee_id === $user->id) {
+        // Reviewer can view tasks in projects they belong to (any status)
+        if ($user->hasRole(Roles::REVIEWER)) {
+            return $task->project->hasMember($user);
+        }
+
+        // Developer can view tasks in projects they belong to (any role member)
+        if ($user->hasRole(Roles::DEVELOPER)) {
+            return $task->project->hasMember($user)
+                || $task->assignee_id === $user->id
+                || $task->creator_id === $user->id;
+        }
+
+        // Project managers & owners can view tasks in projects they belong to
+        if ($user->hasRole(Roles::PROJECT_MANAGER) && $task->project->hasMember($user)) {
             return true;
         }
 
-        if ($task->project->hasMember($user)) {
+        if ($task->project->owner_id === $user->id) {
+            return true;
+        }
+
+        if ($task->creator_id === $user->id || $task->assignee_id === $user->id) {
             return true;
         }
 
@@ -62,15 +82,45 @@ class TaskPolicy
             return true;
         }
 
-        if ($user->hasRole(Roles::DEVELOPER) && $task->assignee_id === $user->id && $task->project->hasMember($user)) {
-            return true;
+        // Reviewer updates are handled via dedicated review endpoint, not general update
+        if ($user->hasRole(Roles::REVIEWER)) {
+            return false;
         }
 
-        if ($user->hasRole('reviewer') && $task->project->hasMember($user)) {
-            return true;
+        // Developer can only update assigned tasks outside review/done
+        if ($user->hasRole(Roles::DEVELOPER)) {
+            return $task->assignee_id === $user->id
+                && $task->project->hasMember($user)
+                && ! in_array($task->status, [TaskStatus::REVIEW, TaskStatus::DONE], true);
         }
 
         return false;
+    }
+
+    public function review(User $user, Task $task): bool
+    {
+        if ($task->status !== TaskStatus::REVIEW || $task->assignee_id !== $user->id) {
+            return false;
+        }
+
+        return $user->hasRole(Roles::REVIEWER)
+            || $task->project->getMemberRole($user) === ProjectRole::REVIEWER;
+    }
+
+    public function start(User $user, Task $task): bool
+    {
+        return $user->hasRole(Roles::DEVELOPER)
+            && $task->assignee_id === $user->id
+            && $task->status === TaskStatus::TODO
+            && $task->project->getMemberRole($user) === ProjectRole::DEVELOPER;
+    }
+
+    public function submitReview(User $user, Task $task): bool
+    {
+        return $user->hasRole(Roles::DEVELOPER)
+            && $task->assignee_id === $user->id
+            && $task->status === TaskStatus::IN_PROGRESS
+            && $task->project->getMemberRole($user) === ProjectRole::DEVELOPER;
     }
 
     public function delete(User $user, Task $task): bool
