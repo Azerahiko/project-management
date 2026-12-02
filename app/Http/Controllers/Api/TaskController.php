@@ -263,11 +263,11 @@ class TaskController extends Controller
                     'avatar' => $user->avatar,
                     'initials' => $user->initials,
                     'roles' => $user->roles->pluck('name')->values()->all(),
-                    'project_role' => $member->project_role?->value,
-                    'project_role_label' => $member->project_role?->label(),
-                    'specialization' => $member->specialization?->value,
-                    'specialization_label' => $member->specialization?->label(),
-                    'label' => "{$user->name} — ".($member->specialization?->label() ?? 'Developer'),
+                    'project_role' => $member->project_role->value,
+                    'project_role_label' => $member->project_role->label(),
+                    'specialization' => $member->specialization->value,
+                    'specialization_label' => $member->specialization->label(),
+                    'label' => "{$user->name} — ".$member->specialization->label(),
                 ];
             }),
         ]);

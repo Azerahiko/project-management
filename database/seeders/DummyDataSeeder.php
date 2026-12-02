@@ -94,6 +94,8 @@ class DummyDataSeeder extends Seeder
 
     /**
      * Bangun 6 skenario State-Driven Auto-Handoff untuk satu proyek.
+     *
+     * @param  array<string, User>  $devs
      */
     private function seedProject(Project $project, User $creator, User $reviewer, array $devs, int $daysAgo, NotificationSender $notificationSender): void
     {
@@ -219,7 +221,7 @@ class DummyDataSeeder extends Seeder
         $activity($t2, $dimas, 'started', "{$dimas->name} mulai mengerjakan tugas.", $at(3),
             ['from' => $dimas->id, 'to' => $dimas->id]);
         $comment($t2, $creator, 'Konfigurasi koneksi database dan skema awal sudah disetujui tim.', $at(2));
-        $comment($t2, $dimas, 'Endpoint katalog dan query indeks sedang dalam implementasi.', $at(2)->addHour(1));
+        $comment($t2, $dimas, 'Endpoint katalog dan query indeks sedang dalam implementasi.', $at(2)->addHours(1));
         $notifyAssigned($t2, $dimas);
 
         // --- Skenario 3: REVIEW (end-to-end → Andi dikerjakan, assignee Reviewer) ---
@@ -236,7 +238,7 @@ class DummyDataSeeder extends Seeder
             ['from' => $andi->id, 'to' => $andi->id]);
         $activity($t3, $andi, 'submitted_review', "{$andi->name} mengirim tugas untuk direview.", $at(2),
             ['from' => $andi->id, 'to' => $reviewer->id]);
-        $comment($t3, $andi, 'Implementasi end-to-end selesai dan siap untuk ditinjau reviewer.', $at(2)->addHour(1));
+        $comment($t3, $andi, 'Implementasi end-to-end selesai dan siap untuk ditinjau reviewer.', $at(2)->addHours(1));
         $notifyAssigned($t3, $reviewer);
         $notifyStatus($t3, 'todo', TaskStatus::REVIEW->value, null);
 
@@ -256,7 +258,7 @@ class DummyDataSeeder extends Seeder
             ['from' => $fani->id, 'to' => $reviewer->id]);
         $activity($t4, $reviewer, 'revision_requested', "{$reviewer->name} meminta revisi tugas.", $at(3),
             ['from' => $reviewer->id, 'to' => $fani->id, 'decision' => 'revision', 'note' => 'Perbaiki penanganan state error.']);
-        $comment($t4, $reviewer, 'Perbaiki penanganan state error pada komponen wireframe.', $at(3)->addHour(1),
+        $comment($t4, $reviewer, 'Perbaiki penanganan state error pada komponen wireframe.', $at(3)->addHours(1),
             TaskComment::DECISION_REVISION);
         $notifyAssigned($t4, $fani);
         $notifyStatus($t4, 'in_progress', TaskStatus::IN_PROGRESS->value, TaskComment::DECISION_REVISION);
@@ -277,7 +279,7 @@ class DummyDataSeeder extends Seeder
             ['from' => $andi->id, 'to' => $reviewer->id]);
         $activity($t5, $reviewer, 'rejected', "{$reviewer->name} menolak tugas.", $at(4),
             ['from' => $reviewer->id, 'to' => $andi->id, 'decision' => 'rejected', 'note' => 'Desain tidak sesuai requirement brief.']);
-        $comment($t5, $reviewer, 'Desain tidak sesuai requirement brief, dikembalikan ke To Do.', $at(4)->addHour(1),
+        $comment($t5, $reviewer, 'Desain tidak sesuai requirement brief, dikembalikan ke To Do.', $at(4)->addHours(1),
             TaskComment::DECISION_REJECTED);
         $notifyAssigned($t5, $andi);
         $notifyStatus($t5, 'in_progress', TaskStatus::TODO->value, TaskComment::DECISION_REJECTED);
@@ -298,7 +300,7 @@ class DummyDataSeeder extends Seeder
             ['from' => $dimas->id, 'to' => $reviewer->id]);
         $activity($t6, $reviewer, 'approved', "{$reviewer->name} menyetujui tugas.", $at(2),
             ['from' => $reviewer->id, 'to' => $dimas->id, 'decision' => 'approved', 'note' => 'Implementasi sangat baik.']);
-        $comment($t6, $reviewer, 'Implementasi sangat baik, siap produksi.', $at(2)->addHour(1),
+        $comment($t6, $reviewer, 'Implementasi sangat baik, siap produksi.', $at(2)->addHours(1),
             TaskComment::DECISION_APPROVED);
         $notifyAssigned($t6, $reviewer);
         $notifyStatus($t6, 'review', TaskStatus::DONE->value, TaskComment::DECISION_APPROVED);

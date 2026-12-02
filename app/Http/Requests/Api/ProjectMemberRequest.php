@@ -39,7 +39,7 @@ class ProjectMemberRequest extends FormRequest
     /**
      * Ensure at least one of legacy `role` or new `project_role` is provided.
      */
-    public function withValidator($validator): void
+    public function withValidator(\Illuminate\Contracts\Validation\Validator $validator): void
     {
         $validator->after(function ($validator) {
             if (! $this->filled('role') && ! $this->filled('project_role')) {

@@ -23,7 +23,7 @@ class TaskResource extends JsonResource
         $task = $this->resource;
 
         $user = $request->user();
-        $userId = $user?->id ?? 0;
+        $userId = $user->id;
         $isReviewStatus = $task->status === TaskStatus::REVIEW;
         $canReview = $user?->can('review', $task) ?? false;
 

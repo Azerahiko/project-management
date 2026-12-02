@@ -20,7 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $old_value
  * @property string|null $new_value
  * @property string $description
- * @property array|null $metadata
+ * @property array<string, mixed>|null $metadata
  * @property Carbon|null $created_at
  * @property-read Task $task
  * @property-read User|null $user

@@ -80,13 +80,13 @@ class UpdateTaskRequest extends FormRequest
                 }
 
                 $project = $task->project;
-                $member = $project?->projectMembers()
+                $member = $project->projectMembers()
                     ->where('user_id', $newAssigneeId)
                     ->where('project_role', ProjectRole::DEVELOPER)
                     ->whereHas('user', fn ($q) => $q->where('is_active', true)->role(Roles::DEVELOPER))
                     ->first();
 
-                if ($project && ! $member) {
+                if (! $member) {
                     $validator->errors()->add('assignee_id', 'Assignee harus anggota proyek dengan peran Developer.');
                 }
             }

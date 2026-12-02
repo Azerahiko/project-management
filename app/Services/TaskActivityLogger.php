@@ -178,7 +178,7 @@ class TaskActivityLogger
      */
     private function defaultWorkflowDescription(string $action, ?User $actor, array $metadata): string
     {
-        $name = $actor?->name ?? 'Sistem';
+        $name = $actor->name ?? 'Sistem';
 
         return match ($action) {
             'task.created' => "{$name} membuat tugas baru.",

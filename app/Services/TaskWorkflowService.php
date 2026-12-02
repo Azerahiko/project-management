@@ -24,6 +24,8 @@ class TaskWorkflowService
 
     /**
      * Create a new task in To Do status and record the creation activity.
+     *
+     * @param  array<string, mixed>  $data
      */
     public function createTask(User $actor, array $data): Task
     {
@@ -498,7 +500,7 @@ class TaskWorkflowService
             'review_status' => null,
         ];
 
-        if ($reviewer && $task->assignee_id !== $reviewer->id) {
+        if ($task->assignee_id !== $reviewer->id) {
             $changes['assignee_id'] = $reviewer->id;
         }
 
@@ -515,7 +517,7 @@ class TaskWorkflowService
 
         $this->activityLogger->logMultiple($task, $activities, $actor);
 
-        if ($reviewer && $reviewer->id !== $actor->id) {
+        if ($reviewer->id !== $actor->id) {
             $eventId = Str::uuid()->toString();
             DB::afterCommit(function () use ($task, $reviewer, $originalStatus, $eventId): void {
                 $task->loadMissing('project');
