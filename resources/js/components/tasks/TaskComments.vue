@@ -248,7 +248,8 @@ onMounted(() => void fetchComments());
                                     :class="
                                         comment.decision_type === 'approved'
                                             ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200'
-                                            : comment.decision_type === 'revision'
+                                            : comment.decision_type ===
+                                                'revision'
                                               ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
                                               : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-200'
                                     "

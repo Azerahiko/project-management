@@ -291,8 +291,8 @@ watch(
                     :loading="loadingAssignees"
                     :error="errors.assignee_id?.[0]"
                     :disabled="
-                        isDeveloper && isAssignee
-                            || ['review', 'done'].includes(task.status)
+                        (isDeveloper && isAssignee) ||
+                        ['review', 'done'].includes(task.status)
                     "
                     @change="clearError('assignee_id')"
                 >

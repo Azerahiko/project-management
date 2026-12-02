@@ -163,14 +163,20 @@ async function startWorkTask(): Promise<void> {
     try {
         const updated = await startWork(taskId);
         task.value = { ...task.value, ...updated };
-        success('Pekerjaan dimulai', 'Status tugas diubah menjadi Sedang Dikerjakan.');
+        success(
+            'Pekerjaan dimulai',
+            'Status tugas diubah menjadi Sedang Dikerjakan.',
+        );
         fetchActivities();
         router.reload({ only: ['task'] });
     } catch (err: any) {
         if (err.response?.data?.message) {
             toastError('Gagal memulai pekerjaan', err.response.data.message);
         } else {
-            toastError('Gagal memulai pekerjaan', 'Terjadi kesalahan jaringan.');
+            toastError(
+                'Gagal memulai pekerjaan',
+                'Terjadi kesalahan jaringan.',
+            );
         }
     } finally {
         workflowSubmitting.value = false;
@@ -184,14 +190,20 @@ async function submitForReviewTask(): Promise<void> {
     try {
         const updated = await submitForReview(taskId);
         task.value = { ...task.value, ...updated };
-        success('Dikirim ke Review', 'Tugas telah dikirim untuk keputusan reviewer.');
+        success(
+            'Dikirim ke Review',
+            'Tugas telah dikirim untuk keputusan reviewer.',
+        );
         fetchActivities();
         router.reload({ only: ['task'] });
     } catch (err: any) {
         if (err.response?.data?.message) {
             toastError('Gagal mengirim ke review', err.response.data.message);
         } else {
-            toastError('Gagal mengirim ke review', 'Terjadi kesalahan jaringan.');
+            toastError(
+                'Gagal mengirim ke review',
+                'Terjadi kesalahan jaringan.',
+            );
         }
     } finally {
         workflowSubmitting.value = false;
@@ -627,7 +639,10 @@ function formatDateShort(dateString: string | null): string {
                     class="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-400"
                 >
                     <component :is="getIcon('Lock')" class="h-3.5 w-3.5" />
-                    <span>Tugas sedang ditinjau Reviewer. Aksi dikunci sampai keputusan diberikan.</span>
+                    <span
+                        >Tugas sedang ditinjau Reviewer. Aksi dikunci sampai
+                        keputusan diberikan.</span
+                    >
                 </div>
             </div>
         </div>

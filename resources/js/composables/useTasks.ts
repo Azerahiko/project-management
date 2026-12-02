@@ -3,15 +3,15 @@ import api from '@/lib/api';
 import type { PaginatedResponse, Task, TaskFilters } from '@/types';
 
 export function startWork(id: number): Promise<Task> {
-    return api.post<{ data: Task }>(`/tasks/${id}/start`).then(
-        (r) => r.data.data,
-    );
+    return api
+        .post<{ data: Task }>(`/tasks/${id}/start`)
+        .then((r) => r.data.data);
 }
 
 export function submitForReview(id: number): Promise<Task> {
-    return api.post<{ data: Task }>(`/tasks/${id}/submit-review`).then(
-        (r) => r.data.data,
-    );
+    return api
+        .post<{ data: Task }>(`/tasks/${id}/submit-review`)
+        .then((r) => r.data.data);
 }
 
 export function useTasks(filters: TaskFilters) {

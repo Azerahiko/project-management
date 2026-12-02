@@ -1190,7 +1190,7 @@ function formatDateShort(dateString: string | null): string {
                             class="w-48"
                         />
                     </div>
-                    <div v-else class="flex items-center gap-3 flex-wrap">
+                    <div v-else class="flex flex-wrap items-center gap-3">
                         <span
                             class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium"
                             :class="
@@ -1206,7 +1206,7 @@ function formatDateShort(dateString: string | null): string {
                                 row.project_role === 'developer' &&
                                 row.specialization
                             "
-                            class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400"
+                            class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/20 dark:text-amber-400"
                         >
                             {{ row.specialization_label }}
                         </span>
