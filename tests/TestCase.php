@@ -15,7 +15,12 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUpBeforeClass();
 
-        if (! empty($_SERVER['LARAVEL_PARALLEL_TESTING']) && empty($_SERVER['TEST_TOKEN'])) {
+        $parallel = (bool) (
+            $_SERVER['LARAVEL_PARALLEL_TESTING'] ?? $_ENV['LARAVEL_PARALLEL_TESTING'] ?? getenv('LARAVEL_PARALLEL_TESTING')
+        );
+        $token = $_SERVER['TEST_TOKEN'] ?? $_ENV['TEST_TOKEN'] ?? getenv('TEST_TOKEN');
+
+        if ($parallel && ! $token) {
             $_SERVER['TEST_TOKEN'] = uniqid('', true).'_'.getmypid();
         }
     }
