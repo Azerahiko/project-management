@@ -23,24 +23,14 @@ const { fetchAssignees } = useTasks({} as TaskFilters);
 const user = usePage().props.auth?.user;
 
 // Route-level guard: only show create form for managerial roles or users with tasks.create permission
-onMounted(() => {
-    const userRoles = (user?.roles ?? []) as string[];
-    const isManagerial = userRoles.some((r: string) =>
-        ['administrator', 'project_manager'].includes(r),
-    );
-    const hasCreatePerm = user?.permissions?.includes('tasks.create') ?? false;
-
-    if (!isManagerial && !hasCreatePerm) {
-        router.visit(penugasan.index.url());
+onMounted(async () => {
+    await loadProjects();
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialProjectId = urlParams.get('project_id');
+    if (initialProjectId) {
+        form.project_id = initialProjectId;
     }
 });
-
-const statusOptions = [
-    { value: 'todo', label: 'To Do' },
-    { value: 'in_progress', label: 'Sedang Dikerjakan' },
-    { value: 'review', label: 'Review' },
-    { value: 'done', label: 'Selesai' },
-];
 
 const priorityOptions = [
     { value: 'low', label: 'Rendah' },
@@ -53,7 +43,6 @@ const form = reactive({
     project_id: '' as string,
     title: '',
     description: '',
-    status: 'todo' as string,
     priority: 'medium' as string,
     assignee_id: '' as string,
     start_date: '',
@@ -75,6 +64,12 @@ const assignees = ref<
         email: string;
         avatar: string | null;
         initials: string;
+        roles?: string[];
+        project_role?: string;
+        project_role_label?: string;
+        specialization?: string | null;
+        specialization_label?: string;
+        label?: string;
     }>
 >([]);
 const loadingProjects = ref(false);
@@ -252,7 +247,6 @@ async function handleSubmit(): Promise<void> {
             project_id: projectId,
             title: form.title,
             description: form.description || null,
-            status: form.status,
             priority: form.priority,
             assignee_id: form.assignee_id ? Number(form.assignee_id) : null,
             start_date: form.start_date || null,
@@ -339,7 +333,7 @@ watch(() => form.project_id, loadAssignees);
                     v-model="form.project_id"
                     :options="[
                         { value: '', label: 'Pilih Proyek *' },
-                        ...projects.map((p) => ({
+                        ...(projects ?? []).map((p) => ({
                             value: String(p.id),
                             label: p.name,
                         })),
@@ -377,15 +371,6 @@ watch(() => form.project_id, loadAssignees);
 
                 <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
                     <Select
-                        v-model="form.status"
-                        :options="statusOptions"
-                        label="Status *"
-                        required
-                        :error="errors.status?.[0]"
-                        @change="clearError('status')"
-                    />
-
-                    <Select
                         v-model="form.priority"
                         :options="priorityOptions"
                         label="Prioritas *"
@@ -398,13 +383,14 @@ watch(() => form.project_id, loadAssignees);
                 <Select
                     v-model="form.assignee_id"
                     :options="[
-                        { value: '', label: 'Pilih Penugasan' },
+                        { value: '', label: 'Pilih Penugasan *' },
                         ...assignees.map((a) => ({
                             value: String(a.id),
-                            label: `${a.name} (${a.email})`,
+                            label: a.label ?? a.name,
                         })),
                     ]"
-                    label="Penugasan"
+                    label="Penugasan *"
+                    required
                     :loading="loadingAssignees"
                     :error="errors.assignee_id?.[0]"
                     @change="clearError('assignee_id')"

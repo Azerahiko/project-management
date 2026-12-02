@@ -6,6 +6,7 @@ import Avatar from '@/components/ui/Avatar.vue';
 import Pagination from '@/components/ui/Pagination.vue';
 import { getIcon } from '@/components/sidebar/icons';
 import tasksRoute from '@/routes/tasks';
+import { formatActivityText, getActivityLabel } from '@/lib/activity';
 
 defineOptions({
     layout: AppLayout,
@@ -355,6 +356,55 @@ function typeMeta(type: string): ActivityTypeMeta {
                 badge: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-200',
                 marker: 'bg-rose-600 text-white',
             };
+        case 'started':
+            return {
+                label: getActivityLabel('started'),
+                icon: 'Play',
+                badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200',
+                marker: 'bg-emerald-600 text-white',
+            };
+        case 'submitted_review':
+            return {
+                label: getActivityLabel('submitted_review'),
+                icon: 'Send',
+                badge: 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
+                marker: 'bg-amber-600 text-white',
+            };
+        case 'approved':
+            return {
+                label: getActivityLabel('approved'),
+                icon: 'CheckCircle',
+                badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200',
+                marker: 'bg-emerald-600 text-white',
+            };
+        case 'revision_requested':
+            return {
+                label: getActivityLabel('revision_requested'),
+                icon: 'RefreshCw',
+                badge: 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
+                marker: 'bg-amber-600 text-white',
+            };
+        case 'rejected':
+            return {
+                label: getActivityLabel('rejected'),
+                icon: 'XCircle',
+                badge: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-200',
+                marker: 'bg-rose-600 text-white',
+            };
+        case 'task.reassigned':
+            return {
+                label: getActivityLabel('task.reassigned'),
+                icon: 'UserCheck',
+                badge: 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-200',
+                marker: 'bg-primary-600 text-white',
+            };
+        case 'status_changed':
+            return {
+                label: getActivityLabel('status_changed'),
+                icon: 'GitMerge',
+                badge: 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-200',
+                marker: 'bg-primary-600 text-white',
+            };
         default:
             return {
                 label: 'Aktivitas',
@@ -371,7 +421,9 @@ function actionText(activity: ActivityLogItem): string {
         ? activity.description.slice(prefix.length)
         : activity.description;
 
-    return text.charAt(0).toUpperCase() + text.slice(1);
+    const normalized = formatActivityText(text);
+
+    return normalized.charAt(0).toUpperCase() + normalized.slice(1);
 }
 
 function initialsFromName(name: string): string {

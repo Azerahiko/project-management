@@ -26,41 +26,11 @@ const user = page.props.auth?.user as User | null;
 
 // Role-based capability flags
 const userRoles = computed(() => user?.roles ?? []);
-const isManagerial = computed(() =>
-    userRoles.value.some((r: string) =>
-        ['administrator', 'project_manager'].includes(r),
-    ),
-);
 const isDeveloper = computed(() => userRoles.value.includes('developer'));
 const isReviewer = computed(() => userRoles.value.includes('reviewer'));
 const isClient = computed(() => userRoles.value.includes('client'));
 
 const isAssignee = computed(() => task.assignee_id === user?.id);
-
-// Status options filtering based on role
-const statusOptions = computed(() => {
-    // Managerial: all 4 statuses
-    if (isManagerial.value) {
-        return [
-            { value: 'todo', label: 'To Do' },
-            { value: 'in_progress', label: 'Sedang Dikerjakan' },
-            { value: 'review', label: 'Review' },
-            { value: 'done', label: 'Selesai' },
-        ];
-    }
-
-    // Developer (assigned): exclude 'done', only execution fields
-    if (isDeveloper.value && isAssignee.value) {
-        return [
-            { value: 'todo', label: 'To Do' },
-            { value: 'in_progress', label: 'Sedang Dikerjakan' },
-            { value: 'review', label: 'Review' },
-        ];
-    }
-
-    // Developer not assigned or reviewer/client: no options (form is read-only)
-    return [];
-});
 
 // Route-level guard: redirect if client, !can_update, or reviewer
 onMounted(() => {
@@ -86,9 +56,7 @@ const form = reactive({
         isDeveloper.value && isAssignee.value
             ? task.description || ''
             : task.description || '',
-    status: task.status,
-    priority:
-        isDeveloper.value && isAssignee.value ? task.priority : task.priority,
+    priority: task.priority,
     assignee_id:
         isDeveloper.value && isAssignee.value
             ? String(task.assignee_id)
@@ -128,6 +96,12 @@ const assignees = ref<
         email: string;
         avatar: string | null;
         initials: string;
+        roles?: string[];
+        project_role?: string;
+        project_role_label?: string;
+        specialization?: string | null;
+        specialization_label?: string;
+        label?: string;
     }>
 >([]);
 const loadingProjects = ref(false);
@@ -186,43 +160,22 @@ async function handleSubmit(): Promise<void> {
     processing.value = true;
     errors.value = {};
 
-    // For developer role, only send execution fields (status)
-    if (isDeveloper.value && isAssignee.value) {
-        const payload: Record<string, unknown> = {
-            status: form.status,
+    try {
+        const payload = {
+            title: form.title,
+            description: form.description || null,
+            priority: form.priority,
+            assignee_id: form.assignee_id ? Number(form.assignee_id) : null,
+            start_date: form.start_date || null,
+            due_date: form.due_date || null,
         };
 
-        // Include progress/actual_hours if form has those fields (not in current form)
-        // For now, only send status
-
-        try {
-            await api.put(`/tasks/${taskId}`, payload);
-            success('Tugas diperbarui', 'Tugas telah berhasil diperbarui.');
-            router.visit(tasks.show.url({ task: taskId }));
-        } catch (err: any) {
-            if (err.response?.data?.errors) {
-                setErrors(err.response.data.errors);
-            }
-        }
-    } else {
-        try {
-            const payload = {
-                title: form.title,
-                description: form.description || null,
-                status: form.status,
-                priority: form.priority,
-                assignee_id: form.assignee_id ? Number(form.assignee_id) : null,
-                start_date: form.start_date || null,
-                due_date: form.due_date || null,
-            };
-
-            await api.put(`/tasks/${taskId}`, payload);
-            success('Tugas diperbarui', 'Tugas telah berhasil diperbarui.');
-            router.visit(tasks.show.url({ task: taskId }));
-        } catch (err: any) {
-            if (err.response?.data?.errors) {
-                setErrors(err.response.data.errors);
-            }
+        await api.put(`/tasks/${taskId}`, payload);
+        success('Tugas diperbarui', 'Tugas telah berhasil diperbarui.');
+        router.visit(tasks.show.url({ task: taskId }));
+    } catch (err: any) {
+        if (err.response?.data?.errors) {
+            setErrors(err.response.data.errors);
         }
     }
 }
@@ -315,40 +268,32 @@ watch(
                     @input="clearError('description')"
                 />
 
-                <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                    <Select
-                        v-model="form.status"
-                        :options="statusOptions"
-                        label="Status *"
-                        required
-                        :error="errors.status?.[0]"
-                        @change="clearError('status')"
-                    />
-
-                    <Select
-                        v-model="form.priority"
-                        :options="priorityOptions"
-                        label="Prioritas *"
-                        required
-                        :error="errors.priority?.[0]"
-                        :disabled="isDeveloper && isAssignee"
-                        @change="clearError('priority')"
-                    />
-                </div>
+                <Select
+                    v-model="form.priority"
+                    :options="priorityOptions"
+                    label="Prioritas *"
+                    required
+                    :error="errors.priority?.[0]"
+                    :disabled="isDeveloper && isAssignee"
+                    @change="clearError('priority')"
+                />
 
                 <Select
                     v-model="form.assignee_id"
                     :options="[
-                        { value: '', label: 'Pilih Penugasan' },
+                        { value: '', label: 'Pilih Penugasan *' },
                         ...assignees.map((a) => ({
                             value: String(a.id),
-                            label: `${a.name} (${a.email})`,
+                            label: a.label ?? a.name,
                         })),
                     ]"
-                    label="Penugasan"
+                    label="Penugasan *"
                     :loading="loadingAssignees"
                     :error="errors.assignee_id?.[0]"
-                    :disabled="isDeveloper && isAssignee"
+                    :disabled="
+                        isDeveloper && isAssignee
+                            || ['review', 'done'].includes(task.status)
+                    "
                     @change="clearError('assignee_id')"
                 >
                     <template #loading>

@@ -32,6 +32,13 @@ defineOptions({
 const page = usePage();
 const user = computed(() => page.props.auth?.user);
 
+const canViewTasks = computed(() =>
+    (user.value?.permissions ?? []).includes('tasks.view'),
+);
+const canCreateTasks = computed(() =>
+    (user.value?.permissions ?? []).includes('tasks.create'),
+);
+
 const stats = computed(() => page.props.stats as DashboardStats | undefined);
 const tasksByStatus = computed(
     () =>
@@ -202,7 +209,11 @@ function getUrgencyBadge(urgency: string): { label: string; class: string } {
                     <FolderKanban class="h-3.5 w-3.5 text-surface-400" />
                     <span>Semua Proyek</span>
                 </Link>
-                <Link :href="tasks.index.url()" class="btn btn-primary btn-sm">
+                <Link
+                    v-if="canCreateTasks"
+                    :href="tasks.index.url()"
+                    class="btn btn-primary btn-sm"
+                >
                     <Plus class="h-3.5 w-3.5 stroke-[2.5]" />
                     <span>Buat Tugas</span>
                 </Link>
@@ -211,7 +222,12 @@ function getUrgencyBadge(urgency: string): { label: string; class: string } {
 
         <!-- 2. Integrated Telemetry Matrix (Layered Elevation Strip) -->
         <div
-            class="grid grid-cols-1 divide-y divide-surface-200/80 overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4 dark:divide-surface-800/80 dark:border-surface-800 dark:bg-surface-900/90"
+            class="grid grid-cols-1 divide-y divide-surface-200/80 overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:divide-surface-800/80 dark:border-surface-800 dark:bg-surface-900/90"
+            :class="
+                canViewTasks
+                    ? 'sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4'
+                    : ''
+            "
         >
             <!-- Metric 1: Proyek Aktif -->
             <Link
@@ -262,6 +278,7 @@ function getUrgencyBadge(urgency: string): { label: string; class: string } {
 
             <!-- Metric 2: Tugas Saya -->
             <Link
+                v-if="canViewTasks"
                 :href="tasks.index.url()"
                 class="group p-4 transition-all duration-150 hover:bg-surface-50/80 dark:hover:bg-surface-800/50"
             >
@@ -311,6 +328,7 @@ function getUrgencyBadge(urgency: string): { label: string; class: string } {
 
             <!-- Metric 3: Tindakan & Urgensi -->
             <div
+                v-if="canViewTasks"
                 class="p-4 transition-colors"
                 :class="
                     (stats?.overdue_count ?? 0) > 0
@@ -380,7 +398,7 @@ function getUrgencyBadge(urgency: string): { label: string; class: string } {
             </div>
 
             <!-- Metric 4: Efisiensi & Ketepatan -->
-            <div class="p-4">
+            <div v-if="canViewTasks" class="p-4">
                 <div
                     class="flex items-center justify-between text-surface-500 dark:text-surface-400"
                 >
@@ -430,6 +448,7 @@ function getUrgencyBadge(urgency: string): { label: string; class: string } {
             <div class="space-y-6 lg:col-span-8">
                 <!-- Section A: Alur Kerja & Pipeline Matrix -->
                 <div
+                    v-if="canViewTasks"
                     class="space-y-4 rounded-xl border border-surface-200/90 bg-white p-5 shadow-card dark:border-surface-800 dark:bg-surface-900/90"
                 >
                     <div class="flex items-center justify-between">
@@ -644,12 +663,11 @@ function getUrgencyBadge(urgency: string): { label: string; class: string } {
                                     <div
                                         class="flex justify-between text-[10px] font-medium text-surface-500 dark:text-surface-400"
                                     >
-                                        <span
-                                            >{{ proj.completed_tasks_count }}/{{
-                                                proj.tasks_count
-                                            }}
-                                            Tugas</span
-                                        >
+                                        <span>{{
+                                            canViewTasks
+                                                ? `${proj.completed_tasks_count}/${proj.tasks_count} Tugas`
+                                                : 'Progres'
+                                        }}</span>
                                         <span
                                             class="font-bold text-surface-900 dark:text-surface-200"
                                             >{{ proj.progress_percent }}%</span
@@ -683,6 +701,7 @@ function getUrgencyBadge(urgency: string): { label: string; class: string } {
             <div class="space-y-6 lg:col-span-4">
                 <!-- Section C: Antrean Tenggat Waktu (Urgent Deadlines) -->
                 <div
+                    v-if="canViewTasks"
                     class="space-y-3.5 rounded-xl border border-surface-200/90 bg-white p-5 shadow-card dark:border-surface-800 dark:bg-surface-900/90"
                 >
                     <div class="flex items-center justify-between">

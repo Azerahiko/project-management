@@ -4,6 +4,7 @@ import EmptyState from '@/components/ui/EmptyState.vue';
 import Avatar from '@/components/ui/Avatar.vue';
 import { router } from '@inertiajs/vue3';
 import type { RecentActivity } from '@/types';
+import { activityDescription, formatActivityValue } from '@/lib/activity';
 
 interface Props {
     recent_activities: RecentActivity[];
@@ -165,7 +166,7 @@ function navigateToTask(task: RecentActivity['task']): void {
                                     navigateToTask(activity.task)
                                 "
                             >
-                                {{ activity.description }}
+                                {{ activityDescription(activity.description) }}
                             </p>
 
                             <div
@@ -184,7 +185,12 @@ function navigateToTask(task: RecentActivity['task']): void {
                                     v-if="activity.old_value"
                                     class="text-accent-700 dark:text-accent-300 line-through"
                                 >
-                                    {{ activity.old_value }}
+                                    {{
+                                        formatActivityValue(
+                                            activity.field,
+                                            activity.old_value,
+                                        )
+                                    }}
                                 </span>
                                 <component
                                     v-if="
@@ -197,7 +203,12 @@ function navigateToTask(task: RecentActivity['task']): void {
                                     v-if="activity.new_value"
                                     class="font-medium text-primary-600 dark:text-primary-400"
                                 >
-                                    {{ activity.new_value }}
+                                    {{
+                                        formatActivityValue(
+                                            activity.field,
+                                            activity.new_value,
+                                        )
+                                    }}
                                 </span>
                             </div>
                         </div>

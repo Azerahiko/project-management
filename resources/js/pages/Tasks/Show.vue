@@ -6,7 +6,7 @@ import tasks from '@/routes/tasks';
 
 import api from '@/lib/api';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { useTasks } from '@/composables/useTasks';
+import { useTasks, startWork, submitForReview } from '@/composables/useTasks';
 import { useToast } from '@/composables/useToast';
 import { getIcon } from '@/components/sidebar/icons';
 import Button from '@/components/ui/Button.vue';
@@ -36,6 +36,10 @@ const task = ref<Task>({ ...(page.props.task as Task) });
 const taskId = (page.props.task as Task).id;
 const user = page.props.auth?.user as User | null;
 
+const reviewNote = ref('');
+const reviewSubmitting = ref(false);
+const commentsKey = ref(0);
+
 watch(
     () => page.props.task as Task | undefined,
     (newTask) => {
@@ -50,71 +54,7 @@ const activities = ref<TaskActivityItem[]>([]);
 const activitiesLoading = ref(false);
 const activitiesError = ref<string | null>(null);
 
-// Role-based capability flags
-const userRoles = computed(() => user?.roles ?? []);
-const isManagerial = computed(() =>
-    userRoles.value.some((r: string) =>
-        ['administrator', 'project_manager'].includes(r),
-    ),
-);
-const isDeveloper = computed(() => userRoles.value.includes('developer'));
-const isReviewer = computed(() => userRoles.value.includes('reviewer'));
-const isClient = computed(() => userRoles.value.includes('client'));
-const isAssignee = computed(() => task.value.assignee_id === user?.id);
-
-// Status options filtering based on role & current status
-const statusOptions = computed(() => {
-    // Managerial: all 4 statuses
-    if (isManagerial.value) {
-        return [
-            { value: 'todo', label: 'To Do' },
-            { value: 'in_progress', label: 'Sedang Dikerjakan' },
-            { value: 'review', label: 'Review' },
-            { value: 'done', label: 'Selesai' },
-        ];
-    }
-
-    // Reviewer: can ONLY transition when status is 'review'
-    if (isReviewer.value) {
-        const current = task.value.status;
-        // When status is 'review', allowed targets are 'done' and 'in_progress'
-        if (current === 'review') {
-            return [
-                { value: 'done', label: 'Selesai' },
-                { value: 'in_progress', label: 'Sedang Dikerjakan' },
-            ];
-        }
-        // For any other status, return [] (no status transitions allowed)
-        return [];
-    }
-
-    // Developer: assigned developer can edit execution fields, exclude 'done'
-    if (isDeveloper.value && isAssignee.value) {
-        return [
-            { value: 'todo', label: 'To Do' },
-            { value: 'in_progress', label: 'Sedang Dikerjakan' },
-            { value: 'review', label: 'Review' },
-        ];
-    }
-
-    // Developer not assigned or client: no status options
-    return [];
-});
-
-// Quick action status bar visibility
-const canChangeStatus = computed(() => {
-    // Managerial can always change status
-    if (isManagerial.value) return true;
-    // Reviewer can only change when status is 'review'
-    if (isReviewer.value) {
-        return task.value.status === 'review';
-    }
-    // Assigned developer can change status (excluding 'done')
-    if (isDeveloper.value && isAssignee.value) {
-        return task.value.status !== 'done';
-    }
-    return false;
-});
+const isReviewer = computed(() => user?.roles?.includes('reviewer') ?? false);
 
 const deleteModalOpen = ref(false);
 const deleteLoading = ref(false);
@@ -126,6 +66,12 @@ const assigneeOptions = ref<
         email: string;
         avatar: string | null;
         initials: string;
+        roles?: string[];
+        project_role?: string;
+        project_role_label?: string;
+        specialization?: string | null;
+        specialization_label?: string;
+        label?: string;
     }>
 >([]);
 const loadingAssignees = ref(false);
@@ -168,47 +114,6 @@ async function fetchActivities(): Promise<void> {
     }
 }
 
-const statusUpdating = ref(false);
-const activeUpdatingStatus = ref<string | null>(null);
-
-async function updateStatus(newStatus: string): Promise<void> {
-    if (newStatus === task.value.status || statusUpdating.value) return;
-
-    statusUpdating.value = true;
-    activeUpdatingStatus.value = newStatus as Task['status'];
-    const previousTask = { ...task.value };
-
-    try {
-        const { data: response } = await api.put<{ data: Task }>(
-            `/tasks/${taskId}`,
-            { status: newStatus },
-        );
-
-        if (response?.data) {
-            task.value = { ...task.value, ...response.data };
-        } else {
-            task.value.status = newStatus as Task['status'];
-        }
-
-        success('Status diperbarui', 'Status tugas telah diubah.');
-        fetchActivities();
-        router.reload({ only: ['task'] });
-    } catch (err: any) {
-        task.value = previousTask;
-        if (err.response?.data?.message) {
-            toastError('Gagal memperbarui status', err.response.data.message);
-        } else {
-            toastError(
-                'Gagal memperbarui status',
-                'Terjadi kesalahan jaringan.',
-            );
-        }
-    } finally {
-        statusUpdating.value = false;
-        activeUpdatingStatus.value = null;
-    }
-}
-
 function openAssigneeModal(): void {
     newAssigneeId.value = task.value.assignee_id
         ? String(task.value.assignee_id)
@@ -246,6 +151,104 @@ async function executeAssign(): Promise<void> {
         }
     } finally {
         assigningMember.value = false;
+    }
+}
+
+const workflowSubmitting = ref(false);
+
+async function startWorkTask(): Promise<void> {
+    if (workflowSubmitting.value) return;
+    workflowSubmitting.value = true;
+
+    try {
+        const updated = await startWork(taskId);
+        task.value = { ...task.value, ...updated };
+        success('Pekerjaan dimulai', 'Status tugas diubah menjadi Sedang Dikerjakan.');
+        fetchActivities();
+        router.reload({ only: ['task'] });
+    } catch (err: any) {
+        if (err.response?.data?.message) {
+            toastError('Gagal memulai pekerjaan', err.response.data.message);
+        } else {
+            toastError('Gagal memulai pekerjaan', 'Terjadi kesalahan jaringan.');
+        }
+    } finally {
+        workflowSubmitting.value = false;
+    }
+}
+
+async function submitForReviewTask(): Promise<void> {
+    if (workflowSubmitting.value) return;
+    workflowSubmitting.value = true;
+
+    try {
+        const updated = await submitForReview(taskId);
+        task.value = { ...task.value, ...updated };
+        success('Dikirim ke Review', 'Tugas telah dikirim untuk keputusan reviewer.');
+        fetchActivities();
+        router.reload({ only: ['task'] });
+    } catch (err: any) {
+        if (err.response?.data?.message) {
+            toastError('Gagal mengirim ke review', err.response.data.message);
+        } else {
+            toastError('Gagal mengirim ke review', 'Terjadi kesalahan jaringan.');
+        }
+    } finally {
+        workflowSubmitting.value = false;
+    }
+}
+
+async function submitReview(
+    decision: 'approved' | 'revision' | 'rejected',
+): Promise<void> {
+    if (reviewSubmitting.value) return;
+
+    // Catatan wajib untuk revision/ditolak
+    if (
+        (decision === 'revision' || decision === 'rejected') &&
+        !reviewNote.value.trim()
+    ) {
+        toastError(
+            'Catatan wajib',
+            'Harap masukkan catatan reviewer sebelum menyetujui tindakan.',
+        );
+        return;
+    }
+
+    reviewSubmitting.value = true;
+
+    try {
+        const { data: response } = await api.post<{ data: Task }>(
+            `/tasks/${taskId}/review`,
+            {
+                decision,
+                note:
+                    decision === 'revision' || decision === 'rejected'
+                        ? reviewNote.value
+                        : '',
+            },
+        );
+
+        if (response?.data) {
+            task.value = { ...task.value, ...response.data };
+        }
+
+        success('Keputusan disimpan', 'Status tugas telah diupdate.');
+        reviewSubmitting.value = false;
+        reviewNote.value = '';
+        commentsKey.value++;
+        fetchActivities();
+        router.reload({ only: ['task'] });
+    } catch (err: any) {
+        reviewSubmitting.value = false;
+        if (err.response?.data?.message) {
+            toastError('Gagal menyimpan keputusan', err.response.data.message);
+        } else {
+            toastError(
+                'Gagal menyimpan keputusan',
+                'Terjadi kesalahan jaringan.',
+            );
+        }
     }
 }
 
@@ -329,6 +332,29 @@ function formatDateShort(dateString: string | null): string {
                 >
                     <span>Prioritas: {{ task.priority_label }}</span>
                 </div>
+                <div
+                    v-if="task.review_status"
+                    class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold"
+                    :class="{
+                        'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-400':
+                            task.review_status === 'approved',
+                        'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-400':
+                            task.review_status === 'revision',
+                        'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-400':
+                            task.review_status === 'rejected',
+                    }"
+                >
+                    <span
+                        >Review:
+                        {{
+                            task.review_status === 'approved'
+                                ? 'Disetujui'
+                                : task.review_status === 'revision'
+                                  ? 'Perlu Revisi'
+                                  : 'Ditolak'
+                        }}</span
+                    >
+                </div>
             </div>
 
             <Dropdown
@@ -359,7 +385,11 @@ function formatDateShort(dateString: string | null): string {
                     </div>
 
                     <div
-                        v-if="task.can_update && task.assignee_id === null"
+                        v-if="
+                            task.can_update &&
+                            task.assignee_id === null &&
+                            ['todo', 'in_progress'].includes(task.status)
+                        "
                         class="dropdown-item"
                         @click="openAssigneeModal"
                     >
@@ -371,7 +401,11 @@ function formatDateShort(dateString: string | null): string {
                     </div>
 
                     <div
-                        v-if="task.can_update && task.assignee_id !== null"
+                        v-if="
+                            task.can_update &&
+                            task.assignee_id !== null &&
+                            ['todo', 'in_progress'].includes(task.status)
+                        "
                         class="dropdown-item"
                         @click="openAssigneeModal"
                     >
@@ -553,34 +587,107 @@ function formatDateShort(dateString: string | null): string {
             </dl>
         </div>
 
-        <!-- Quick Actions -->
-        <div v-if="canChangeStatus && statusOptions.length > 0" class="card">
+        <!-- Aksi Cepat (hanya assignee aktif, berdasarkan flag backend) -->
+        <div
+            v-if="
+                task.can_start_work ||
+                task.can_submit_review ||
+                task.is_review_locked
+            "
+            class="card"
+        >
+            <div class="mb-4 flex items-center justify-between">
+                <h3
+                    class="text-lg font-semibold text-surface-900 dark:text-surface-100"
+                >
+                    Aksi Cepat
+                </h3>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <Button
+                    v-if="task.can_start_work"
+                    variant="primary"
+                    size="sm"
+                    :loading="workflowSubmitting"
+                    @click="startWorkTask"
+                >
+                    Mulai Kerja
+                </Button>
+                <Button
+                    v-else-if="task.can_submit_review"
+                    variant="primary"
+                    size="sm"
+                    :loading="workflowSubmitting"
+                    @click="submitForReviewTask"
+                >
+                    Kirim ke Review
+                </Button>
+                <div
+                    v-else-if="task.is_review_locked"
+                    class="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-400"
+                >
+                    <component :is="getIcon('Lock')" class="h-3.5 w-3.5" />
+                    <span>Tugas sedang ditinjau Reviewer. Aksi dikunci sampai keputusan diberikan.</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Panel Keputusan Reviewer -->
+        <div
+            v-if="task.can_decide_review"
+            class="card space-y-4 border-amber-200 bg-amber-50/30 dark:border-amber-900/40 dark:bg-amber-950/10"
+        >
             <h3
                 class="mb-4 text-lg font-semibold text-surface-900 dark:text-surface-100"
             >
-                Aksi Cepat
+                Panel Keputusan Reviewer
             </h3>
+
+            <div>
+                <label
+                    class="mb-1 block text-xs font-medium text-surface-700 dark:text-surface-300"
+                >
+                    Catatan Reviewer (Wajib untuk Revisi/Ditolak):
+                </label>
+                <textarea
+                    v-model="reviewNote"
+                    rows="3"
+                    placeholder="Masukkan masukan/catatan revisi..."
+                    class="w-full rounded-lg border border-surface-200 bg-white p-2.5 text-xs text-surface-900 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-100"
+                ></textarea>
+            </div>
+
             <div class="flex flex-wrap gap-2">
                 <Button
-                    v-for="status in statusOptions"
-                    :key="status.value"
-                    :variant="
-                        task.status === status.value ? 'primary' : 'secondary'
-                    "
+                    variant="primary"
                     size="sm"
-                    :loading="
-                        statusUpdating && activeUpdatingStatus === status.value
-                    "
-                    :disabled="statusUpdating || task.status === status.value"
-                    @click="updateStatus(status.value)"
+                    :loading="reviewSubmitting"
+                    @click="submitReview('approved')"
                 >
-                    {{ status.label }}
+                    Setujui & Selesaikan
+                </Button>
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    class="!bg-amber-600 !text-white hover:!bg-amber-700"
+                    :loading="reviewSubmitting"
+                    @click="submitReview('revision')"
+                >
+                    Minta Revisi
+                </Button>
+                <Button
+                    variant="destructive"
+                    size="sm"
+                    :loading="reviewSubmitting"
+                    @click="submitReview('rejected')"
+                >
+                    Tolak Tugas
                 </Button>
             </div>
         </div>
 
         <!-- Comments Section -->
-        <TaskComments :task="task" />
+        <TaskComments :task="task" :key="commentsKey" />
 
         <!-- Activity Section -->
         <TaskActivity
@@ -603,7 +710,7 @@ function formatDateShort(dateString: string | null): string {
                     { value: '', label: 'Hapus Penugasan' },
                     ...assigneeOptions.map((a) => ({
                         value: String(a.id),
-                        label: `${a.name} (${a.email})`,
+                        label: a.label ?? a.name,
                     })),
                 ]"
                 label="Anggota"

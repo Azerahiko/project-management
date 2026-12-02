@@ -541,6 +541,28 @@ watch(
                     <div
                         class="flex shrink-0 items-center justify-between gap-3 border-t border-surface-100 pt-1 sm:justify-end sm:border-0 sm:pt-0 dark:border-surface-800"
                     >
+                        <!-- Review Status Badge -->
+                        <span
+                            v-if="task.review_status"
+                            class="rounded px-1.5 py-0.5 text-[9.5px] font-bold"
+                            :class="{
+                                'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300':
+                                    task.review_status === 'approved',
+                                'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300':
+                                    task.review_status === 'revision',
+                                'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300':
+                                    task.review_status === 'rejected',
+                            }"
+                        >
+                            {{
+                                task.review_status === 'approved'
+                                    ? 'Disetujui'
+                                    : task.review_status === 'revision'
+                                      ? 'Revisi'
+                                      : 'Ditolak'
+                            }}
+                        </span>
+
                         <!-- Priority Badge -->
                         <span
                             class="rounded px-2 py-0.5 text-[10px] font-semibold"

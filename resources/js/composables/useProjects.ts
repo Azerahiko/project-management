@@ -20,6 +20,7 @@ export function useProjects(filters: ProjectFilters, trashed = false) {
     const loading = ref(false);
     const error = ref<string | null>(null);
     const clients = ref<User[]>([]);
+    const reviewers = ref<User[]>([]);
 
     async function fetchProjects(): Promise<void> {
         loading.value = true;
@@ -98,13 +99,15 @@ export function useProjects(filters: ProjectFilters, trashed = false) {
     async function addMember(
         projectId: number,
         userId: number,
-        role: string,
+        projectRole: string,
+        specialization: string | null = null,
     ): Promise<ProjectMember> {
         const { data: response } = await api.post<{ data: ProjectMember }>(
             `/projects/${projectId}/members`,
             {
                 user_id: userId,
-                role,
+                project_role: projectRole,
+                specialization,
             },
         );
         return response.data;
@@ -113,12 +116,14 @@ export function useProjects(filters: ProjectFilters, trashed = false) {
     async function updateMember(
         projectId: number,
         userId: number,
-        role: string,
+        projectRole: string,
+        specialization: string | null = null,
     ): Promise<ProjectMember> {
         const { data: response } = await api.put<{ data: ProjectMember }>(
             `/projects/${projectId}/members/${userId}`,
             {
-                role,
+                project_role: projectRole,
+                specialization,
             },
         );
         return response.data;
@@ -185,6 +190,14 @@ export function useProjects(filters: ProjectFilters, trashed = false) {
         return response.data;
     }
 
+    async function fetchReviewers(): Promise<User[]> {
+        const { data: response } = await api.get<{ data: User[] }>(
+            '/projects/reviewers',
+        );
+        reviewers.value = response.data;
+        return response.data;
+    }
+
     const queryString = computed(() => ({
         search: filters.search || undefined,
         status: filters.status || undefined,
@@ -210,7 +223,9 @@ export function useProjects(filters: ProjectFilters, trashed = false) {
         fetchManagers,
         fetchAvailableUsers,
         fetchClients,
+        fetchReviewers,
         clients,
+        reviewers,
         queryString,
     };
 }

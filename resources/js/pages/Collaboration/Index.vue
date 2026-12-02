@@ -8,6 +8,7 @@ import Select from '@/components/ui/Select.vue';
 import { getIcon } from '@/components/sidebar/icons';
 import { useToast } from '@/composables/useToast';
 import api from '@/lib/api';
+import { formatActivityText } from '@/lib/activity';
 import { collaboration as collaborationRoute } from '@/routes';
 import projectRoutes from '@/routes/projects';
 import taskRoutes from '@/routes/tasks';
@@ -520,7 +521,7 @@ function projectInitials(name: string): string {
                     </div>
 
                     <form
-                        v-if="canViewTasks && discussionTasks.length > 0"
+                        v-if="canViewTasks"
                         class="p-5"
                         @submit.prevent="submitDiscussion"
                     >
@@ -1008,7 +1009,11 @@ function projectInitials(name: string): string {
                                     <p
                                         class="text-xs leading-5 text-surface-700 dark:text-surface-200"
                                     >
-                                        {{ activity.description }}
+                                        {{
+                                            formatActivityText(
+                                                activity.description,
+                                            )
+                                        }}
                                     </p>
                                     <div
                                         class="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-surface-400 dark:text-surface-500"

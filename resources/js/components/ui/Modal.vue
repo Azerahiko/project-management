@@ -8,10 +8,12 @@ interface Props {
     open: boolean;
     title: string;
     size?: 'sm' | 'md' | 'lg';
+    closeOnBackdrop?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
     size: 'md',
+    closeOnBackdrop: true,
 });
 
 const emit = defineEmits<{ close: [] }>();
@@ -86,7 +88,7 @@ onUnmounted(() => {
             <div
                 class="modal-backdrop"
                 aria-hidden="true"
-                @click="$emit('close')"
+                @click="closeOnBackdrop && $emit('close')"
             />
             <div
                 ref="panel"

@@ -55,11 +55,15 @@ const {
     error,
     fetchTasks,
     restoreTask,
+    forceDeleteTask,
 } = useTrashedTasks(props.project?.id ?? null, filters);
 
 const restoreModalOpen = ref(false);
 const taskToRestore = ref<Task | null>(null);
 const restoring = ref(false);
+
+const deleteModalOpen = ref(false);
+const deleting = ref(false);
 
 const sortValue = ref('deleted_at:desc');
 
@@ -144,6 +148,11 @@ function confirmRestore(task: Task): void {
     restoreModalOpen.value = true;
 }
 
+function confirmForceDelete(task: Task): void {
+    taskToRestore.value = task;
+    deleteModalOpen.value = true;
+}
+
 async function executeRestore(): Promise<void> {
     if (!taskToRestore.value || restoring.value) {
         return;
@@ -165,6 +174,33 @@ async function executeRestore(): Promise<void> {
         );
     } finally {
         restoring.value = false;
+    }
+}
+
+async function executeForceDelete(): Promise<void> {
+    if (!taskToRestore.value || deleting.value) {
+        return;
+    }
+
+    deleting.value = true;
+
+    try {
+        await forceDeleteTask(taskToRestore.value.id);
+
+        success(
+            'Tugas dihapus permanen',
+            'Tugas telah dihapus permanen dan tidak dapat dipulihkan.',
+        );
+        deleteModalOpen.value = false;
+        taskToRestore.value = null;
+        await fetchTasks();
+    } catch {
+        toastError(
+            'Gagal menghapus tugas permanen',
+            'Terjadi kesalahan saat menghapus tugas. Silakan coba lagi.',
+        );
+    } finally {
+        deleting.value = false;
     }
 }
 
@@ -596,6 +632,20 @@ watch(
                                 class="h-4 w-4"
                             />
                         </button>
+                        <!-- Permanent delete action -->
+                        <button
+                            v-if="task.can_delete"
+                            type="button"
+                            class="grid h-9 w-9 place-items-center rounded-xl border border-red-200 bg-red-50 text-red-600 shadow-2xs transition hover:border-red-300 hover:bg-red-100 hover:text-red-700 active:scale-95 dark:border-red-700/40 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30 dark:hover:text-red-300"
+                            @click="confirmForceDelete(task)"
+                            :aria-label="`Hapus permanen tugas ${task.title}`"
+                            title="Hapus permanen tugas"
+                        >
+                            <component
+                                :is="getIcon('Trash2')"
+                                class="h-4 w-4"
+                            />
+                        </button>
                     </div>
                 </div>
             </article>
@@ -698,6 +748,39 @@ watch(
             >
                 <component :is="getIcon('RotateCcw')" class="h-4 w-4" />
                 Pulihkan
+            </Button>
+        </template>
+    </Modal>
+
+    <!-- Permanent Delete Confirmation Modal -->
+    <Modal
+        :open="deleteModalOpen"
+        title="Hapus Permanen Tugas"
+        @close="deleteModalOpen = false"
+    >
+        <p class="text-surface-600 dark:text-surface-300">
+            Apakah Anda yakin ingin menghapus tugas ini secara permanen? Aksi
+            ini
+            <strong class="text-red-600 dark:text-red-400"
+                >tidak dapat dipulihkan</strong
+            >.
+        </p>
+        <p class="mt-2 text-sm text-surface-500 dark:text-surface-400">
+            Tugas ini akan dihapus permanen dari database dan tidak bisa
+            dikembalikan melalui antarmuka ini.
+        </p>
+
+        <template #footer>
+            <Button variant="secondary" @click="deleteModalOpen = false">
+                Batal
+            </Button>
+            <Button
+                variant="destructive"
+                :loading="deleting"
+                @click="executeForceDelete"
+            >
+                <component :is="getIcon('Trash2')" class="h-4 w-4" />
+                Hapus Permanen
             </Button>
         </template>
     </Modal>

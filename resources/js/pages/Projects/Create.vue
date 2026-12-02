@@ -18,7 +18,9 @@ defineOptions({
 });
 
 const { success, error: toastError, warning } = useToast();
-const { fetchClients, clients } = useProjects({} as ProjectFilters);
+const { fetchClients, clients, fetchReviewers, reviewers } = useProjects(
+    {} as ProjectFilters,
+);
 
 const statusOptions = [
     { value: 'draft', label: 'Draft' },
@@ -43,11 +45,13 @@ const form = reactive({
     start_date: '',
     end_date: '',
     client_id: '' as string,
+    reviewer_id: '' as string,
 });
 
 const errors = ref<Record<string, string[]>>({});
 const processing = ref(false);
 const loadingClients = ref(false);
+const loadingReviewers = ref(false);
 
 // Client Assets
 const selectedFiles = ref<File[]>([]);
@@ -171,6 +175,7 @@ async function uploadFiles(projectId: number): Promise<void> {
 
 onMounted(() => {
     loadClients();
+    loadReviewers();
 });
 
 async function loadClients(): Promise<void> {
@@ -181,6 +186,17 @@ async function loadClients(): Promise<void> {
         toastError('Gagal memuat daftar klien', 'Silakan coba lagi.');
     } finally {
         loadingClients.value = false;
+    }
+}
+
+async function loadReviewers(): Promise<void> {
+    loadingReviewers.value = true;
+    try {
+        await fetchReviewers();
+    } catch {
+        toastError('Gagal memuat daftar reviewer', 'Silakan coba lagi.');
+    } finally {
+        loadingReviewers.value = false;
     }
 }
 
@@ -207,6 +223,7 @@ async function handleSubmit(): Promise<void> {
             start_date: form.start_date || null,
             end_date: form.end_date || null,
             client_ids: form.client_id ? [form.client_id] : [],
+            reviewer_id: form.reviewer_id ? Number(form.reviewer_id) : null,
         };
 
         const {
@@ -361,6 +378,26 @@ function goBack(): void {
                 >
                     <template #loading>
                         <option value="" disabled>Memuat klien...</option>
+                    </template>
+                </Select>
+
+                <Select
+                    v-model="form.reviewer_id"
+                    :options="[
+                        { value: '', label: 'Pilih Reviewer *' },
+                        ...reviewers.map((r) => ({
+                            value: String(r.id),
+                            label: r.email ? `${r.name} (${r.email})` : r.name,
+                        })),
+                    ]"
+                    label="Reviewer *"
+                    required
+                    :loading="loadingReviewers"
+                    :error="errors.reviewer_id?.[0]"
+                    @change="clearError('reviewer_id')"
+                >
+                    <template #loading>
+                        <option value="" disabled>Memuat reviewer...</option>
                     </template>
                 </Select>
             </div>

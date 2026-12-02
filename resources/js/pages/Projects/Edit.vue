@@ -17,9 +17,9 @@ defineOptions({
 });
 
 const { success, error: toastError } = useToast();
-const { fetchManagers, fetchClients, clients } = useProjects(
-    {} as ProjectFilters,
-);
+const { fetchManagers, fetchClients, clients, fetchReviewers, reviewers } =
+    useProjects({} as ProjectFilters);
+const loadingReviewers = ref(false);
 
 const page = usePage();
 const initialProject = page.props.project as Project;
@@ -54,6 +54,7 @@ const form = reactive({
     end_date: '',
     owner_id: '' as string,
     client_id: '' as string,
+    reviewer_id: '' as string,
 });
 
 const originalData = reactive<Record<string, any>>({});
@@ -84,6 +85,9 @@ function loadProject(): void {
         ? initialProject.end_date.split('T')[0]
         : '';
     form.owner_id = String(initialProject.owner_id);
+    form.reviewer_id = initialProject.reviewer_id
+        ? String(initialProject.reviewer_id)
+        : '';
 
     originalData.name = initialProject.name;
     originalData.description = initialProject.description || '';
@@ -116,10 +120,22 @@ async function loadClients(): Promise<void> {
     }
 }
 
+async function loadReviewers(): Promise<void> {
+    loadingReviewers.value = true;
+    try {
+        await fetchReviewers();
+    } catch {
+        toastError('Gagal memuat daftar reviewer', 'Silakan coba lagi.');
+    } finally {
+        loadingReviewers.value = false;
+    }
+}
+
 onMounted(() => {
     loadProject();
     loadManagers();
     loadClients();
+    loadReviewers();
 });
 
 function setErrors(err: Record<string, string[]>): void {
@@ -141,7 +157,8 @@ function isDirty(): boolean {
         form.start_date !== originalData.start_date ||
         form.end_date !== originalData.end_date ||
         String(form.owner_id) !== String(originalData.owner_id) ||
-        form.client_id !== originalData.client_id
+        form.client_id !== originalData.client_id ||
+        form.reviewer_id !== originalData.reviewer_id
     );
 }
 
@@ -164,6 +181,7 @@ async function handleSubmit(): Promise<void> {
             end_date: form.end_date || null,
             owner_id: form.owner_id || undefined,
             client_ids: form.client_id ? [form.client_id] : [],
+            reviewer_id: form.reviewer_id ? Number(form.reviewer_id) : null,
         };
 
         await api.put(`/projects/${initialProject.id}`, payload);
@@ -302,11 +320,28 @@ function goBack(): void {
                     ]"
                     label="Klien (Client)"
                     :loading="loadingClients"
-                    :error="errors.client_id?.[0]"
                     @change="clearError('client_id')"
+                    :error="errors.client_id?.[0]"
                 >
                     <template #loading>
                         <option value="" disabled>Memuat klien...</option>
+                    </template>
+                </Select>
+
+                <Select
+                    v-model="form.reviewer_id"
+                    :options="[
+                        { value: '', label: 'Pilih Reviewer' },
+                        ...reviewers.map((r) => ({
+                            value: String(r.id),
+                            label: r.name,
+                        })),
+                    ]"
+                    label="Reviewer *"
+                    :loading="loadingClients"
+                >
+                    <template #loading>
+                        <option value="" disabled>Memuat reviewer...</option>
                     </template>
                 </Select>
             </div>

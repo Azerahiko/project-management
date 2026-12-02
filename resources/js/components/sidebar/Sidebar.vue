@@ -79,7 +79,7 @@ function can(perm?: string): boolean {
 const stats = computed(() => (page.props.stats as any) || {});
 const { unreadCount, stopPolling } = useNotifications();
 
-const menuSections = computed<MenuSection[]>(() => [
+const allMenuSections = computed<MenuSection[]>(() => [
     {
         title: 'UTAMA',
         items: [
@@ -150,7 +150,7 @@ const menuSections = computed<MenuSection[]>(() => [
                 label: 'Pengumuman Tim',
                 href: '/announcements',
                 icon: 'Radio',
-                permission: 'dashboard.view',
+                permission: 'task-collaboration.view',
             },
         ],
     },
@@ -184,7 +184,7 @@ const menuSections = computed<MenuSection[]>(() => [
                 label: 'Role & Permissions',
                 href: '/roles/permissions',
                 icon: 'Shield',
-                permission: 'roles.view',
+                permission: 'roles.manage',
             },
             {
                 label: 'Pengaturan Akun',
@@ -194,6 +194,16 @@ const menuSections = computed<MenuSection[]>(() => [
         ],
     },
 ]);
+
+// Hide sections whose items are all filtered out by permissions
+const menuSections = computed<MenuSection[]>(() =>
+    allMenuSections.value
+        .map((section) => ({
+            ...section,
+            items: section.items.filter((item) => can(item.permission)),
+        }))
+        .filter((section) => section.items.length > 0),
+);
 
 const comingSoonModal = ref<{
     isOpen: boolean;
@@ -379,7 +389,6 @@ watch(
                     <!-- Items -->
                     <template v-for="item in section.items" :key="item.label">
                         <Link
-                            v-if="can(item.permission)"
                             :href="item.href!"
                             class="group relative flex h-8 items-center justify-between rounded-lg px-2 text-xs transition-all duration-150"
                             :class="

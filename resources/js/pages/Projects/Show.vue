@@ -19,6 +19,7 @@ import Select from '@/components/ui/Select.vue';
 import DeadlineBadge from '@/components/tasks/DeadlineBadge.vue';
 import type {
     Project,
+    ProjectComment,
     ProjectMember,
     ProjectFile,
     ProjectFilters,
@@ -44,6 +45,44 @@ const canViewTrashedTasks = computed(() => {
     return userPerms.includes('tasks.view');
 });
 
+const canViewTasks = computed(() => {
+    const userPerms = (page.props.auth?.user as any)?.permissions || [];
+    return userPerms.includes('tasks.view');
+});
+
+const currentUserId = computed(() => page.props.auth?.user?.id);
+const isAdminOrPm = computed(() => {
+    const userRoles = page.props.auth?.user?.roles ?? [];
+    return (
+        userRoles.some((r: string) =>
+            ['administrator', 'project_manager'].includes(r),
+        ) || props.project.owner_id === currentUserId.value
+    );
+});
+
+function canOpenTask(task: {
+    assignee_id?: number | null;
+    assignee?: { id: number } | null;
+    status?: string;
+}): boolean {
+    if (!canViewTasks.value) return false;
+    if (isAdminOrPm.value) return true;
+    const assigneeId = task.assignee_id ?? task.assignee?.id;
+    if (assigneeId !== currentUserId.value) return false;
+
+    // Reviewer can open own tasks unless status is 'todo' (selaras TaskPolicy@view)
+    const userRoles = page.props.auth?.user?.roles ?? [];
+    if (
+        userRoles.includes('reviewer') &&
+        !userRoles.includes('administrator') &&
+        !userRoles.includes('project_manager')
+    ) {
+        return (task.status ?? 'todo') === 'review';
+    }
+
+    return true;
+}
+
 const canManageTrashedTasks = computed(() => {
     const userRoles = page.props.auth?.user?.roles ?? [];
     const userPerms = page.props.auth?.user?.permissions ?? [];
@@ -61,14 +100,18 @@ const projectStatusForBadge = computed(() => {
     return 'todo';
 });
 
-const memberRoleOptions = [
+const projectRoleOptions = [
     { value: 'manager', label: 'Manajer' },
+    { value: 'developer', label: 'Developer' },
+    { value: 'reviewer', label: 'Reviewer' },
+    { value: 'client', label: 'Client' },
+];
+
+const specializationOptions = [
     { value: 'frontend', label: 'Frontend' },
     { value: 'backend', label: 'Backend' },
     { value: 'fullstack', label: 'Fullstack' },
     { value: 'ui_ux', label: 'UI/UX' },
-    { value: 'reviewer', label: 'Reviewer' },
-    { value: 'client', label: 'Client' },
 ];
 
 const memberColumns = [
@@ -76,6 +119,13 @@ const memberColumns = [
     { key: 'role', label: 'Peran', class: 'max-w-xs' },
     { key: 'joined_at', label: 'Bergabung', class: 'max-w-xs' },
     { key: 'actions', label: 'Aksi' },
+];
+
+const taskColumns = [
+    { key: 'title', label: 'Tugas', class: 'max-w-xs' },
+    { key: 'status', label: 'Status', class: 'max-w-xs' },
+    { key: 'assignee', label: 'Assignee', class: 'max-w-xs' },
+    { key: 'due_date', label: 'Tenggat', class: 'max-w-xs' },
 ];
 
 const availableUsers = ref<
@@ -93,7 +143,8 @@ const loadingAvailableUsers = ref(false);
 const addMemberModalOpen = ref(false);
 const newMemberForm = reactive({
     user_id: '' as string,
-    role: 'frontend' as string,
+    project_role: 'developer' as string,
+    specialization: undefined as string | undefined,
 });
 const newMemberErrors = ref<Record<string, string[]>>({});
 const newMemberErrorBag = computed(() => newMemberErrors.value);
@@ -102,9 +153,11 @@ const addingMember = ref(false);
 const deleteModalOpen = ref(false);
 const deleteLoading = ref(false);
 
-const editMemberRole = ref<{ frontend: ProjectMember; role: string } | null>(
-    null,
-);
+const editMemberRole = ref<{
+    frontend: ProjectMember;
+    project_role: string;
+    specialization: string | undefined;
+} | null>(null);
 const savingMemberRole = ref(false);
 
 const fileColumns = [
@@ -166,6 +219,118 @@ async function loadFiles(): Promise<void> {
         filesError.value = true;
     } finally {
         filesLoading.value = false;
+    }
+}
+async function loadComments(): Promise<void> {
+    commentsLoading.value = true;
+    commentsError.value = null;
+
+    try {
+        const { data } = await api.get<{ data: ProjectComment[] }>(
+            `/projects/${projectId}/comments`,
+        );
+        comments.value = data.data;
+    } catch {
+        commentsError.value = 'Gagal memuat komentar. Silakan coba lagi.';
+    } finally {
+        commentsLoading.value = false;
+    }
+}
+
+async function submitComment(): Promise<void> {
+    const content = newCommentContent.value.trim();
+    if (!content || submittingComment.value) return;
+
+    submittingComment.value = true;
+
+    try {
+        const { data } = await api.post<{ data: ProjectComment }>(
+            `/projects/${projectId}/comments`,
+            { content },
+        );
+        comments.value.unshift(data.data);
+        newCommentContent.value = '';
+        success('Komentar dikirim', 'Komentar berhasil ditambahkan.');
+    } catch (err: any) {
+        toastError(
+            'Gagal mengirim komentar',
+            err.response?.data?.errors?.content?.[0] ??
+                err.response?.data?.message ??
+                'Silakan coba lagi.',
+        );
+    } finally {
+        submittingComment.value = false;
+    }
+}
+
+function startEditComment(comment: ProjectComment): void {
+    editingCommentId.value = comment.id;
+    editingContent.value = comment.content;
+}
+
+function cancelEditComment(): void {
+    editingCommentId.value = null;
+    editingContent.value = '';
+}
+
+async function saveEditComment(): Promise<void> {
+    const commentId = editingCommentId.value;
+    const content = editingContent.value.trim();
+
+    if (!commentId || !content) return;
+
+    savingEdit.value = true;
+
+    try {
+        const { data } = await api.put<{ data: ProjectComment }>(
+            `/project-comments/${commentId}`,
+            { content },
+        );
+
+        const index = comments.value.findIndex((c) => c.id === commentId);
+        if (index !== -1) {
+            comments.value[index] = data.data;
+        }
+
+        editingCommentId.value = null;
+        editingContent.value = '';
+        success('Komentar diperbarui', 'Komentar telah diperbarui.');
+    } catch (err: any) {
+        toastError(
+            'Gagal memperbarui komentar',
+            err.response?.data?.errors?.content?.[0] ??
+                err.response?.data?.message ??
+                'Silakan coba lagi.',
+        );
+    } finally {
+        savingEdit.value = false;
+    }
+}
+
+function confirmDeleteComment(comment: ProjectComment): void {
+    commentToDelete.value = comment;
+    commentDeleteModalOpen.value = true;
+}
+
+async function executeDeleteComment(): Promise<void> {
+    const target = commentToDelete.value;
+    if (!target) return;
+
+    deletingComment.value = true;
+
+    try {
+        await api.delete(`/project-comments/${target.id}`);
+        comments.value = comments.value.filter((c) => c.id !== target.id);
+        commentDeleteModalOpen.value = false;
+        commentToDelete.value = null;
+        success('Komentar dihapus', 'Komentar telah dihapus.');
+    } catch (err: any) {
+        toastError(
+            'Gagal menghapus komentar',
+            err.response?.data?.message ?? 'Silakan coba lagi.',
+        );
+    } finally {
+        deletingComment.value = false;
     }
 }
 
@@ -324,12 +489,25 @@ function formatFileSize(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+const comments = ref<ProjectComment[]>([]);
+const commentsLoading = ref(true);
+const commentsError = ref<string | null>(null);
+const newCommentContent = ref('');
+const submittingComment = ref(false);
+const editingCommentId = ref<number | null>(null);
+const editingContent = ref('');
+const savingEdit = ref(false);
+const commentDeleteModalOpen = ref(false);
+const commentToDelete = ref<ProjectComment | null>(null);
+const deletingComment = ref(false);
+
 function fileExtension(name: string): string {
     const extension = name.split('.').pop();
     return extension && extension !== name ? extension.toUpperCase() : 'FILE';
 }
 
 onMounted(loadFiles);
+onMounted(loadComments);
 
 async function loadAvailableUsers(): Promise<void> {
     loadingAvailableUsers.value = true;
@@ -344,7 +522,8 @@ async function loadAvailableUsers(): Promise<void> {
 
 function openAddMemberModal(): void {
     newMemberForm.user_id = '';
-    newMemberForm.role = 'frontend' as string;
+    newMemberForm.project_role = 'developer' as string;
+    newMemberForm.specialization = undefined;
     newMemberErrors.value = {};
     addMemberModalOpen.value = true;
     void loadAvailableUsers();
@@ -359,15 +538,20 @@ function onUserSelected(): void {
     );
     if (userIndex >= 0) {
         const userRoles = availableUsers.value[userIndex].roles ?? [];
-        if (userRoles.includes('client')) {
-            newMemberForm.role = 'client' as string;
-        } else if (userRoles.includes('reviewer')) {
-            newMemberForm.role = 'reviewer' as string;
-        } else if (userRoles.includes('frontend')) {
-            newMemberForm.role = 'frontend' as string;
+        if (userRoles.includes('reviewer')) {
+            newMemberForm.project_role = 'reviewer' as string;
+            newMemberForm.specialization = undefined;
+        } else if (userRoles.includes('client')) {
+            newMemberForm.project_role = 'client' as string;
+            newMemberForm.specialization = undefined;
+        } else if (userRoles.includes('project_manager')) {
+            newMemberForm.project_role = 'manager' as string;
+            newMemberForm.specialization = undefined;
+        } else if (userRoles.includes('developer')) {
+            newMemberForm.project_role = 'developer' as string;
+            newMemberForm.specialization = 'fullstack' as string;
         }
     }
-    addMemberModalOpen.value = false;
 }
 async function executeAddMember(): Promise<void> {
     if (!newMemberForm.user_id) return;
@@ -379,7 +563,8 @@ async function executeAddMember(): Promise<void> {
         await addMember(
             projectId,
             Number(newMemberForm.user_id),
-            newMemberForm.role,
+            newMemberForm.project_role,
+            newMemberForm.specialization,
         );
         success('Anggota ditambahkan', 'Pengguna telah ditambahkan ke proyek.');
         addMemberModalOpen.value = false;
@@ -398,18 +583,27 @@ async function executeAddMember(): Promise<void> {
 function startEditMemberRole(frontend: ProjectMember): void {
     // Don't allow editing owner
     if (frontend.is_owner) return;
-    editMemberRole.value = { frontend, role: frontend.role };
+    editMemberRole.value = {
+        frontend,
+        project_role: frontend.project_role ?? frontend.role,
+        specialization: frontend.specialization ?? undefined,
+    };
 }
 
 async function saveMemberRole(): Promise<void> {
     if (!editMemberRole.value || savingMemberRole.value) return;
 
-    const { frontend, role } = editMemberRole.value;
+    const { frontend, project_role, specialization } = editMemberRole.value;
 
     savingMemberRole.value = true;
 
     try {
-        await updateMember(projectId, frontend.user_id, role);
+        await updateMember(
+            projectId,
+            frontend.user_id,
+            project_role,
+            specialization,
+        );
         success(
             'Peran diperbarui',
             `Peran ${frontend.user?.name} telah diubah.`,
@@ -606,6 +800,117 @@ function formatDateShort(dateString: string | null): string {
             </Dropdown>
         </div>
 
+        <!-- Progress -->
+        <div class="card">
+            <div
+                class="flex items-center justify-between text-xs text-surface-500 dark:text-surface-400"
+            >
+                <span>
+                    {{
+                        canViewTasks
+                            ? `${project.completed_tasks_count ?? 0}/${project.tasks_count ?? 0} Tugas`
+                            : 'Progres'
+                    }}
+                </span>
+                <span class="font-bold text-surface-900 dark:text-surface-100">
+                    {{ project.progress_percent ?? 0 }}%
+                </span>
+            </div>
+            <div
+                class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
+            >
+                <div
+                    class="h-full bg-primary-600 transition-all duration-300 dark:bg-primary-400"
+                    :style="{ width: `${project.progress_percent ?? 0}%` }"
+                />
+            </div>
+        </div>
+
+        <!-- Tugas Aktif & Antrean Proyek Section -->
+        <div class="card">
+            <div class="mb-3 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <h3
+                        class="text-base font-semibold text-surface-900 dark:text-surface-100"
+                    >
+                        Tugas Aktif & Antrean Proyek
+                    </h3>
+                    <span
+                        v-if="
+                            project.active_tasks &&
+                            project.active_tasks.length > 0
+                        "
+                        class="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
+                    >
+                        {{ project.active_tasks.length }}
+                    </span>
+                </div>
+            </div>
+
+            <div
+                v-if="project.active_tasks && project.active_tasks.length > 0"
+                class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+            >
+                <div
+                    v-for="task in project.active_tasks"
+                    :key="task.id"
+                    class="flex items-center justify-between gap-3 rounded-lg border border-surface-200 bg-surface-50/50 p-3 dark:border-surface-700/80 dark:bg-surface-800/40"
+                >
+                    <div class="min-w-0 flex-1">
+                        <div class="mb-1 flex items-center gap-2">
+                            <span
+                                class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                                :class="task.status_color"
+                            >
+                                {{ task.status_label }}
+                            </span>
+                        </div>
+                        <component
+                            :is="canOpenTask(task) ? Link : 'span'"
+                            :href="
+                                canOpenTask(task)
+                                    ? tasks.show.url({ task: task.id })
+                                    : undefined
+                            "
+                            class="block truncate text-sm font-medium text-surface-900 dark:text-surface-100"
+                            :class="
+                                canOpenTask(task)
+                                    ? 'hover:text-primary-600 hover:underline dark:hover:text-primary-400'
+                                    : ''
+                            "
+                        >
+                            {{ task.title }}
+                        </component>
+                    </div>
+
+                    <div
+                        v-if="task.assignee"
+                        class="flex items-center gap-2"
+                        :title="task.assignee.name"
+                    >
+                        <Avatar
+                            :initials="task.assignee.initials"
+                            :src="task.assignee.avatar"
+                            size="sm"
+                        />
+                        <span
+                            class="max-w-[100px] truncate text-xs text-surface-600 dark:text-surface-300"
+                        >
+                            {{ task.assignee.name }}
+                        </span>
+                    </div>
+                    <span v-else class="text-xs text-surface-400">—</span>
+                </div>
+            </div>
+
+            <div
+                v-else
+                class="py-4 text-center text-xs text-surface-500 dark:text-surface-400"
+            >
+                Tidak ada tugas yang sedang dikerjakan saat ini.
+            </div>
+        </div>
+
         <!-- Info Grid -->
         <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             <div class="card">
@@ -684,6 +989,94 @@ function formatDateShort(dateString: string | null): string {
                 >
                     {{ project.members_count ?? project.members?.length ?? 0 }}
                 </p>
+            </div>
+        </div>
+
+        <!-- Project Tasks Section -->
+        <div v-if="canViewTasks" class="card">
+            <div
+                class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+                <div class="flex items-center gap-2">
+                    <h3
+                        class="text-lg font-semibold text-surface-900 dark:text-surface-100"
+                    >
+                        Daftar Tugas Proyek
+                    </h3>
+                    <span
+                        class="rounded-md bg-surface-100 px-2 py-0.5 text-xs font-medium text-surface-700 dark:bg-surface-800 dark:text-surface-300"
+                    >
+                        {{ project.tasks?.length ?? 0 }}
+                    </span>
+                </div>
+            </div>
+
+            <Table
+                v-if="project.tasks && project.tasks.length > 0"
+                :columns="taskColumns"
+                :data="project.tasks"
+                row-key="id"
+            >
+                <template #title="{ row }">
+                    <component
+                        :is="canOpenTask(row) ? Link : 'span'"
+                        :href="
+                            canOpenTask(row)
+                                ? tasks.show.url({ task: row.id })
+                                : undefined
+                        "
+                        class="font-medium text-surface-900 transition-colors dark:text-surface-100"
+                        :class="
+                            canOpenTask(row)
+                                ? 'hover:text-primary-600 dark:hover:text-primary-400'
+                                : ''
+                        "
+                    >
+                        {{ row.title }}
+                    </component>
+                </template>
+
+                <template #status="{ row }">
+                    <span
+                        class="rounded px-2 py-0.5 text-[10px] font-semibold"
+                        :class="row.status_color"
+                    >
+                        {{ row.status_label }}
+                    </span>
+                </template>
+
+                <template #assignee="{ row }">
+                    <div v-if="row.assignee" class="flex items-center gap-2">
+                        <Avatar
+                            :initials="row.assignee.initials"
+                            :src="row.assignee.avatar"
+                            size="sm"
+                        />
+                        <span
+                            class="text-sm text-surface-600 dark:text-surface-300"
+                        >
+                            {{ row.assignee.name }}
+                        </span>
+                    </div>
+                    <span v-else class="text-sm text-surface-500">—</span>
+                </template>
+
+                <template #due_date="{ row }">
+                    <p class="text-sm text-surface-500 dark:text-surface-400">
+                        {{ formatDateShort(row.due_date) }}
+                    </p>
+                </template>
+            </Table>
+
+            <div
+                v-else
+                class="py-8 text-center text-surface-500 dark:text-surface-400"
+            >
+                <component
+                    :is="getIcon('CheckSquare')"
+                    class="mx-auto mb-3 h-12 w-12 text-surface-200 dark:text-surface-700"
+                />
+                <p>Belum ada tugas pada proyek ini</p>
             </div>
         </div>
 
@@ -774,28 +1167,48 @@ function formatDateShort(dateString: string | null): string {
                             editMemberRole &&
                             editMemberRole.frontend.id === row.id
                         "
+                        class="flex flex-col gap-2 sm:flex-row sm:items-start"
                     >
                         <Select
-                            v-model="editMemberRole.role"
-                            :options="memberRoleOptions"
-                            class="w-40"
-                            @change="saveMemberRole"
+                            v-model="editMemberRole.project_role"
+                            :options="projectRoleOptions"
+                            label="Peran Proyek"
+                            class="w-48"
+                            @change="
+                                editMemberRole.specialization =
+                                    $event === 'developer'
+                                        ? 'fullstack'
+                                        : undefined;
+                                saveMemberRole();
+                            "
+                        />
+                        <Select
+                            v-if="editMemberRole.project_role === 'developer'"
+                            v-model="editMemberRole.specialization"
+                            :options="specializationOptions"
+                            label="Spesialisasi"
+                            class="w-48"
                         />
                     </div>
-                    <div v-else class="flex items-center gap-2">
+                    <div v-else class="flex items-center gap-3 flex-wrap">
                         <span
                             class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium"
-                            :class="[
-                                row.role === 'owner'
-                                    ? 'bg-primary-50 text-primary-700 dark:bg-primary-950/30 dark:text-primary-300'
-                                    : row.role === 'manager'
-                                      ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400'
-                                      : row.role === 'frontend'
-                                        ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400'
-                                        : 'bg-surface-100 text-surface-700 dark:bg-surface-800 dark:text-surface-300',
-                            ]"
+                            :class="
+                                row.project_role === 'manager'
+                                    ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400'
+                                    : 'bg-surface-100 text-surface-700 dark:bg-surface-800 dark:text-surface-300'
+                            "
                         >
-                            {{ row.role_label }}
+                            {{ row.project_role_label ?? row.role_label }}
+                        </span>
+                        <span
+                            v-if="
+                                row.project_role === 'developer' &&
+                                row.specialization
+                            "
+                            class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400"
+                        >
+                            {{ row.specialization_label }}
                         </span>
                         <button
                             v-if="project.can_manage_members && !row.is_owner"
@@ -875,7 +1288,7 @@ function formatDateShort(dateString: string | null): string {
                     </span>
                 </div>
                 <Button
-                    v-if="project.can_update"
+                    v-if="project.can_upload_files"
                     size="sm"
                     @click="openUploadModal"
                 >
@@ -995,12 +1408,224 @@ function formatDateShort(dateString: string | null): string {
                 </template>
             </Table>
         </div>
+
+        <!-- Project Comments Section -->
+        <div class="card">
+            <div class="mb-4 flex items-center justify-between">
+                <h3
+                    class="text-lg font-semibold text-surface-900 dark:text-surface-100"
+                >
+                    Komentar Proyek
+                </h3>
+                <span class="text-sm text-surface-500 dark:text-surface-400">
+                    {{ comments.length }} komentar
+                </span>
+            </div>
+
+            <form class="mb-6 space-y-3" @submit.prevent="submitComment">
+                <div class="flex gap-3">
+                    <Avatar
+                        v-if="page.props.auth.user"
+                        :initials="page.props.auth.user.initials"
+                        :src="page.props.auth.user.avatar"
+                        size="md"
+                    />
+                    <div class="flex-1">
+                        <Input
+                            v-model="newCommentContent"
+                            type="textarea"
+                            rows="3"
+                            placeholder="Tulis komentar..."
+                            :loading="submittingComment"
+                        />
+                        <div class="mt-2 flex justify-end">
+                            <Button
+                                type="submit"
+                                size="sm"
+                                :loading="submittingComment"
+                                :disabled="!newCommentContent.trim()"
+                            >
+                                Kirim
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            </form>
+
+            <div
+                v-if="commentsError"
+                class="bg-accent-50 text-accent-700 dark:bg-accent-900/30 dark:text-accent-300 mb-4 rounded-lg p-3 text-sm"
+            >
+                {{ commentsError }}
+            </div>
+
+            <div
+                v-if="commentsLoading"
+                class="py-8 text-center text-sm text-surface-500 dark:text-surface-400"
+            >
+                Memuat komentar...
+            </div>
+
+            <div
+                v-else-if="comments.length === 0"
+                class="py-8 text-center text-surface-500 dark:text-surface-400"
+            >
+                <component
+                    :is="getIcon('MessageSquare')"
+                    class="mx-auto mb-3 h-12 w-12 text-surface-200 dark:text-surface-700"
+                />
+                <p>Belum ada komentar</p>
+            </div>
+
+            <div v-else class="space-y-4">
+                <div
+                    v-for="comment in comments"
+                    :key="comment.id"
+                    class="border-t border-surface-200 pt-4 first:border-0 first:pt-0 dark:border-surface-700"
+                >
+                    <div class="flex gap-3">
+                        <Avatar
+                            :initials="comment.author_initials"
+                            :src="comment.author_avatar"
+                            size="sm"
+                        />
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                                <p
+                                    class="truncate font-medium text-surface-900 dark:text-surface-100"
+                                >
+                                    {{ comment.author_name }}
+                                </p>
+                                <time
+                                    class="text-xs whitespace-nowrap text-surface-500 dark:text-surface-400"
+                                >
+                                    {{ formatDateShort(comment.created_at) }}
+                                </time>
+                                <span
+                                    v-if="
+                                        comment.updated_at !==
+                                        comment.created_at
+                                    "
+                                    class="text-xs text-surface-600 dark:text-surface-300"
+                                >
+                                    (diedit)
+                                </span>
+                            </div>
+
+                            <template v-if="editingCommentId === comment.id">
+                                <Input
+                                    v-model="editingContent"
+                                    type="textarea"
+                                    rows="3"
+                                    :loading="savingEdit"
+                                />
+                                <div class="flex justify-end gap-2">
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        :disabled="savingEdit"
+                                        @click="cancelEditComment"
+                                    >
+                                        Batal
+                                    </Button>
+                                    <Button
+                                        variant="primary"
+                                        size="sm"
+                                        :loading="savingEdit"
+                                        @click="saveEditComment"
+                                    >
+                                        Simpan
+                                    </Button>
+                                </div>
+                            </template>
+
+                            <template v-else>
+                                <p
+                                    class="mt-1 whitespace-pre-wrap text-surface-700 dark:text-surface-300"
+                                >
+                                    {{ comment.content }}
+                                </p>
+                                <div
+                                    v-if="
+                                        comment.can_update || comment.can_delete
+                                    "
+                                    class="mt-2 flex gap-2"
+                                >
+                                    <Button
+                                        v-if="comment.can_update"
+                                        variant="ghost"
+                                        size="sm"
+                                        @click="startEditComment(comment)"
+                                    >
+                                        <component
+                                            :is="getIcon('Edit')"
+                                            class="h-3.5 w-3.5"
+                                        />
+                                        Edit
+                                    </Button>
+                                    <Button
+                                        v-if="comment.can_delete"
+                                        variant="ghost"
+                                        size="sm"
+                                        class="text-accent-700 dark:text-accent-300"
+                                        @click="confirmDeleteComment(comment)"
+                                    >
+                                        <component
+                                            :is="getIcon('Trash2')"
+                                            class="h-3.5 w-3.5"
+                                        />
+                                        Hapus
+                                    </Button>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
+
+    <!-- Delete Comment Modal -->
+    <Modal
+        :open="commentDeleteModalOpen"
+        title="Hapus Komentar"
+        @close="
+            commentDeleteModalOpen = false;
+            commentToDelete = null;
+        "
+    >
+        <p class="text-surface-600 dark:text-surface-300">
+            Apakah Anda yakin ingin menghapus komentar ini?
+        </p>
+        <p class="mt-2 text-sm text-surface-500 dark:text-surface-400">
+            Komentar akan dihapus permanen dan tidak dapat dipulihkan.
+        </p>
+
+        <template #footer>
+            <Button
+                variant="secondary"
+                @click="
+                    commentDeleteModalOpen = false;
+                    commentToDelete = null;
+                "
+            >
+                Batal
+            </Button>
+            <Button
+                variant="destructive"
+                :loading="deletingComment"
+                @click="executeDeleteComment"
+            >
+                Hapus
+            </Button>
+        </template>
+    </Modal>
 
     <!-- Add Developer Modal -->
     <Modal
         :open="addMemberModalOpen"
         title="Tambah Anggota Proyek"
+        :close-on-backdrop="false"
         @close="addMemberModalOpen = false"
     >
         <div class="space-y-4">
@@ -1025,17 +1650,24 @@ function formatDateShort(dateString: string | null): string {
             </Select>
 
             <Select
-                v-model="newMemberForm.role"
-                :options="memberRoleOptions"
-                label="Peran *"
+                v-model="newMemberForm.project_role"
+                :options="projectRoleOptions"
+                label="Peran Proyek *"
                 required
-                :error="newMemberErrorBag.role?.[0]"
+                :error="newMemberErrorBag.project_role?.[0]"
                 @change="
                     () => {
-                        if (newMemberErrorBag.role)
-                            delete newMemberErrorBag.role;
+                        if (newMemberErrorBag.project_role)
+                            delete newMemberErrorBag.project_role;
                     }
                 "
+            />
+            <Select
+                v-if="newMemberForm.project_role === 'developer'"
+                v-model="newMemberForm.specialization"
+                :options="specializationOptions"
+                label="Spesialisasi"
+                :error="newMemberErrorBag.specialization?.[0]"
             />
         </div>
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { usePage, Link } from '@inertiajs/vue3';
 import users from '@/routes/users';
@@ -40,6 +40,9 @@ const originalData = reactive<Record<string, any>>({});
 const errors = ref<Record<string, string[]>>({});
 const processing = ref(false);
 const isAdmin = page.props.auth.user?.roles.includes('administrator') ?? false;
+const canUpdateUser = computed(() =>
+    page.props.auth.user?.permissions.includes('users.update'),
+);
 const isEditing = ref(false);
 
 function loadUser(): void {
@@ -226,7 +229,7 @@ function getRoleLabel(role: string): string {
                     <Button variant="ghost">Kembali</Button>
                 </Link>
                 <Button
-                    v-if="isAdmin"
+                    v-if="canUpdateUser"
                     :variant="isEditing ? 'secondary' : 'ghost'"
                     @click="toggleEditMode"
                     :disabled="processing"

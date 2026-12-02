@@ -27,9 +27,12 @@ export type ProjectStatus =
     | 'completed'
     | 'archived';
 export type ProjectPriority = 'low' | 'medium' | 'high' | 'critical';
+export type Specialization = 'frontend' | 'backend' | 'fullstack' | 'ui_ux';
+
 export type ProjectRole =
     | 'owner'
     | 'manager'
+    | 'developer'
     | 'frontend'
     | 'backend'
     | 'fullstack'
@@ -74,10 +77,16 @@ export type Task = {
         id: number;
         name: string;
     };
+    review_status?: 'approved' | 'revision' | 'rejected' | null;
     can_update?: boolean;
+    can_review?: boolean;
     can_delete?: boolean;
     can_restore?: boolean;
     can_force_delete?: boolean;
+    can_start_work?: boolean;
+    can_submit_review?: boolean;
+    is_review_locked?: boolean;
+    can_decide_review?: boolean;
     is_overdue?: boolean;
     created_at: string;
     updated_at: string;
@@ -89,11 +98,26 @@ export type TaskComment = {
     task_id: number;
     user_id: number;
     content: string;
+    decision_type?: 'approved' | 'revision' | 'rejected' | null;
     created_at: string;
     updated_at: string;
     user?: User;
     can_update?: boolean;
     can_delete?: boolean;
+};
+
+export type ProjectComment = {
+    id: number;
+    project_id: number;
+    user_id: number;
+    content: string;
+    author_name: string;
+    author_avatar: string | null;
+    author_initials: string;
+    created_at: string;
+    updated_at: string;
+    can_update: boolean;
+    can_delete: boolean;
 };
 
 export type TaskActivity = {
@@ -105,6 +129,9 @@ export type TaskActivity = {
     old_value: string | null;
     new_value: string | null;
     description: string;
+    from_assignee_id?: number | null;
+    to_assignee_id?: number | null;
+    metadata?: Record<string, unknown> | null;
     created_at: string;
     user?: User;
     task?: {
@@ -163,6 +190,20 @@ export interface ProjectRoleOption {
     label: string;
 }
 
+export type ActiveProjectTask = {
+    id: number;
+    title: string;
+    status: string;
+    status_label: string;
+    status_color: string;
+    assignee: {
+        id: number;
+        name: string;
+        initials: string;
+        avatar: string | null;
+    } | null;
+};
+
 export type Project = {
     id: number;
     name: string;
@@ -177,13 +218,19 @@ export type Project = {
     end_date: string | null;
     owner_id: number;
     owner?: User;
+    reviewer_id?: number;
+    reviewer?: User;
     members_count?: number;
     members?: ProjectMember[];
     tasks_count?: number;
+    completed_tasks_count?: number;
+    progress_percent?: number;
+    active_tasks?: ActiveProjectTask[];
     tasks?: Task[];
     can_update?: boolean;
     can_delete?: boolean;
     can_manage_members?: boolean;
+    can_upload_files?: boolean;
     created_at: string;
     updated_at: string;
     deleted_at: string | null;
@@ -195,6 +242,10 @@ export type ProjectMember = {
     user_id: number;
     role: ProjectRole;
     role_label: string;
+    project_role?: ProjectRole;
+    project_role_label?: string;
+    specialization?: Specialization | null;
+    specialization_label?: string;
     joined_at: string;
     user?: User;
     is_owner: boolean;
