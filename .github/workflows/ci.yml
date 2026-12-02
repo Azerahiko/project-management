@@ -94,8 +94,8 @@ jobs:
             resources/js/wayfinder
           retention-days: 1
 
-      - name: Run tests with parallel execution
-        run: php artisan test --parallel --processes=4
+      - name: Run tests
+        run: php artisan test
         env:
           DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
@@ -103,8 +103,6 @@ jobs:
           DB_DATABASE: project_management_test
           DB_USERNAME: project_management
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-          LARAVEL_PARALLEL_TESTING_RECREATE_DATABASES: true
-          LARAVEL_PARALLEL_TESTING: true
 
   lint:
     runs-on: ubuntu-latest
