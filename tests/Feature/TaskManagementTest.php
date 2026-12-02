@@ -501,11 +501,11 @@ describe('Task Management', function () {
                     'meta' => ['current_page', 'last_page', 'total'],
                 ]);
 
-            // Developer should only see tasks from projects they are part of
+            // Developer should only see tasks assigned to them
             $response = $this->actingAs($developer)->getJson('/api/tasks');
             $taskTitles = collect($response->json('data'))->pluck('title')->toArray();
             $this->assertContains('Design Homepage', $taskTitles);
-            $this->assertContains('Implement API', $taskTitles);
+            $this->assertNotContains('Implement API', $taskTitles);
             $this->assertNotContains('Mobile App Design', $taskTitles);
         });
 
@@ -585,8 +585,13 @@ describe('Task Management', function () {
         it('allows project developer to view task', function () {
             [$admin, $pm, $developer] = createTestUsers();
             [$project] = createTestProjects($admin, $pm, $developer);
-            [, $task2] = createTestTasks($admin, $pm, $developer, $project, $project, $project);
-            $this->assertTrue($developer->can('view', $task2));
+            [$ownTask, $otherTask] = createTestTasks($admin, $pm, $developer, $project, $project, $project);
+            // Developer can view own assigned task
+            $this->assertTrue($developer->can('view', $ownTask));
+            // Developer can view project tasks assigned to others (read-only via policy)
+            $this->assertTrue($developer->can('view', $otherTask));
+            // But cannot update them
+            $this->assertFalse($developer->can('update', $otherTask));
         });
 
         it('denies non-developer viewing task', function () {

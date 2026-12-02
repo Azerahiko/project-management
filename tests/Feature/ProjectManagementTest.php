@@ -95,6 +95,34 @@ describe('Project Management', function () {
             $this->actingAs($developer)->get("/projects/{$project->id}")->assertOk();
         });
 
+        it('shares active_tasks with developer but hides from client', function () {
+            [$admin, $pm, $developer, $client] = createTestUsers();
+            [$project, $pmProject, $otherProject] = createTestProjects($admin, $pm, $developer, $client);
+            createTestTasks($admin, $pm, $developer, $project, $pmProject, $otherProject);
+
+            $this->actingAs($developer)
+                ->get("/projects/{$project->id}")
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->component('Projects/Show')
+                    ->where('project.active_tasks', function ($value) {
+                        return $value && count($value) > 0;
+                    })
+                    ->where('project.active_tasks.0.title', 'Implement API')
+                    ->where('project.active_tasks.0.assignee.name', $pm->name)
+                    ->where('project.active_tasks.1.title', 'Design Homepage'));
+
+            $this->actingAs($client)
+                ->get("/projects/{$project->id}")
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->component('Projects/Show')
+                    ->where('project.active_tasks', function ($value) {
+                        return $value && count($value) > 0;
+                    })
+                    ->where('project.tasks', null));
+        });
+
         it('denies access to project not developer of', function () {
             [$admin, $pm, $developer] = createTestUsers();
             [, , $otherProject] = createTestProjects($admin, $pm, $developer);
@@ -105,6 +133,9 @@ describe('Project Management', function () {
     describe('API CRUD', function () {
         it('allows admin to create project via API', function () {
             [$admin, $client] = createTestUsers('client');
+            $reviewer = User::factory()->create(['is_active' => true]);
+            $reviewer->assignRole('reviewer');
+
             $this->actingAs($admin)
                 ->postJson('/api/projects', [
                     'name' => 'New Project',
@@ -114,6 +145,7 @@ describe('Project Management', function () {
                     'start_date' => now()->toDateString(),
                     'end_date' => now()->addMonth()->toDateString(),
                     'client_ids' => [$client->id],
+                    'reviewer_id' => $reviewer->id,
                 ])
                 ->assertCreated()
                 ->assertJsonStructure(['data' => ['id', 'name', 'status', 'priority']]);
@@ -123,12 +155,16 @@ describe('Project Management', function () {
 
         it('allows project manager to create project via API', function () {
             [, $pm, $client] = createTestUsers(['client', 'pm']);
+            $reviewer = User::factory()->create(['is_active' => true]);
+            $reviewer->assignRole('reviewer');
+
             $this->actingAs($pm)
                 ->postJson('/api/projects', [
                     'name' => 'PM Project',
                     'status' => 'draft',
                     'priority' => 'medium',
                     'client_ids' => [$client->id],
+                    'reviewer_id' => $reviewer->id,
                 ])
                 ->assertCreated();
 
@@ -148,11 +184,14 @@ describe('Project Management', function () {
 
         it('ignores a client-supplied owner and assigns the creator as project manager', function () {
             [$admin, $pm, $client] = createTestUsers(['client', 'pm']);
+            $reviewer = User::factory()->create(['is_active' => true]);
+            $reviewer->assignRole('reviewer');
 
             $this->actingAs($admin)
                 ->postJson('/api/projects', [
                     'name' => 'Spoofed Owner Project',
                     'client_ids' => [$client->id],
+                    'reviewer_id' => $reviewer->id,
                     'owner_id' => $pm->id,
                 ])
                 ->assertCreated()
@@ -405,6 +444,25 @@ describe('Project Management', function () {
 
             expect($project)->not->toBeNull();
             expect($project['members_count'])->toBe(3);
+        });
+
+        it('includes active_tasks with assignee in project listing', function () {
+            [$admin, $pm, $developer] = createTestUsers();
+            [$project, $pmProject, $otherProject] = createTestProjects($admin, $pm, $developer);
+            createTestTasks($admin, $pm, $developer, $project, $pmProject, $otherProject);
+
+            $response = $this->actingAs($admin)
+                ->getJson('/api/projects?search=Redesain')
+                ->assertOk();
+
+            $data = $response->json('data.0');
+            expect($data)->toHaveKey('active_tasks');
+            expect($data['active_tasks'])->toHaveCount(2);
+            expect($data['active_tasks'][0]['title'])->toBe('Implement API');
+            expect($data['active_tasks'][0]['status'])->toBe('in_progress');
+            expect($data['active_tasks'][0]['assignee']['name'])->toBe($pm->name);
+            expect($data['active_tasks'][1]['title'])->toBe('Design Homepage');
+            expect($data['active_tasks'][1]['status'])->toBe('todo');
         });
 
         it('allows getting project managers list', function () {
@@ -685,6 +743,94 @@ describe('Project Management', function () {
         });
     });
 
+    describe('Project Comments', function () {
+        it('allows the author to update and delete their own comment', function () {
+            [$admin, $pm, $developer] = createTestUsers();
+            [$project] = createTestProjects($admin, $pm, $developer);
+
+            $comment = $project->comments()->create([
+                'user_id' => $developer->id,
+                'content' => 'Komentar awal',
+            ]);
+
+            $this->actingAs($developer)
+                ->putJson("/api/project-comments/{$comment->id}", [
+                    'content' => 'Komentar revisi',
+                ])
+                ->assertOk()
+                ->assertJsonPath('data.content', 'Komentar revisi')
+                ->assertJsonPath('data.can_update', true)
+                ->assertJsonPath('data.can_delete', true);
+
+            $this->actingAs($developer)
+                ->deleteJson("/api/project-comments/{$comment->id}")
+                ->assertNoContent();
+
+            $this->assertDatabaseMissing('project_comments', [
+                'id' => $comment->id,
+            ]);
+        });
+
+        it('allows project managers to update but not delete another user comment', function () {
+            [$admin, $pm, $developer] = createTestUsers();
+            [$project] = createTestProjects($admin, $pm, $developer);
+
+            $comment = $project->comments()->create([
+                'user_id' => $developer->id,
+                'content' => 'Komentar developer',
+            ]);
+
+            $this->actingAs($pm)
+                ->putJson("/api/project-comments/{$comment->id}", [
+                    'content' => 'Diedit manajer',
+                ])
+                ->assertOk()
+                ->assertJsonPath('data.content', 'Diedit manajer');
+
+            $this->actingAs($pm)
+                ->deleteJson("/api/project-comments/{$comment->id}")
+                ->assertForbidden();
+        });
+
+        it('allows administrators to delete any project comment', function () {
+            [$admin, $pm, $developer] = createTestUsers();
+            [$project] = createTestProjects($admin, $pm, $developer);
+
+            $comment = $project->comments()->create([
+                'user_id' => $developer->id,
+                'content' => 'Komentar developer',
+            ]);
+
+            $this->actingAs($admin)
+                ->deleteJson("/api/project-comments/{$comment->id}")
+                ->assertNoContent();
+
+            $this->assertDatabaseMissing('project_comments', [
+                'id' => $comment->id,
+            ]);
+        });
+
+        it('denies outsiders from updating or deleting project comments', function () {
+            [$admin, $pm, $developer, $client] = createTestUsers();
+            [$project] = createTestProjects($admin, $pm, $developer);
+
+            $comment = $project->comments()->create([
+                'user_id' => $developer->id,
+                'content' => 'Komentar internal',
+            ]);
+
+            $this->actingAs($client)
+                ->putJson("/api/project-comments/{$comment->id}", [
+                    'content' => 'Tidak boleh',
+                ])
+                ->assertForbidden();
+
+            $this->actingAs($client)
+                ->deleteJson("/api/project-comments/{$comment->id}")
+                ->assertForbidden();
+        });
+    });
+
     describe('Policy Authorization', function () {
         it('allows admin to view any project', function () {
             [$admin, $pm, $developer] = createTestUsers();
@@ -790,6 +936,42 @@ describe('Project Management', function () {
                 ])
                 ->assertUnprocessable()
                 ->assertJsonValidationErrors('name');
+        });
+
+        it('requires a valid active reviewer for project creation', function () {
+            [$admin, $client] = createTestUsers('client');
+
+            $this->actingAs($admin)
+                ->postJson('/api/projects', [
+                    'name' => 'Project Without Reviewer',
+                    'client_ids' => [$client->id],
+                ])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('reviewer_id');
+
+            $nonReviewer = User::factory()->create(['is_active' => true]);
+            $nonReviewer->assignRole('developer');
+
+            $this->actingAs($admin)
+                ->postJson('/api/projects', [
+                    'name' => 'Project With Non Reviewer',
+                    'client_ids' => [$client->id],
+                    'reviewer_id' => $nonReviewer->id,
+                ])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('reviewer_id');
+
+            $inactiveReviewer = User::factory()->create(['is_active' => false]);
+            $inactiveReviewer->assignRole('reviewer');
+
+            $this->actingAs($admin)
+                ->postJson('/api/projects', [
+                    'name' => 'Project With Inactive Reviewer',
+                    'client_ids' => [$client->id],
+                    'reviewer_id' => $inactiveReviewer->id,
+                ])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('reviewer_id');
         });
 
         it('validates status enum', function () {

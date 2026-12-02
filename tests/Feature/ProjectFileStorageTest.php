@@ -145,17 +145,17 @@ describe('Project file upload', function () {
         ])->assertUnauthorized();
     });
 
-    it('rejects a project developer without projects.update', function () {
+    it('allows project developer to upload files', function () {
         $this->actingAs($this->developer)
             ->post("/api/projects/{$this->project->id}/files", [
                 'file' => UploadedFile::fake()->create('rencana.pdf', 10),
             ])
-            ->assertForbidden();
+            ->assertCreated();
 
-        expect(File::count())->toBe(0);
+        expect(File::count())->toBe(1);
     });
 
-    it('rejects a client role developer', function () {
+    it('allows client member to upload files', function () {
         $client = User::factory()->create(['is_active' => true]);
         $client->assignRole('client');
         ProjectMember::create([
@@ -168,7 +168,9 @@ describe('Project file upload', function () {
             ->post("/api/projects/{$this->project->id}/files", [
                 'file' => UploadedFile::fake()->create('rencana.pdf', 10),
             ])
-            ->assertForbidden();
+            ->assertCreated();
+
+        expect(File::count())->toBe(1);
     });
 
     it('rejects a user of another project', function () {

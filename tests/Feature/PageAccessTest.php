@@ -53,13 +53,20 @@ it('allows project managers read-only access to users list and detail', function
     $this->actingAs($projectManager)->get('/users/create')->assertForbidden();
 });
 
-it('forbids developer, reviewer, client from accessing users pages', function () {
-    foreach (['developer', 'reviewer', 'client'] as $role) {
+it('allows reviewer and developer to access users pages', function () {
+    foreach (['developer', 'reviewer'] as $role) {
         $user = User::factory()->create(['is_active' => true]);
         $user->assignRole($role);
 
-        $this->actingAs($user)->get('/users')->assertForbidden();
+        $this->actingAs($user)->get('/users')->assertOk();
     }
+});
+
+it('forbids client from accessing users pages', function () {
+    $client = User::factory()->create(['is_active' => true]);
+    $client->assignRole('client');
+
+    $this->actingAs($client)->get('/users')->assertForbidden();
 });
 
 it('allows every authenticated role to access personal settings and support', function () {

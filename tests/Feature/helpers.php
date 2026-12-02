@@ -72,7 +72,7 @@ if (! function_exists('createTestUsers')) {
 }
 
 if (! function_exists('createTestProjects')) {
-    function createTestProjects($admin, $pm, $developer)
+    function createTestProjects($admin, $pm, $developer, $client = null)
     {
         $project = Project::create([
             'name' => 'Redesain Website Perusahaan',
@@ -101,6 +101,14 @@ if (! function_exists('createTestProjects')) {
             'user_id' => $developer->id,
             'role' => ProjectRole::FRONTEND,
         ]);
+
+        if ($client) {
+            ProjectMember::create([
+                'project_id' => $project->id,
+                'user_id' => $client->id,
+                'role' => ProjectRole::CLIENT,
+            ]);
+        }
 
         $pmProject = Project::create([
             'name' => 'Sistem Manajemen Inventaris',
@@ -139,6 +147,21 @@ if (! function_exists('createTestProjects')) {
         ]);
 
         return [$project, $pmProject, $otherProject];
+    }
+}
+
+if (! function_exists('addProjectReviewer')) {
+    /**
+     * Tambahkan reviewer ke proyek dan biarkan hook ProjectMember::saving
+     * mengisi project_role/specialization mirror dari role legacy.
+     */
+    function addProjectReviewer(Project $project, User $reviewer): ProjectMember
+    {
+        return ProjectMember::create([
+            'project_id' => $project->id,
+            'user_id' => $reviewer->id,
+            'role' => ProjectRole::REVIEWER,
+        ]);
     }
 }
 

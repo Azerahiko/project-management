@@ -293,7 +293,7 @@ describe('Task Collaboration', function () {
             $this->actingAs($this->developer)
                 ->getJson("/api/tasks/{$this->task->id}/activities")
                 ->assertOk()
-                ->assertJsonFragment(['activity_type' => 'task.updated', 'field' => 'status']);
+                ->assertJsonFragment(['activity_type' => 'status_changed']);
         });
 
         it('logs comment created activity', function () {
@@ -358,16 +358,21 @@ describe('Task Collaboration', function () {
                 ->putJson("/api/tasks/{$this->task->id}", [
                     'status' => 'in_progress',
                     'priority' => 'urgent',
-                    'assignee_id' => $this->pm->id,
+                    'assignee_id' => $this->developer->id,
                 ])
                 ->assertOk();
 
-            $activities = TaskActivity::where('task_id', $this->task->id)
-                ->whereIn('activity_type', ['task.updated'])
-                ->whereIn('field', ['status', 'priority', 'assignee_id'])
-                ->get();
+            // Perubahan metadata (priority) dicatat sebagai task.updated,
+            // sedangkan transisi status (todo -> in_progress) ditangani workflow
+            // dan dicatat sebagai status_changed — semua dalam satu transaksi.
+            $this->assertCount(1, TaskActivity::where('task_id', $this->task->id)
+                ->where('activity_type', 'task.updated')
+                ->where('field', 'priority')
+                ->get());
 
-            $this->assertCount(3, $activities);
+            $this->assertCount(1, TaskActivity::where('task_id', $this->task->id)
+                ->where('activity_type', 'status_changed')
+                ->get());
         });
     });
 

@@ -18,6 +18,9 @@ describe('Project Client Requirement Enforcement', function () {
 
         $this->client2 = User::factory()->create(['is_active' => true]);
         $this->client2->assignRole(Roles::CLIENT);
+
+        $this->reviewer = User::factory()->create(['is_active' => true]);
+        $this->reviewer->assignRole('reviewer');
     });
 
     it('rejects project creation without a client (422)', function () {
@@ -61,6 +64,7 @@ describe('Project Client Requirement Enforcement', function () {
                 'status' => 'active',
                 'priority' => 'high',
                 'client_ids' => [$this->client->id],
+                'reviewer_id' => $this->reviewer->id,
             ])
             ->assertCreated();
 
@@ -81,6 +85,7 @@ describe('Project Client Requirement Enforcement', function () {
             ->postJson('/api/projects', [
                 'name' => 'Original Project',
                 'client_ids' => [$this->client->id],
+                'reviewer_id' => $this->reviewer->id,
             ])
             ->assertCreated();
 
@@ -99,6 +104,7 @@ describe('Project Client Requirement Enforcement', function () {
             ->postJson('/api/projects', [
                 'name' => 'Single Client Project',
                 'client_ids' => [$this->client->id],
+                'reviewer_id' => $this->reviewer->id,
             ])
             ->assertCreated();
 
@@ -117,6 +123,7 @@ describe('Project Client Requirement Enforcement', function () {
             ->postJson('/api/projects', [
                 'name' => 'Multi Client Project',
                 'client_ids' => [$this->client->id, $this->client2->id],
+                'reviewer_id' => $this->reviewer->id,
             ])
             ->assertCreated();
 

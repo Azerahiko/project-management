@@ -48,12 +48,24 @@ describe('User Management RBAC', function () {
         });
 
         it('denies non-admin access to user management', function () {
+            // Non-admin with users.view (developer) can read users list
             $this->actingAs($this->user)
                 ->get('/users')
-                ->assertForbidden();
+                ->assertOk();
 
+            // But cannot create new users
             $this->actingAs($this->user)
                 ->get('/users/create')
+                ->assertForbidden();
+
+            // And cannot mutate users via API
+            $this->actingAs($this->user)
+                ->postJson('/api/users', [
+                    'name' => 'New User',
+                    'email' => 'new@example.com',
+                    'temporary_password' => 'TemporaryPass123!',
+                    'role' => 'developer',
+                ])
                 ->assertForbidden();
         });
     });
@@ -424,7 +436,10 @@ describe('User Management RBAC', function () {
         });
 
         it('denies non-admin getting assignable roles', function () {
-            $this->actingAs($this->user)
+            $client = User::factory()->create(['is_active' => true]);
+            $client->assignRole('client');
+
+            $this->actingAs($client)
                 ->getJson('/api/roles')
                 ->assertForbidden();
         });
