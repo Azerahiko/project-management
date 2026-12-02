@@ -5,6 +5,7 @@ namespace App\Http\Requests\Api;
 use App\Enums\ProjectRole;
 use App\Models\Project;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -39,7 +40,7 @@ class ProjectMemberRequest extends FormRequest
     /**
      * Ensure at least one of legacy `role` or new `project_role` is provided.
      */
-    public function withValidator(\Illuminate\Contracts\Validation\Validator $validator): void
+    public function withValidator(Validator $validator): void
     {
         $validator->after(function ($validator) {
             if (! $this->filled('role') && ! $this->filled('project_role')) {
