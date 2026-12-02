@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import { useToast } from '@/composables/useToast';
 import { useTaskComments } from '@/composables/useTaskComments';
@@ -8,6 +8,7 @@ import Button from '@/components/ui/Button.vue';
 import Input from '@/components/ui/Input.vue';
 import Avatar from '@/components/ui/Avatar.vue';
 import Modal from '@/components/ui/Modal.vue';
+import { REVIEW_STATUS_LABELS } from '@/lib/activity';
 import type { Task, TaskComment } from '@/types';
 
 const props = defineProps<{
@@ -139,6 +140,8 @@ async function loadMoreComments(): Promise<void> {
 
     await fetchComments(nextPage.value);
 }
+
+onMounted(() => void fetchComments());
 </script>
 
 <template>
@@ -191,7 +194,7 @@ async function loadMoreComments(): Promise<void> {
             <!-- Error -->
             <div
                 v-if="commentsError"
-                class="mb-4 rounded-lg bg-accent-50 p-3 text-sm text-accent-700 dark:bg-accent-900/30 dark:text-accent-300"
+                class="bg-accent-50 text-accent-700 dark:bg-accent-900/30 dark:text-accent-300 mb-4 rounded-lg p-3 text-sm"
             >
                 {{ commentsError }}
             </div>
@@ -239,6 +242,23 @@ async function loadMoreComments(): Promise<void> {
                                         'Pengguna tidak dikenal'
                                     }}
                                 </p>
+                                <span
+                                    v-if="comment.decision_type"
+                                    class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase"
+                                    :class="
+                                        comment.decision_type === 'approved'
+                                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200'
+                                            : comment.decision_type === 'revision'
+                                              ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+                                              : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-200'
+                                    "
+                                >
+                                    {{
+                                        REVIEW_STATUS_LABELS[
+                                            comment.decision_type
+                                        ]
+                                    }}
+                                </span>
                                 <time
                                     class="text-xs whitespace-nowrap text-surface-500 dark:text-surface-400"
                                 >
@@ -351,7 +371,7 @@ async function loadMoreComments(): Promise<void> {
                 Apakah Anda yakin ingin menghapus komentar ini?
             </p>
             <p class="mt-2 text-sm text-surface-500 dark:text-surface-400">
-                Tindakan ini tidak dapat dibatalkan.
+                Komentar akan dihapus permanen dan tidak dapat dipulihkan.
             </p>
 
             <template #footer>

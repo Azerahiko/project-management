@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { usePage, Link } from '@inertiajs/vue3';
 import tasks from '@/routes/tasks';
+
 import api from '@/lib/api';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { useTasks } from '@/composables/useTasks';
+import { useTasks, startWork, submitForReview } from '@/composables/useTasks';
 import { useToast } from '@/composables/useToast';
 import { getIcon } from '@/components/sidebar/icons';
 import Button from '@/components/ui/Button.vue';
@@ -20,6 +21,7 @@ import type {
     Task,
     TaskFilters,
     TaskActivity as TaskActivityItem,
+    User,
 } from '@/types';
 
 defineOptions({
@@ -30,20 +32,29 @@ const page = usePage();
 const { success, error: toastError, warning } = useToast();
 const { fetchAssignees } = useTasks({} as TaskFilters);
 
-const task = page.props.task as Task;
-const taskId = task.id;
+const task = ref<Task>({ ...(page.props.task as Task) });
+const taskId = (page.props.task as Task).id;
+const user = page.props.auth?.user as User | null;
+
+const reviewNote = ref('');
+const reviewSubmitting = ref(false);
+const commentsKey = ref(0);
+
+watch(
+    () => page.props.task as Task | undefined,
+    (newTask) => {
+        if (newTask) {
+            task.value = { ...newTask };
+        }
+    },
+    { deep: true },
+);
 
 const activities = ref<TaskActivityItem[]>([]);
 const activitiesLoading = ref(false);
 const activitiesError = ref<string | null>(null);
 
-const editStatus = ref(false);
-const statusOptions = [
-    { value: 'todo', label: 'To Do' },
-    { value: 'in_progress', label: 'Sedang Dikerjakan' },
-    { value: 'review', label: 'Review' },
-    { value: 'done', label: 'Selesai' },
-];
+const isReviewer = computed(() => user?.roles?.includes('reviewer') ?? false);
 
 const deleteModalOpen = ref(false);
 const deleteLoading = ref(false);
@@ -55,6 +66,12 @@ const assigneeOptions = ref<
         email: string;
         avatar: string | null;
         initials: string;
+        roles?: string[];
+        project_role?: string;
+        project_role_label?: string;
+        specialization?: string | null;
+        specialization_label?: string;
+        label?: string;
     }>
 >([]);
 const loadingAssignees = ref(false);
@@ -64,7 +81,7 @@ const assigningMember = ref(false);
 async function loadAssignees(): Promise<void> {
     loadingAssignees.value = true;
     try {
-        assigneeOptions.value = await fetchAssignees(task.project_id);
+        assigneeOptions.value = await fetchAssignees(task.value.project_id);
     } catch {
         toastError('Gagal memuat daftar anggota', 'Silakan coba lagi.');
     } finally {
@@ -73,7 +90,7 @@ async function loadAssignees(): Promise<void> {
 }
 
 onMounted(() => {
-    if (task.can_update) {
+    if (task.value.can_update) {
         loadAssignees();
     }
     fetchActivities();
@@ -97,26 +114,10 @@ async function fetchActivities(): Promise<void> {
     }
 }
 
-async function updateStatus(newStatus: string): Promise<void> {
-    if (newStatus === task.status) return;
-
-    editStatus.value = false;
-
-    try {
-        await api.put(`/tasks/${taskId}`, {
-            status: newStatus,
-        });
-        success('Status diperbarui', `Status tugas telah diubah.`);
-        router.reload();
-    } catch (err: any) {
-        if (err.response?.data?.message) {
-            toastError('Gagal memperbarui status', err.response.data.message);
-        }
-    }
-}
-
 function openAssigneeModal(): void {
-    newAssigneeId.value = task.assignee_id ? String(task.assignee_id) : '';
+    newAssigneeId.value = task.value.assignee_id
+        ? String(task.value.assignee_id)
+        : '';
     assigneeModalOpen.value = true;
 }
 
@@ -124,14 +125,23 @@ async function executeAssign(): Promise<void> {
     assigningMember.value = true;
 
     try {
-        await api.put(`/tasks/${taskId}`, {
-            assignee_id: newAssigneeId.value
-                ? Number(newAssigneeId.value)
-                : null,
-        });
+        const { data: response } = await api.put<{ data: Task }>(
+            `/tasks/${taskId}`,
+            {
+                assignee_id: newAssigneeId.value
+                    ? Number(newAssigneeId.value)
+                    : null,
+            },
+        );
+
+        if (response?.data) {
+            task.value = { ...task.value, ...response.data };
+        }
+
         success('Penugasan diperbarui', 'Penugasan tugas telah diubah.');
         assigneeModalOpen.value = false;
-        router.reload();
+        fetchActivities();
+        router.reload({ only: ['task'] });
     } catch (err: any) {
         if (err.response?.data?.message) {
             toastError(
@@ -141,6 +151,104 @@ async function executeAssign(): Promise<void> {
         }
     } finally {
         assigningMember.value = false;
+    }
+}
+
+const workflowSubmitting = ref(false);
+
+async function startWorkTask(): Promise<void> {
+    if (workflowSubmitting.value) return;
+    workflowSubmitting.value = true;
+
+    try {
+        const updated = await startWork(taskId);
+        task.value = { ...task.value, ...updated };
+        success('Pekerjaan dimulai', 'Status tugas diubah menjadi Sedang Dikerjakan.');
+        fetchActivities();
+        router.reload({ only: ['task'] });
+    } catch (err: any) {
+        if (err.response?.data?.message) {
+            toastError('Gagal memulai pekerjaan', err.response.data.message);
+        } else {
+            toastError('Gagal memulai pekerjaan', 'Terjadi kesalahan jaringan.');
+        }
+    } finally {
+        workflowSubmitting.value = false;
+    }
+}
+
+async function submitForReviewTask(): Promise<void> {
+    if (workflowSubmitting.value) return;
+    workflowSubmitting.value = true;
+
+    try {
+        const updated = await submitForReview(taskId);
+        task.value = { ...task.value, ...updated };
+        success('Dikirim ke Review', 'Tugas telah dikirim untuk keputusan reviewer.');
+        fetchActivities();
+        router.reload({ only: ['task'] });
+    } catch (err: any) {
+        if (err.response?.data?.message) {
+            toastError('Gagal mengirim ke review', err.response.data.message);
+        } else {
+            toastError('Gagal mengirim ke review', 'Terjadi kesalahan jaringan.');
+        }
+    } finally {
+        workflowSubmitting.value = false;
+    }
+}
+
+async function submitReview(
+    decision: 'approved' | 'revision' | 'rejected',
+): Promise<void> {
+    if (reviewSubmitting.value) return;
+
+    // Catatan wajib untuk revision/ditolak
+    if (
+        (decision === 'revision' || decision === 'rejected') &&
+        !reviewNote.value.trim()
+    ) {
+        toastError(
+            'Catatan wajib',
+            'Harap masukkan catatan reviewer sebelum menyetujui tindakan.',
+        );
+        return;
+    }
+
+    reviewSubmitting.value = true;
+
+    try {
+        const { data: response } = await api.post<{ data: Task }>(
+            `/tasks/${taskId}/review`,
+            {
+                decision,
+                note:
+                    decision === 'revision' || decision === 'rejected'
+                        ? reviewNote.value
+                        : '',
+            },
+        );
+
+        if (response?.data) {
+            task.value = { ...task.value, ...response.data };
+        }
+
+        success('Keputusan disimpan', 'Status tugas telah diupdate.');
+        reviewSubmitting.value = false;
+        reviewNote.value = '';
+        commentsKey.value++;
+        fetchActivities();
+        router.reload({ only: ['task'] });
+    } catch (err: any) {
+        reviewSubmitting.value = false;
+        if (err.response?.data?.message) {
+            toastError('Gagal menyimpan keputusan', err.response.data.message);
+        } else {
+            toastError(
+                'Gagal menyimpan keputusan',
+                'Terjadi kesalahan jaringan.',
+            );
+        }
     }
 }
 
@@ -224,6 +332,29 @@ function formatDateShort(dateString: string | null): string {
                 >
                     <span>Prioritas: {{ task.priority_label }}</span>
                 </div>
+                <div
+                    v-if="task.review_status"
+                    class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold"
+                    :class="{
+                        'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-400':
+                            task.review_status === 'approved',
+                        'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-400':
+                            task.review_status === 'revision',
+                        'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-400':
+                            task.review_status === 'rejected',
+                    }"
+                >
+                    <span
+                        >Review:
+                        {{
+                            task.review_status === 'approved'
+                                ? 'Disetujui'
+                                : task.review_status === 'revision'
+                                  ? 'Perlu Revisi'
+                                  : 'Ditolak'
+                        }}</span
+                    >
+                </div>
             </div>
 
             <Dropdown
@@ -240,7 +371,7 @@ function formatDateShort(dateString: string | null): string {
                 </template>
 
                 <template #content>
-                    <div v-if="task.can_update" class="dropdown-item">
+                    <div v-if="!isReviewer" class="dropdown-item">
                         <component
                             :is="getIcon('Pencil')"
                             class="mr-2 h-4 w-4"
@@ -254,7 +385,11 @@ function formatDateShort(dateString: string | null): string {
                     </div>
 
                     <div
-                        v-if="task.can_update && task.assignee_id === null"
+                        v-if="
+                            task.can_update &&
+                            task.assignee_id === null &&
+                            ['todo', 'in_progress'].includes(task.status)
+                        "
                         class="dropdown-item"
                         @click="openAssigneeModal"
                     >
@@ -266,7 +401,11 @@ function formatDateShort(dateString: string | null): string {
                     </div>
 
                     <div
-                        v-if="task.can_update && task.assignee_id !== null"
+                        v-if="
+                            task.can_update &&
+                            task.assignee_id !== null &&
+                            ['todo', 'in_progress'].includes(task.status)
+                        "
                         class="dropdown-item"
                         @click="openAssigneeModal"
                     >
@@ -441,39 +580,114 @@ function formatDateShort(dateString: string | null): string {
                 </dt>
                 <dd
                     v-if="task.deleted_at"
-                    class="font-medium text-accent-700 text-surface-900 dark:text-surface-100"
+                    class="text-accent-700 font-medium text-surface-900 dark:text-surface-100"
                 >
                     {{ formatDate(task.deleted_at) }}
                 </dd>
             </dl>
         </div>
 
-        <!-- Quick Actions -->
-        <div v-if="task.can_update" class="card">
+        <!-- Aksi Cepat (hanya assignee aktif, berdasarkan flag backend) -->
+        <div
+            v-if="
+                task.can_start_work ||
+                task.can_submit_review ||
+                task.is_review_locked
+            "
+            class="card"
+        >
+            <div class="mb-4 flex items-center justify-between">
+                <h3
+                    class="text-lg font-semibold text-surface-900 dark:text-surface-100"
+                >
+                    Aksi Cepat
+                </h3>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <Button
+                    v-if="task.can_start_work"
+                    variant="primary"
+                    size="sm"
+                    :loading="workflowSubmitting"
+                    @click="startWorkTask"
+                >
+                    Mulai Kerja
+                </Button>
+                <Button
+                    v-else-if="task.can_submit_review"
+                    variant="primary"
+                    size="sm"
+                    :loading="workflowSubmitting"
+                    @click="submitForReviewTask"
+                >
+                    Kirim ke Review
+                </Button>
+                <div
+                    v-else-if="task.is_review_locked"
+                    class="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-400"
+                >
+                    <component :is="getIcon('Lock')" class="h-3.5 w-3.5" />
+                    <span>Tugas sedang ditinjau Reviewer. Aksi dikunci sampai keputusan diberikan.</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Panel Keputusan Reviewer -->
+        <div
+            v-if="task.can_decide_review"
+            class="card space-y-4 border-amber-200 bg-amber-50/30 dark:border-amber-900/40 dark:bg-amber-950/10"
+        >
             <h3
                 class="mb-4 text-lg font-semibold text-surface-900 dark:text-surface-100"
             >
-                Aksi Cepat
+                Panel Keputusan Reviewer
             </h3>
-            <div class="flex flex-wrap gap-2">
-                <button
-                    v-for="status in statusOptions"
-                    :key="status.value"
-                    :class="[
-                        'btn-sm',
-                        task.status === status.value
-                            ? 'btn-primary'
-                            : 'btn-secondary',
-                    ]"
-                    @click="updateStatus(status.value)"
+
+            <div>
+                <label
+                    class="mb-1 block text-xs font-medium text-surface-700 dark:text-surface-300"
                 >
-                    {{ status.label }}
-                </button>
+                    Catatan Reviewer (Wajib untuk Revisi/Ditolak):
+                </label>
+                <textarea
+                    v-model="reviewNote"
+                    rows="3"
+                    placeholder="Masukkan masukan/catatan revisi..."
+                    class="w-full rounded-lg border border-surface-200 bg-white p-2.5 text-xs text-surface-900 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-100"
+                ></textarea>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+                <Button
+                    variant="primary"
+                    size="sm"
+                    :loading="reviewSubmitting"
+                    @click="submitReview('approved')"
+                >
+                    Setujui & Selesaikan
+                </Button>
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    class="!bg-amber-600 !text-white hover:!bg-amber-700"
+                    :loading="reviewSubmitting"
+                    @click="submitReview('revision')"
+                >
+                    Minta Revisi
+                </Button>
+                <Button
+                    variant="destructive"
+                    size="sm"
+                    :loading="reviewSubmitting"
+                    @click="submitReview('rejected')"
+                >
+                    Tolak Tugas
+                </Button>
             </div>
         </div>
 
         <!-- Comments Section -->
-        <TaskComments :task="task" />
+        <TaskComments :task="task" :key="commentsKey" />
 
         <!-- Activity Section -->
         <TaskActivity
@@ -496,7 +710,7 @@ function formatDateShort(dateString: string | null): string {
                     { value: '', label: 'Hapus Penugasan' },
                     ...assigneeOptions.map((a) => ({
                         value: String(a.id),
-                        label: `${a.name} (${a.email})`,
+                        label: a.label ?? a.name,
                     })),
                 ]"
                 label="Anggota"

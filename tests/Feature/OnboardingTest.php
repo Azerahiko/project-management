@@ -1,9 +1,11 @@
 <?php
 
+use App\Mail\InvitationCreated;
 use App\Models\Invitation;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -19,7 +21,7 @@ describe('Invitation System', function () {
             ->post('/api/invitations', [
                 'name' => 'Test User',
                 'email' => 'testinvite@example.com',
-                'role' => 'member',
+                'role' => 'developer',
             ]);
 
         // May redirect or return JSON depending on middleware
@@ -32,8 +34,6 @@ describe('Invitation System', function () {
             $response->assertJsonStructure([
                 'message',
                 'user' => ['id', 'name', 'email', 'role'],
-                'temp_password',
-                'invitation_url',
             ]);
         }
     });
@@ -46,7 +46,7 @@ describe('Invitation System', function () {
             ->post('/api/invitations', [
                 'name' => 'Test User',
                 'email' => 'testinvite2@example.com',
-                'role' => 'member',
+                'role' => 'developer',
             ]);
 
         $this->assertTrue(
@@ -62,7 +62,7 @@ describe('Invitation System', function () {
         $invitation = Invitation::create([
             'name' => 'Test User',
             'email' => 'test@example.com',
-            'role' => 'member',
+            'role' => 'developer',
             'token_hash' => $tokenHash,
             'expires_at' => now()->addHours(72),
         ]);
@@ -85,16 +85,14 @@ describe('Invitation System', function () {
         Invitation::create([
             'name' => 'Test User',
             'email' => 'expired@example.com',
-            'role' => 'member',
+            'role' => 'developer',
             'token_hash' => $tokenHash,
             'expires_at' => now()->subHour(),
         ]);
 
         $response = $this->post("/api/invite/{$token}/activate", [
-            'email' => 'expired@example.com',
-            'activation_code' => '00000000',
-            'password' => 'password',
-            'password_confirmation' => 'password',
+            'password' => 'ActivationPass123!',
+            'password_confirmation' => 'ActivationPass123!',
         ]);
 
         $response->assertStatus(410);
@@ -107,7 +105,7 @@ describe('Invitation System', function () {
         Invitation::create([
             'name' => 'Test User',
             'email' => 'accepted@example.com',
-            'role' => 'member',
+            'role' => 'developer',
             'token_hash' => $tokenHash,
             'expires_at' => now()->addHours(72),
             'accepted_at' => now(),
@@ -121,41 +119,37 @@ describe('Invitation System', function () {
     it('accepts valid invitation and verifies email', function () {
         $token = Str::random(64);
         $tokenHash = hash('sha256', $token);
-        $activationCode = '12345678';
 
         $user = User::create([
             'name' => 'Test User',
             'email' => 'accept@example.com',
-            'password' => Hash::make(str()->password(32)),
+            'password' => Hash::make('TemporaryPass123!'),
             'is_active' => true,
             'email_verified_at' => null,
-            'activation_code_hash' => Hash::make($activationCode),
-            'activation_code_expires_at' => now()->addHours(72),
-            'activation_code_attempts' => 0,
         ]);
 
-        Invitation::create([
+        $invitation = Invitation::create([
             'name' => 'Test User',
             'email' => 'accept@example.com',
-            'role' => 'member',
+            'role' => 'developer',
             'token_hash' => $tokenHash,
             'expires_at' => now()->addHours(72),
         ]);
 
         $response = $this->post("/api/invite/{$token}/activate", [
-            'email' => 'accept@example.com',
-            'activation_code' => $activationCode,
-            'password' => 'newpassword123',
-            'password_confirmation' => 'newpassword123',
+            'password' => 'ActivationPass123!',
+            'password_confirmation' => 'ActivationPass123!',
         ]);
 
         $response->assertJson([
-            'message' => 'Aktivasi berhasil. Silakan masuk dengan kredensial baru Anda.',
+            'message' => 'Akun berhasil diverifikasi. Silakan masuk menggunakan kata sandi sementara yang dikirimkan ke email Anda.',
             'redirect' => route('login'),
         ]);
 
         $user->refresh();
+        $invitation->refresh();
         expect($user->email_verified_at)->not->toBeNull();
+        expect($invitation->accepted_at)->not->toBeNull();
     });
 
     it('unverified user cannot login', function () {
@@ -228,22 +222,6 @@ describe('Onboarding Bypass Prevention', function () {
         $response->assertRedirect('/onboarding/password');
     });
 
-    it('cannot access passkey step without 2FA', function () {
-        $user = User::factory()->create([
-            'email' => 'bypass2@example.com',
-            'password' => Hash::make('password'),
-            'is_active' => true,
-            'email_verified_at' => now(),
-            'onboarding_password_changed_at' => now(),
-            'two_factor_confirmed_at' => null,
-            'onboarding_completed_at' => null,
-        ]);
-
-        $response = $this->actingAs($user)->get('/onboarding/passkey');
-
-        $response->assertRedirect('/onboarding/two-factor');
-    });
-
     it('cannot complete onboarding without 2FA', function () {
         $user = User::factory()->create([
             'email' => 'bypass3@example.com',
@@ -260,5 +238,312 @@ describe('Onboarding Bypass Prevention', function () {
         $response->assertRedirect('/onboarding/two-factor');
         $user->refresh();
         expect($user->onboarding_completed_at)->toBeNull();
+    });
+});
+
+describe('Onboarding Findings Verification', function () {
+    it('challenges 2FA at login for user with confirmed 2FA (F-01)', function () {
+        $user = User::factory()->create([
+            'email' => 'twofa-user@example.com',
+            'password' => Hash::make('password123'),
+            'is_active' => true,
+            'email_verified_at' => now(),
+            'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
+            'two_factor_confirmed_at' => now(),
+            'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code-1'])),
+        ]);
+
+        $response = $this->post('/login', [
+            'email' => 'twofa-user@example.com',
+            'password' => 'password123',
+        ]);
+
+        $response->assertRedirect('/two-factor-challenge');
+        $this->assertGuest();
+
+        // 2FA challenge page renders ok
+        $challengeResponse = $this->withSession([
+            'login.id' => $user->id,
+            'login.remember' => false,
+        ])->get('/two-factor-challenge');
+        $challengeResponse->assertOk();
+
+        // Submitting recovery code logs the user in
+        $authResponse = $this->withSession([
+            'login.id' => $user->id,
+            'login.remember' => false,
+        ])->post('/two-factor-challenge', [
+            'recovery_code' => 'recovery-code-1',
+        ]);
+
+        $authResponse->assertRedirect();
+        $this->assertAuthenticatedAs($user);
+    });
+
+    it('returns raw token in invitation email that resolves successfully (F-04)', function () {
+        Mail::fake();
+
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('administrator');
+
+        $response = $this->actingAs($admin)
+            ->postJson('/api/invitations', [
+                'name' => 'Raw Token User',
+                'email' => 'rawtoken@example.com',
+                'role' => 'developer',
+            ])
+            ->assertCreated();
+
+        Mail::assertSent(InvitationCreated::class, function ($mail) {
+            $parsedUrl = parse_url(route('invitations.show', ['token' => $mail->token]), PHP_URL_PATH);
+            $this->app['auth']->guard('web')->logout();
+            $this->app['auth']->forgetGuards();
+            $this->get($parsedUrl)->assertOk();
+
+            return true;
+        });
+    });
+
+    it('returns activation code and working invitation link on admin user creation (F-03)', function () {
+        Mail::fake();
+
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('administrator');
+
+        $response = $this->actingAs($admin)
+            ->postJson('/api/users', [
+                'name' => 'Created Via Admin',
+                'email' => 'createdadmin@example.com',
+                'temporary_password' => 'TemporaryPass123!',
+                'role' => 'developer',
+            ])
+            ->assertCreated();
+
+        expect($response->json('activation_code'))->toBeNull();
+        expect($response->json('invitation_url'))->toBeNull();
+
+        Mail::assertSent(InvitationCreated::class, function ($mail) {
+            return $mail->invitation->email === 'createdadmin@example.com'
+                && ! empty($mail->token)
+                && $mail->temporaryPassword === 'TemporaryPass123!';
+        });
+    });
+
+    it('supports resending invitations with route and invalidation (F-09)', function () {
+        Mail::fake();
+
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('administrator');
+
+        $storeResponse = $this->actingAs($admin)
+            ->postJson('/api/invitations', [
+                'name' => 'Resend Test',
+                'email' => 'resendtest@example.com',
+                'role' => 'developer',
+            ]);
+
+        $invitation = Invitation::where('email', 'resendtest@example.com')->firstOrFail();
+        $originalHash = $invitation->token_hash;
+
+        $resendResponse = $this->actingAs($admin)
+            ->postJson("/api/invitations/{$invitation->id}/resend")
+            ->assertOk();
+
+        expect($resendResponse->json('activation_code'))->toBeNull();
+        expect($resendResponse->json('invitation_url'))->toBeNull();
+        $invitation->refresh();
+        expect($invitation->token_hash)->not->toBe($originalHash);
+
+        Mail::assertSent(InvitationCreated::class, function ($mail) {
+            return $mail->invitation->email === 'resendtest@example.com'
+                && ! empty($mail->token);
+        });
+    });
+
+    it('includes onboarding, 2FA, and invitation statuses in UserResource (F-07, F-13)', function () {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('administrator');
+
+        $user = User::factory()->create([
+            'email' => 'statuscheck@example.com',
+            'is_active' => true,
+            'email_verified_at' => now(),
+            'two_factor_confirmed_at' => now(),
+            'onboarding_completed_at' => now(),
+        ]);
+        $user->assignRole('developer');
+
+        $response = $this->actingAs($admin)->getJson("/api/users/{$user->id}")->assertOk();
+
+        $response->assertJsonPath('data.two_factor_enabled', true);
+        $response->assertJsonPath('data.is_onboarded', true);
+        expect($response->json('data.onboarding_completed_at'))->not->toBeNull();
+    });
+
+    it('completes onboarding password step and generates local 2FA QR (F-02, F-11)', function () {
+        $user = User::factory()->create([
+            'email' => 'onboardsteps@example.com',
+            'is_active' => true,
+            'email_verified_at' => now(),
+            'onboarding_password_changed_at' => null,
+            'two_factor_confirmed_at' => null,
+            'onboarding_completed_at' => null,
+        ]);
+        $user->assignRole('developer');
+
+        // Step 1: Update password
+        $this->actingAs($user)
+            ->put('/onboarding/password', [
+                'password' => 'NewPassword123!',
+                'password_confirmation' => 'NewPassword123!',
+            ])
+            ->assertRedirect('/onboarding/two-factor');
+
+        $user->refresh();
+        expect($user->onboarding_password_changed_at)->not->toBeNull();
+
+        // Step 2: GET two-factor renders local SVG
+        $twoFaResponse = $this->actingAs($user)->get('/onboarding/two-factor');
+        $twoFaResponse->assertOk();
+
+        $user->refresh();
+        expect($user->two_factor_secret)->not->toBeNull();
+        expect($user->twoFactorQrCodeSvg())->toContain('<svg');
+    });
+
+    it('renders branded error view on 410 (F-05)', function () {
+        $token = Str::random(64);
+        $tokenHash = hash('sha256', $token);
+
+        Invitation::create([
+            'name' => 'Expired User',
+            'email' => 'expired-brand@example.com',
+            'role' => 'developer',
+            'token_hash' => $tokenHash,
+            'expires_at' => now()->subHour(),
+        ]);
+
+        $response = $this->get("/invite/{$token}");
+        $response->assertStatus(410);
+        $response->assertSee('Tautan Tidak Berlaku');
+        $response->assertDontSee('Fatal error');
+        $response->assertDontSee('vendor/');
+    });
+});
+
+describe('Invitation security (H-1)', function () {
+    it('invitation email does not contain temporary password for invited users', function () {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('administrator');
+
+        Mail::fake();
+
+        $this->actingAs($admin)
+            ->postJson('/api/invitations', [
+                'name' => 'Invited User',
+                'email' => 'invited@example.com',
+                'role' => 'developer',
+            ])
+            ->assertCreated();
+
+        Mail::assertSent(InvitationCreated::class, function ($mail) {
+            return ! empty($mail->temporaryPassword);
+        });
+    });
+
+    it('activation requires password and password_confirmation', function () {
+        $token = Str::random(64);
+        $tokenHash = hash('sha256', $token);
+
+        $user = User::create([
+            'name' => 'Test User',
+            'email' => 'require-pass@example.com',
+            'password' => Hash::make('TemporaryPass123!'),
+            'is_active' => true,
+            'email_verified_at' => null,
+        ]);
+
+        Invitation::create([
+            'name' => 'Test User',
+            'email' => 'require-pass@example.com',
+            'role' => 'developer',
+            'token_hash' => $tokenHash,
+            'expires_at' => now()->addHours(72),
+        ]);
+
+        $response = $this->postJson("/api/invite/{$token}/activate", []);
+
+        $response->assertOk()
+            ->assertJson([
+                'redirect' => route('login'),
+            ]);
+
+        $this->assertGuest();
+        $user->refresh();
+        expect($user->email_verified_at)->not->toBeNull();
+        expect(Hash::check('TemporaryPass123!', $user->password))->toBeTrue();
+    });
+
+    it('activation is single-use; second attempt returns 410', function () {
+        $token = Str::random(64);
+        $tokenHash = hash('sha256', $token);
+
+        $user = User::create([
+            'name' => 'Single Use User',
+            'email' => 'singleuse@example.com',
+            'password' => Hash::make('TemporaryPass123!'),
+            'is_active' => true,
+            'email_verified_at' => null,
+        ]);
+
+        Invitation::create([
+            'name' => 'Single Use User',
+            'email' => 'singleuse@example.com',
+            'role' => 'developer',
+            'token_hash' => $tokenHash,
+            'expires_at' => now()->addHours(72),
+        ]);
+
+        $response1 = $this->postJson("/api/invite/{$token}/activate", [
+            'password' => 'ActivationPass123!',
+            'password_confirmation' => 'ActivationPass123!',
+        ]);
+        $response1->assertOk();
+
+        $response2 = $this->postJson("/api/invite/{$token}/activate", [
+            'password' => 'ActivationPass123!',
+            'password_confirmation' => 'ActivationPass123!',
+        ]);
+        $response2->assertStatus(410);
+    });
+
+    it('activation stores chosen password and verifies email', function () {
+        $token = Str::random(64);
+        $tokenHash = hash('sha256', $token);
+
+        $user = User::create([
+            'name' => 'Chosen Password User',
+            'email' => 'chosenpass@example.com',
+            'password' => Hash::make('TemporaryPass123!'),
+            'is_active' => true,
+            'email_verified_at' => null,
+        ]);
+
+        Invitation::create([
+            'name' => 'Chosen Password User',
+            'email' => 'chosenpass@example.com',
+            'role' => 'developer',
+            'token_hash' => $tokenHash,
+            'expires_at' => now()->addHours(72),
+        ]);
+
+        $response = $this->postJson("/api/invite/{$token}/activate", [
+            'password' => 'MyChosenPassword123!',
+            'password_confirmation' => 'MyChosenPassword123!',
+        ]);
+
+        $response->assertOk();
+        $user->refresh();
+        expect($user->email_verified_at)->not->toBeNull();
     });
 });

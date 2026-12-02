@@ -8,8 +8,11 @@ export type User = {
     initials: string;
     roles: string[];
     permissions: string[];
-    passkeys_count?: number;
     two_factor_enabled?: boolean;
+    onboarding_completed_at?: string | null;
+    is_onboarded?: boolean;
+    invitation_status?: 'none' | 'pending' | 'accepted' | 'expired';
+    invitation_id?: number | null;
     created_at: string;
     updated_at: string;
     [key: string]: unknown;

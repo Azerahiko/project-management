@@ -35,12 +35,20 @@ class ProjectPolicy
             return true;
         }
 
-        // Members can view
+        // Developers can view
         if ($project->hasMember($user)) {
             return true;
         }
 
         return false;
+    }
+
+    /**
+     * Determine whether the user can upload files to the project.
+     */
+    public function uploadFiles(User $user, Project $project): bool
+    {
+        return $this->view($user, $project);
     }
 
     /**

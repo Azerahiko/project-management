@@ -5,9 +5,10 @@ import type {
     Project,
     ProjectFilters,
     ProjectMember,
+    User,
 } from '@/types';
 
-export function useProjects(filters: ProjectFilters) {
+export function useProjects(filters: ProjectFilters, trashed = false) {
     const projects = ref<Project[]>([]);
     const meta = ref({
         current_page: 1,
@@ -18,6 +19,8 @@ export function useProjects(filters: ProjectFilters) {
     });
     const loading = ref(false);
     const error = ref<string | null>(null);
+    const clients = ref<User[]>([]);
+    const reviewers = ref<User[]>([]);
 
     async function fetchProjects(): Promise<void> {
         loading.value = true;
@@ -26,7 +29,7 @@ export function useProjects(filters: ProjectFilters) {
         try {
             const { data: response } = await api.get<
                 PaginatedResponse<Project>
-            >('/projects', {
+            >(trashed ? '/projects/trashed' : '/projects', {
                 params: {
                     search: filters.search || undefined,
                     status: filters.status || undefined,
@@ -96,13 +99,15 @@ export function useProjects(filters: ProjectFilters) {
     async function addMember(
         projectId: number,
         userId: number,
-        role: string,
+        projectRole: string,
+        specialization: string | null = null,
     ): Promise<ProjectMember> {
         const { data: response } = await api.post<{ data: ProjectMember }>(
             `/projects/${projectId}/members`,
             {
                 user_id: userId,
-                role,
+                project_role: projectRole,
+                specialization,
             },
         );
         return response.data;
@@ -111,12 +116,14 @@ export function useProjects(filters: ProjectFilters) {
     async function updateMember(
         projectId: number,
         userId: number,
-        role: string,
+        projectRole: string,
+        specialization: string | null = null,
     ): Promise<ProjectMember> {
         const { data: response } = await api.put<{ data: ProjectMember }>(
             `/projects/${projectId}/members/${userId}`,
             {
-                role,
+                project_role: projectRole,
+                specialization,
             },
         );
         return response.data;
@@ -129,7 +136,7 @@ export function useProjects(filters: ProjectFilters) {
         await api.delete(`/projects/${projectId}/members/${userId}`);
     }
 
-    async function fetchManagers(): Promise<
+    async function fetchManagers(projectId?: number): Promise<
         Array<{
             id: number;
             name: string;
@@ -146,7 +153,9 @@ export function useProjects(filters: ProjectFilters) {
                 avatar: string | null;
                 initials: string;
             }>;
-        }>('/projects/managers');
+        }>('/projects/managers', {
+            params: projectId ? { project: projectId } : {},
+        });
         return response.data;
     }
 
@@ -157,6 +166,7 @@ export function useProjects(filters: ProjectFilters) {
             email: string;
             avatar: string | null;
             initials: string;
+            roles?: string[];
         }>
     > {
         const { data: response } = await api.get<{
@@ -166,8 +176,25 @@ export function useProjects(filters: ProjectFilters) {
                 email: string;
                 avatar: string | null;
                 initials: string;
+                roles?: string[];
             }>;
         }>(`/projects/${projectId}/available-users`);
+        return response.data;
+    }
+
+    async function fetchClients(): Promise<User[]> {
+        const { data: response } = await api.get<{
+            data: User[];
+        }>('/projects/clients');
+        clients.value = response.data;
+        return response.data;
+    }
+
+    async function fetchReviewers(): Promise<User[]> {
+        const { data: response } = await api.get<{ data: User[] }>(
+            '/projects/reviewers',
+        );
+        reviewers.value = response.data;
         return response.data;
     }
 
@@ -195,6 +222,10 @@ export function useProjects(filters: ProjectFilters) {
         removeMember,
         fetchManagers,
         fetchAvailableUsers,
+        fetchClients,
+        fetchReviewers,
+        clients,
+        reviewers,
         queryString,
     };
 }

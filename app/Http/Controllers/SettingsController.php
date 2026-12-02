@@ -9,11 +9,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use Laravel\Passkeys\Passkey;
 
 class SettingsController extends Controller
 {
@@ -33,9 +32,6 @@ class SettingsController extends Controller
                 'is_active' => (bool) $user->is_active,
                 'email_verified' => $user->email_verified_at !== null,
                 'two_factor_enabled' => $user->two_factor_confirmed_at !== null,
-                'passkeys_count' => Passkey::query()
-                    ->where('user_id', $user->id)
-                    ->count(),
                 'member_since' => $user->created_at?->toISOString(),
                 'roles' => $user->getRoleNames()->toArray(),
             ],
@@ -95,45 +91,30 @@ class SettingsController extends Controller
             'email' => Str::lower(trim((string) $request->input('email'))),
         ]);
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => [
-                'required',
-                'string',
-                'lowercase',
-                'email',
-                'max:255',
-                Rule::unique('users', 'email')->ignore($user->id),
-            ],
-        ], [
-            'name.required' => 'Nama lengkap wajib diisi.',
-            'email.required' => 'Alamat email wajib diisi.',
-            'email.email' => 'Format alamat email tidak valid.',
-            'email.unique' => 'Alamat email sudah digunakan oleh akun lain.',
-        ]);
+        $incomingName = trim((string) $request->input('name', $user->name));
+        $incomingEmail = Str::lower(trim((string) $request->input('email', $user->email)));
 
-        $user->forceFill([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-        ])->save();
+        if ($incomingName !== $user->name) {
+            return back()->withErrors(['name' => 'Nama tidak dapat diubah dari halaman Pengaturan.']);
+        }
+
+        if ($incomingEmail !== Str::lower($user->email)) {
+            return back()->withErrors(['email' => 'Email tidak dapat diubah dari halaman Pengaturan.']);
+        }
 
         return back()->with('success', 'Profil berhasil diperbarui.');
     }
 
-    /**
-     * Update the authenticated user's password.
-     */
     public function updatePassword(Request $request): RedirectResponse
     {
         Gate::authorize(Permissions::SETTINGS_VIEW);
 
         $validated = $request->validate([
             'current_password' => ['required', 'string'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', Password::defaults(), 'confirmed'],
         ], [
             'current_password.required' => 'Kata sandi saat ini wajib diisi.',
             'password.required' => 'Kata sandi baru wajib diisi.',
-            'password.min' => 'Kata sandi baru minimal 8 karakter.',
             'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
         ]);
 

@@ -141,9 +141,8 @@ const faqList: FaqItem[] = [
         id: 6,
         category: 'security',
         categoryLabel: 'Keamanan & Akses',
-        question:
-            'Bagaimana cara mengaktifkan Otentikasi Dua Faktor (2FA) atau Passkeys?',
-        answer: 'Kunjungi Pengaturan > Tab Keamanan. Anda dapat mengaktifkan 2FA berbasis aplikasi authenticator (Google Authenticator, 1Password) atau mendaftarkan Passkeys (biometrik Face ID / Fingerprint) untuk proses masuk yang lebih cepat, aman, dan tanpa kata sandi.',
+        question: 'Bagaimana cara mengaktifkan Otentikasi Dua Faktor (2FA)?',
+        answer: 'Kunjungi Pengaturan > Tab Keamanan untuk meninjau status otentikasi dua faktor pada akun Anda.',
         icon: 'ShieldCheck',
         readTime: '2 mnt baca',
     },
@@ -269,7 +268,7 @@ const keyboardShortcuts: ShortcutAction[] = [
         id: 'settings',
         label: 'Ke Pengaturan Akun',
         keys: ['G', 'S'],
-        description: 'Kelola profil, keamanan, 2FA, dan Passkeys',
+        description: 'Kelola profil, keamanan, dan 2FA',
         action: () => {
             triggerVisualNotice(
                 'settings',
@@ -476,7 +475,7 @@ function submitSupportTicket(): void {
         >
             <!-- Background Radial Glow Pattern -->
             <div
-                class="pointer-events-none absolute inset-0 bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:20px_20px] opacity-60 dark:bg-[radial-gradient(#262626_1px,transparent_1px)] dark:opacity-40"
+                class="pointer-events-none absolute inset-0 bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:20px_20px] opacity-60 dark:bg-[radial-gradient(#1e293b_1px,transparent_1px)] dark:opacity-40"
             />
             <div
                 class="pointer-events-none absolute -top-24 -right-24 h-80 w-80 rounded-full bg-emerald-500/10 blur-3xl dark:bg-emerald-500/15"
@@ -938,7 +937,7 @@ function submitSupportTicket(): void {
 
                         <div
                             v-show="activeFaqIndex === faq.id"
-                            class="border-t border-surface-100 bg-[#FAF9F4]/40 px-4.5 pt-3 pb-4 text-xs leading-relaxed text-surface-600 sm:text-sm dark:border-surface-800 dark:bg-surface-950/40 dark:text-surface-300"
+                            class="border-t border-surface-100 bg-surface-50/40 px-4.5 pt-3 pb-4 text-xs leading-relaxed text-surface-600 sm:text-sm dark:border-surface-800 dark:bg-surface-950/40 dark:text-surface-300"
                         >
                             <p>{{ faq.answer }}</p>
 
@@ -1538,7 +1537,7 @@ function submitSupportTicket(): void {
 
                 <!-- Card 3: Akses Cepat Pengaturan Akun & Keamanan -->
                 <div
-                    class="rounded-3xl border border-surface-200/80 bg-gradient-to-br from-[#FAF9F4] to-surface-100/60 p-5 shadow-2xs dark:border-surface-800 dark:from-surface-900 dark:to-surface-950"
+                    class="rounded-3xl border border-surface-200/80 bg-gradient-to-br from-surface-50 to-surface-100/60 p-5 shadow-2xs dark:border-surface-800 dark:from-surface-900 dark:to-surface-950"
                 >
                     <div class="flex items-center gap-2">
                         <Sparkles
@@ -1553,8 +1552,8 @@ function submitSupportTicket(): void {
                     <p
                         class="mt-1 text-xs leading-relaxed text-surface-500 dark:text-surface-400"
                     >
-                        Atur profil pengguna, aktifkan Passkeys biometrik,
-                        otentikasi dua faktor, dan preferensi tema.
+                        Atur profil pengguna, otentikasi dua faktor, dan
+                        preferensi tema.
                     </p>
                     <Link
                         :href="'/settings'"

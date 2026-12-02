@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { ref, reactive } from 'vue';
-import { usePage, router } from '@inertiajs/vue3';
-import api from '@/lib/api';
+import { computed } from 'vue';
+import { useForm, usePage } from '@inertiajs/vue3';
 import { useToast } from '@/composables/useToast';
 import Button from '@/components/ui/Button.vue';
 import Input from '@/components/ui/Input.vue';
@@ -14,41 +13,25 @@ defineOptions({
 const page = usePage<{
     step: string;
     nextStep: string;
+    password_min_length?: number;
 }>();
 
-const { success, error: toastError } = useToast();
+const passwordMinLength = computed(() => page.props.password_min_length ?? 8);
 
-const form = reactive({
+const { success } = useToast();
+
+const form = useForm({
     password: '',
     password_confirmation: '',
 });
 
-const errors = ref<Record<string, string[]>>({});
-const processing = ref(false);
-
-function clearError(field: string): void {
-    if (errors.value[field]) {
-        delete errors.value[field];
-    }
-}
-
-async function handleSubmit(): Promise<void> {
-    processing.value = true;
-    errors.value = {};
-
-    try {
-        await api.put('/onboarding/password', form);
-        success('Berhasil', 'Kata sandi berhasil diubah.');
-        router.visit(`/onboarding/${page.props.nextStep}`);
-    } catch (err: any) {
-        if (err.response?.data?.errors) {
-            errors.value = err.response.data.errors;
-        } else if (err.response?.data?.message) {
-            toastError(err.response.data.message);
-        }
-    } finally {
-        processing.value = false;
-    }
+function handleSubmit(): void {
+    form.clearErrors();
+    form.put('/onboarding/password', {
+        onSuccess: () => {
+            success('Berhasil', 'Kata sandi berhasil diubah.');
+        },
+    });
 }
 </script>
 
@@ -90,9 +73,8 @@ async function handleSubmit(): Promise<void> {
                 label="Kata Sandi Baru"
                 placeholder="Masukkan kata sandi baru"
                 required
-                :error="errors.password?.[0]"
+                :error="form.errors.password"
                 autocomplete="new-password"
-                @input="clearError('password')"
             />
 
             <Input
@@ -101,9 +83,8 @@ async function handleSubmit(): Promise<void> {
                 label="Konfirmasi Kata Sandi"
                 placeholder="Masukkan ulang kata sandi"
                 required
-                :error="errors.password_confirmation?.[0]"
+                :error="form.errors.password_confirmation"
                 autocomplete="new-password"
-                @input="clearError('password_confirmation')"
             />
 
             <div
@@ -111,7 +92,7 @@ async function handleSubmit(): Promise<void> {
             >
                 <p class="font-medium">Persyaratan kata sandi:</p>
                 <ul class="mt-1 list-inside list-disc">
-                    <li>Minimal 8 karakter</li>
+                    <li>Minimal {{ passwordMinLength }} karakter</li>
                     <li>Mengandung huruf besar dan kecil</li>
                     <li>Mengandung angka</li>
                     <li>Mengandung karakter khusus</li>
@@ -122,7 +103,7 @@ async function handleSubmit(): Promise<void> {
                 type="submit"
                 variant="primary"
                 class="w-full"
-                :loading="processing"
+                :loading="form.processing"
             >
                 Simpan & Lanjutkan
             </Button>

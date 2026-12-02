@@ -11,9 +11,7 @@ use App\Models\TaskComment;
 use App\Notifications\TaskCommentAdded;
 use App\Services\NotificationSender;
 use App\Services\TaskActivityLogger;
-use App\Services\WebhookDispatcher;
 use App\Support\Pagination;
-use App\Support\WebhookEvents;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -25,7 +23,6 @@ class TaskCommentController extends Controller
     public function __construct(
         protected TaskActivityLogger $activityLogger,
         protected NotificationSender $notificationSender,
-        protected WebhookDispatcher $webhookDispatcher,
     ) {}
 
     public function index(Request $request, Task $task): AnonymousResourceCollection
@@ -75,39 +72,20 @@ class TaskCommentController extends Controller
         if ($recipients->isNotEmpty()) {
             $commentPreview = Str::limit($comment->content, 100);
             DB::afterCommit(function () use ($task, $comment, $commentPreview, $request, $recipients) {
-                foreach ($recipients as $user) {
-                    $this->notificationSender->send($user, TaskCommentAdded::class, [
-                        'task_id' => $task->id,
-                        'task_title' => $task->title,
-                        'project_id' => $task->project_id,
-                        'project_name' => $task->project->name,
-                        'comment_id' => $comment->id,
-                        'comment_preview' => $commentPreview,
-                        'author_name' => $request->user()->name,
-                        'action' => 'comment',
-                    ]);
-                }
+                $this->notificationSender->sendMany($recipients, TaskCommentAdded::class, [
+                    'task_id' => $task->id,
+                    'task_title' => $task->title,
+                    'project_id' => $task->project_id,
+                    'project_name' => $task->project->name,
+                    'comment_id' => $comment->id,
+                    'comment_preview' => $commentPreview,
+                    'author_name' => $request->user()->name,
+                    'action' => 'comment',
+                ]);
             });
         }
 
         $comment->load('user');
-
-        $this->webhookDispatcher->dispatch(WebhookEvents::COMMENT_ADDED, [
-            'comment_id' => $comment->id,
-            'content' => Str::limit($comment->content, 500),
-            'task' => [
-                'id' => $task->id,
-                'title' => $task->title,
-            ],
-            'project' => [
-                'id' => $task->project->id,
-                'name' => $task->project->name,
-            ],
-            'author' => [
-                'id' => $comment->user->id,
-                'name' => $comment->user->name,
-            ],
-        ]);
 
         return TaskCommentResource::make($comment)
             ->response()
@@ -141,15 +119,14 @@ class TaskCommentController extends Controller
         $this->authorize('delete', $comment);
 
         $task = $comment->task;
-        $content = $comment->content;
 
         $comment->delete();
 
         $this->activityLogger->log(
             $task,
             'comment.deleted',
-            'content',
-            $content,
+            'id',
+            $comment->id,
             null,
             $request->user()
         );

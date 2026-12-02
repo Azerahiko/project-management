@@ -21,144 +21,107 @@ class ProjectSeeder extends Seeder
      */
     public function run(): void
     {
-        $admin = User::where('email', 'admin@example.com')->first();
-        $pm = User::where('email', 'pm@example.com')->first();
-        $member = User::where('email', 'member@example.com')->first();
+        $budi = User::where('email', 'pm@example.com')->first();
+        $siti = User::where('email', 'pm2@example.com')->first();
+        $dewi = User::where('email', 'reviewer@example.com')->first();
+        $agus = User::where('email', 'reviewer2@example.com')->first();
+        $rudi = User::where('email', 'client@example.com')->first();
+        $maya = User::where('email', 'client2@example.com')->first();
+        $hendra = User::where('email', 'client3@example.com')->first();
+        $rina = User::where('email', 'frontend@example.com')->first();
+        $dimas = User::where('email', 'backend@example.com')->first();
+        $andi = User::where('email', 'developer@example.com')->first();
+        $fani = User::where('email', 'uiux@example.com')->first();
 
-        // Create PM user if not exists
-        if (! $pm) {
-            $pm = User::create([
-                'name' => 'Project Manager',
-                'email' => 'pm@example.com',
-                'password' => bcrypt('password'),
-                'is_active' => true,
-                'email_verified_at' => now(),
-            ]);
-            $pm->assignRole('project_manager');
-        }
+        // Hapus proyek usang/random yang tidak termasuk dalam dataset 2026.
+        Project::whereIn('name', [
+            'Redesain Website Perusahaan',
+            'Sistem Manajemen Inventaris',
+            'Migrasi Server ke Cloud',
+            'Aplikasi Mobile Internal',
+            'Laporan Tahunan 2024',
+        ])->forceDelete();
 
-        // Create member user if not exists
-        if (! $member) {
-            $member = User::create([
-                'name' => 'Team Member',
-                'email' => 'member@example.com',
-                'password' => bcrypt('password'),
-                'is_active' => true,
-                'email_verified_at' => now(),
-            ]);
-            $member->assignRole('member');
-        }
+        // Helper: wajib isi role, project_role, dan specialization eksplisit
+        // karena WithoutModelEvents mematikan hook saving ProjectMember.
+        $addMember = function (Project $project, User $user, string $role, ProjectRole $projectRole, ?ProjectRole $specialization = null) {
+            ProjectMember::updateOrCreate(
+                ['project_id' => $project->id, 'user_id' => $user->id],
+                [
+                    'role' => $role,
+                    'project_role' => $projectRole,
+                    'specialization' => $specialization,
+                    'joined_at' => $project->start_date->copy()->subDays(5),
+                ]
+            );
+        };
 
-        // Project 1: Active project owned by admin
+        // Proyek 1: Portal E-Commerce & Manajemen Stok (Owner: Budi, Client: Rudi)
         $project1 = Project::updateOrCreate(
-            ['name' => 'Redesain Website Perusahaan'],
+            ['name' => 'Portal E-Commerce & Manajemen Stok'],
             [
-                'description' => 'Proyek redesign website perusahaan dengan teknologi modern dan UI/UX yang lebih baik.',
+                'description' => 'Portal penjualan online dengan manajemen stok produk, integrasi pembayaran, dan laporan penjualan real-time.',
                 'status' => ProjectStatus::ACTIVE,
                 'priority' => ProjectPriority::HIGH,
-                'start_date' => Carbon::now()->subWeeks(4),
-                'end_date' => Carbon::now()->addWeeks(4),
-                'owner_id' => $admin->id,
+                'start_date' => Carbon::parse('2026-10-01'),
+                'end_date' => Carbon::parse('2027-02-28'),
+                'owner_id' => $budi->id,
             ]
         );
 
-        ProjectMember::updateOrCreate(
-            ['project_id' => $project1->id, 'user_id' => $admin->id],
-            ['role' => ProjectRole::OWNER, 'joined_at' => $project1->created_at]
-        );
+        $addMember($project1, $budi, 'owner', ProjectRole::OWNER);
+        $addMember($project1, $siti, 'manager', ProjectRole::MANAGER);
+        $addMember($project1, $dewi, 'reviewer', ProjectRole::REVIEWER);
+        $addMember($project1, $rudi, 'client', ProjectRole::CLIENT);
+        $addMember($project1, $rina, 'frontend', ProjectRole::DEVELOPER, ProjectRole::FRONTEND);
+        $addMember($project1, $dimas, 'backend', ProjectRole::DEVELOPER, ProjectRole::BACKEND);
+        $addMember($project1, $andi, 'fullstack', ProjectRole::DEVELOPER, ProjectRole::FULLSTACK);
+        $addMember($project1, $fani, 'ui_ux', ProjectRole::DEVELOPER, ProjectRole::UI_UX);
 
-        ProjectMember::updateOrCreate(
-            ['project_id' => $project1->id, 'user_id' => $pm->id],
-            ['role' => ProjectRole::MANAGER, 'joined_at' => $project1->created_at]
-        );
-
-        ProjectMember::updateOrCreate(
-            ['project_id' => $project1->id, 'user_id' => $member->id],
-            ['role' => ProjectRole::MEMBER, 'joined_at' => $project1->created_at]
-        );
-
-        // Project 2: Draft project owned by PM
+        // Proyek 2: Sistem Informasi Akademik Terpadu (Owner: Siti, Client: Maya)
         $project2 = Project::updateOrCreate(
-            ['name' => 'Sistem Manajemen Inventaris'],
+            ['name' => 'Sistem Informasi Akademik Terpadu'],
             [
-                'description' => 'Pengembangan sistem manajemen inventaris untuk gudang dengan fitur barcode scanning.',
-                'status' => ProjectStatus::DRAFT,
-                'priority' => ProjectPriority::MEDIUM,
-                'start_date' => Carbon::now()->addWeeks(2),
-                'end_date' => Carbon::now()->addMonths(3),
-                'owner_id' => $pm->id,
-            ]
-        );
-
-        ProjectMember::updateOrCreate(
-            ['project_id' => $project2->id, 'user_id' => $pm->id],
-            ['role' => ProjectRole::OWNER, 'joined_at' => $project2->created_at]
-        );
-
-        ProjectMember::updateOrCreate(
-            ['project_id' => $project2->id, 'user_id' => $member->id],
-            ['role' => ProjectRole::MEMBER, 'joined_at' => $project2->created_at]
-        );
-
-        // Project 3: Completed project
-        $project3 = Project::updateOrCreate(
-            ['name' => 'Migrasi Server ke Cloud'],
-            [
-                'description' => 'Migrasi infrastruktur server on-premise ke cloud provider dengan zero downtime.',
-                'status' => ProjectStatus::COMPLETED,
+                'description' => 'Sistem akademik untuk manajemen data mahasiswa, mata kuliah, nilai, dan jadwal kuliah terpadu.',
+                'status' => ProjectStatus::ACTIVE,
                 'priority' => ProjectPriority::CRITICAL,
-                'start_date' => Carbon::now()->subMonths(3),
-                'end_date' => Carbon::now()->subMonth(),
-                'owner_id' => $admin->id,
+                'start_date' => Carbon::parse('2026-09-01'),
+                'end_date' => Carbon::parse('2027-01-31'),
+                'owner_id' => $siti->id,
             ]
         );
 
-        ProjectMember::updateOrCreate(
-            ['project_id' => $project3->id, 'user_id' => $admin->id],
-            ['role' => ProjectRole::OWNER, 'joined_at' => $project3->created_at]
-        );
+        $addMember($project2, $siti, 'owner', ProjectRole::OWNER);
+        $addMember($project2, $budi, 'manager', ProjectRole::MANAGER);
+        $addMember($project2, $agus, 'reviewer', ProjectRole::REVIEWER);
+        $addMember($project2, $maya, 'client', ProjectRole::CLIENT);
+        $addMember($project2, $rina, 'frontend', ProjectRole::DEVELOPER, ProjectRole::FRONTEND);
+        $addMember($project2, $dimas, 'backend', ProjectRole::DEVELOPER, ProjectRole::BACKEND);
+        $addMember($project2, $andi, 'fullstack', ProjectRole::DEVELOPER, ProjectRole::FULLSTACK);
+        $addMember($project2, $fani, 'ui_ux', ProjectRole::DEVELOPER, ProjectRole::UI_UX);
 
-        ProjectMember::updateOrCreate(
-            ['project_id' => $project3->id, 'user_id' => $pm->id],
-            ['role' => ProjectRole::MANAGER, 'joined_at' => $project3->created_at]
-        );
-
-        // Project 4: On hold project
-        $project4 = Project::updateOrCreate(
-            ['name' => 'Aplikasi Mobile Internal'],
+        // Proyek 3: Aplikasi Mobile Layanan Pelanggan (Owner: Budi, Client: Hendra)
+        $project3 = Project::updateOrCreate(
+            ['name' => 'Aplikasi Mobile Layanan Pelanggan'],
             [
-                'description' => 'Pengembangan aplikasi mobile untuk karyawan internal (absensi, cuti, payroll).',
-                'status' => ProjectStatus::ON_HOLD,
-                'priority' => ProjectPriority::LOW,
-                'start_date' => Carbon::now()->subWeeks(2),
-                'end_date' => Carbon::now()->addMonths(4),
-                'owner_id' => $pm->id,
+                'description' => 'Aplikasi mobile layanan pelanggan dengan fitur antrian, pemesanan, dan pelacakan pesanan secara real-time.',
+                'status' => ProjectStatus::ACTIVE,
+                'priority' => ProjectPriority::HIGH,
+                'start_date' => Carbon::parse('2026-11-01'),
+                'end_date' => Carbon::parse('2027-03-31'),
+                'owner_id' => $budi->id,
             ]
         );
 
-        ProjectMember::updateOrCreate(
-            ['project_id' => $project4->id, 'user_id' => $pm->id],
-            ['role' => ProjectRole::OWNER, 'joined_at' => $project4->created_at]
-        );
+        $addMember($project3, $budi, 'owner', ProjectRole::OWNER);
+        $addMember($project3, $siti, 'manager', ProjectRole::MANAGER);
+        $addMember($project3, $dewi, 'reviewer', ProjectRole::REVIEWER);
+        $addMember($project3, $hendra, 'client', ProjectRole::CLIENT);
+        $addMember($project3, $rina, 'frontend', ProjectRole::DEVELOPER, ProjectRole::FRONTEND);
+        $addMember($project3, $dimas, 'backend', ProjectRole::DEVELOPER, ProjectRole::BACKEND);
+        $addMember($project3, $andi, 'fullstack', ProjectRole::DEVELOPER, ProjectRole::FULLSTACK);
+        $addMember($project3, $fani, 'ui_ux', ProjectRole::DEVELOPER, ProjectRole::UI_UX);
 
-        // Project 5: Archived project
-        $project5 = Project::updateOrCreate(
-            ['name' => 'Laporan Tahunan 2024'],
-            [
-                'description' => 'Penyusunan laporan performa dan keuangan tahunan 2024.',
-                'status' => ProjectStatus::ARCHIVED,
-                'priority' => ProjectPriority::MEDIUM,
-                'start_date' => Carbon::now()->subMonths(6),
-                'end_date' => Carbon::now()->subMonths(5),
-                'owner_id' => $admin->id,
-            ]
-        );
-
-        ProjectMember::updateOrCreate(
-            ['project_id' => $project5->id, 'user_id' => $admin->id],
-            ['role' => ProjectRole::OWNER, 'joined_at' => $project5->created_at]
-        );
-
-        $this->command?->info('Sample projects created with members.');
+        $this->command?->info('3 proyek 2026 dengan komposisi member lengkap telah dibuat.');
     }
 }

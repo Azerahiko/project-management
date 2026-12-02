@@ -1,7 +1,7 @@
 <?php
 
+use App\Enums\TaskStatus;
 use App\Http\Controllers\AnnouncementController;
-use App\Http\Controllers\ApiIntegrationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\OnboardingController;
@@ -33,7 +33,14 @@ Route::get('/reset-password/{token}', function (Request $request, string $token)
     ]);
 })->name('password.reset')->middleware('guest');
 
+// Two-factor challenge page (Inertia)
+Route::get('/two-factor-challenge', function () {
+    return Inertia::render('Auth/TwoFactorChallenge');
+})->name('two-factor.login')->middleware('guest');
+
 // Fortify registers its own POST /login and POST /logout routes automatically.
+// GET /logout is a safe no-op redirect; it never ends the session.
+Route::get('/logout', fn () => redirect('/'));
 
 // Public invitation routes
 Route::get('/invite/{token}', [InvitationController::class, 'show'])
@@ -47,8 +54,6 @@ Route::middleware(['auth', 'onboarding.incomplete'])->prefix('onboarding')->name
     Route::put('/password', [OnboardingController::class, 'updatePassword'])->name('password.update');
     Route::get('/two-factor', [OnboardingController::class, 'twoFactor'])->name('two-factor');
     Route::post('/two-factor/confirmed', [OnboardingController::class, 'confirmTwoFactor'])->name('two-factor.confirmed');
-    Route::get('/passkey', [OnboardingController::class, 'passkey'])->name('passkey');
-    Route::post('/passkey/skip', [OnboardingController::class, 'skipPasskey'])->name('passkey.skip');
     Route::post('/complete', [OnboardingController::class, 'complete'])->name('complete');
 });
 
@@ -61,20 +66,45 @@ Route::middleware(['auth'])->group(function () {
         ->name('notifications')
         ->middleware('can:notifications.view');
 
-    // Project routes
+    // Projects viewable by users with projects.view permission
     Route::middleware('can:projects.view')->group(function () {
         Route::inertia('/projects', 'Projects/Index')->name('projects.index');
     });
 
-    Route::middleware('can:projects.create')->group(function () {
-        Route::inertia('/projects/create', 'Projects/Create')->name('projects.create');
+    // Projects trashed only viewable by administrators and project managers
+    Route::middleware('can:projects.delete')->group(function () {
+        Route::inertia('/projects/trashed', 'Projects/Trashed')->name('projects.trashed');
     });
 
+    Route::middleware('can:projects.create')->group(function () {
+        Route::get('/projects/create', function (Request $request) {
+            return Inertia::render('Projects/Create', [
+                'reviewers' => User::whereHas('roles', fn ($q) => $q->where('name', 'reviewer'))
+                    ->where('is_active', true)
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'email', 'avatar']),
+            ]);
+        })->name('projects.create');
+    });
+
+    // Detailed project routes
     Route::middleware('can:projects.view')->group(function () {
+        Route::inertia('/projects', 'Projects/Index')->name('projects.index');
+
         Route::get('/projects/{project}', function (Project $project, Request $request) {
             abort_unless($request->user()->can('view', $project), 403);
 
-            $project->load(['owner', 'projectMembers.user', 'tasks.assignee']);
+            $project->load(['owner', 'projectMembers.user', 'activeTasks.assignee:id,name,avatar']);
+
+            if ($request->user()->can('tasks.view')) {
+                $project->load('tasks.assignee');
+            }
+
+            $project->loadCount([
+                'tasks',
+                'tasks as completed_tasks_count' => fn ($query) => $query->where('status', TaskStatus::DONE),
+            ]);
+
             $project->can_update = $request->user()->can('update', $project);
             $project->can_delete = $request->user()->can('delete', $project);
             $project->can_manage_members = $request->user()->can('manageMembers', $project);
@@ -94,15 +124,42 @@ Route::middleware(['auth'])->group(function () {
             $project->can_delete = $request->user()->can('delete', $project);
             $project->can_manage_members = $request->user()->can('manageMembers', $project);
 
+            $project->loadMissing(['members', 'projectMembers.user']);
+
             return Inertia::render('Projects/Edit', [
                 'project' => ProjectResource::make($project)->toArray($request),
+                'clients' => User::whereHas('roles', function ($query) {
+                    $query->where('name', 'client');
+                })
+                    ->where('is_active', true)
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'email', 'avatar']),
+                'reviewers' => User::whereHas('roles', function ($query) {
+                    $query->where('name', 'reviewer');
+                })
+                    ->where('is_active', true)
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'email', 'avatar']),
             ]);
         })->name('projects.edit');
     });
 
+    Route::middleware(['can:tasks.create'])->group(function () {
+        Route::inertia('/penugasan', 'Tasks/Index', ['mode' => 'penugasan'])->name('penugasan.index');
+        Route::inertia('/penugasan/create', 'Tasks/Create')->name('penugasan.create');
+        Route::inertia('/penugasan/trashed', 'Tasks/Trashed')->name('penugasan.trashed');
+    });
+
     Route::middleware('can:tasks.view')->group(function () {
         Route::inertia('/tasks', 'Tasks/Index')->name('tasks.index');
-        Route::inertia('/tasks/create', 'Tasks/Create')->name('tasks.create');
+        Route::redirect('/task/trashed', '/penugasan/trashed');
+        Route::get('/projects/{project}/tasks/trashed', function (Project $project, Request $request) {
+            abort_unless($request->user()->can('view', $project), 403);
+
+            return Inertia::render('Tasks/Trashed', [
+                'project' => ProjectResource::make($project->load('owner'))->toArray($request),
+            ]);
+        })->name('tasks.trashed');
         Route::get('/tasks/{task}', function (Task $task, Request $request) {
             abort_unless($request->user()->can('view', $task), 403);
 
@@ -113,7 +170,7 @@ Route::middleware(['auth'])->group(function () {
             return Inertia::render('Tasks/Show', [
                 'task' => TaskResource::make($task)->toArray($request),
             ]);
-        })->name('tasks.show');
+        })->name('tasks.show')->whereNumber('task');
 
         Route::get('/tasks/{task}/edit', function (Task $task, Request $request) {
             abort_unless($request->user()->can('update', $task), 403);
@@ -126,13 +183,14 @@ Route::middleware(['auth'])->group(function () {
                 'task' => TaskResource::make($task)->toArray($request),
             ]);
         })->name('tasks.edit');
+
     });
     Route::get('/timeline', [TimelineController::class, 'index'])
         ->name('timeline')
         ->middleware('can:projects.view');
     Route::get('/announcements', [AnnouncementController::class, 'index'])
         ->name('announcements.index')
-        ->middleware('can:dashboard.view');
+        ->middleware('can:task-collaboration.view');
     Route::post('/announcements', [AnnouncementController::class, 'store'])
         ->name('announcements.store')
         ->middleware('can:teams.view');
@@ -161,20 +219,21 @@ Route::middleware(['auth'])->group(function () {
         ->name('activity-log')
         ->middleware('can:activity-log.view');
 
-    // Admin-only routes
+    // Admin-only routes (create requires users.create permission)
+    Route::middleware('can:users.create')->group(function () {
+        Route::inertia('/users/create', 'Users/Create')->name('users.create');
+    });
+
+    // User listing and details require users.view permission
     Route::middleware('can:users.view')->group(function () {
         Route::inertia('/users', 'Users/Index')->name('users.index');
-        Route::inertia('/users/create', 'Users/Create')->name('users.create');
-        Route::get('/users/{user}/details', function (User $user, Request $request) {
+        Route::get('/users/{user}', function (User $user, Request $request) {
             abort_unless($request->user()->can('view', $user), 403);
 
             return Inertia::render('Users/Details', [
                 'user' => UserResource::make($user->load('roles'))->toArray($request),
             ]);
-        })->name('users.details')->middleware('can:users.view');
-
-        // Invitation management
-        Route::inertia('/users/invite', 'Users/Invite')->name('users.invite');
+        })->name('users.show')->middleware('can:users.view');
     });
 
     // Role & Permission Management (system administrator only)
@@ -191,18 +250,6 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/settings/profile', [SettingsController::class, 'updateProfile'])->name('settings.profile.update');
         Route::put('/settings/password', [SettingsController::class, 'updatePassword'])->name('settings.password.update');
         Route::put('/settings/notifications', [SettingsController::class, 'updateNotifications'])->name('settings.notifications.update');
-    });
-
-    // API & Webhook Integrations
-    Route::middleware('can:settings.view')->group(function () {
-        Route::get('/integrations', [ApiIntegrationController::class, 'index'])->name('integrations.index');
-        Route::post('/integrations/tokens', [ApiIntegrationController::class, 'storeToken'])->name('integrations.tokens.store');
-        Route::delete('/integrations/tokens/{token}', [ApiIntegrationController::class, 'destroyToken'])->name('integrations.tokens.destroy');
-        Route::post('/integrations/webhooks', [ApiIntegrationController::class, 'storeWebhook'])->name('integrations.webhooks.store');
-        Route::put('/integrations/webhooks/{webhook}', [ApiIntegrationController::class, 'updateWebhook'])->name('integrations.webhooks.update');
-        Route::patch('/integrations/webhooks/{webhook}/toggle', [ApiIntegrationController::class, 'toggleWebhook'])->name('integrations.webhooks.toggle');
-        Route::delete('/integrations/webhooks/{webhook}', [ApiIntegrationController::class, 'destroyWebhook'])->name('integrations.webhooks.destroy');
-        Route::post('/integrations/webhooks/{webhook}/test', [ApiIntegrationController::class, 'testWebhook'])->name('integrations.webhooks.test');
     });
 
     // Support & Help Center (accessible to all authenticated users)

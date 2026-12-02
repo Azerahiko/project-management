@@ -37,12 +37,16 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, TaskActivity> $activities
  * @property bool|null $can_update
  * @property bool|null $can_delete
+ * @property bool|null $can_restore
+ * @property bool|null $can_force_delete
+ * @property bool|null $can_review
  */
 #[Fillable([
     'project_id',
     'title',
     'description',
     'status',
+    'review_status',
     'priority',
     'assignee_id',
     'creator_id',
@@ -91,7 +95,7 @@ class Task extends Model
      */
     public function assignee(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'assignee_id');
+        return $this->belongsTo(User::class, 'assignee_id')->withTrashed();
     }
 
     /**
@@ -101,7 +105,7 @@ class Task extends Model
      */
     public function creator(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'creator_id');
+        return $this->belongsTo(User::class, 'creator_id')->withTrashed();
     }
 
     /**
@@ -136,8 +140,21 @@ class Task extends Model
             return $query;
         }
 
-        return $query->whereHas('project', function ($q) use ($user) {
-            $q->accessibleBy($user);
+        // Reviewer sees own tasks in REVIEW only (filter restored)
+        if ($user->hasRole('reviewer')) {
+            return $query->where('assignee_id', $user->id)
+                ->where('status', TaskStatus::REVIEW);
+        }
+
+        // Developer sees only assigned tasks (Tugas Saya)
+        if ($user->hasRole('developer') && ! $user->hasRole('project_manager')) {
+            return $query->where('assignee_id', $user->id);
+        }
+
+        return $query->where(function ($q) use ($user) {
+            $q->whereHas('project', fn ($projectQuery) => $projectQuery->accessibleBy($user))
+                ->orWhere('assignee_id', $user->id)
+                ->orWhere('creator_id', $user->id);
         });
     }
 
@@ -207,7 +224,7 @@ class Task extends Model
      */
     public function scopeSort($query, string $sortBy, string $direction = 'asc')
     {
-        $allowedSorts = ['title', 'status', 'priority', 'start_date', 'due_date', 'created_at', 'updated_at'];
+        $allowedSorts = ['title', 'status', 'priority', 'start_date', 'due_date', 'created_at', 'updated_at', 'deleted_at'];
 
         return $query->orderBy(
             in_array($sortBy, $allowedSorts, true) ? $sortBy : 'created_at',
@@ -230,12 +247,18 @@ class Task extends Model
     /**
      * Mark task as completed.
      */
-    public function markCompleted(): void
+    public function markCompleted(?string $reviewStatus = null): void
     {
-        $this->update([
+        $attributes = [
             'status' => TaskStatus::DONE,
             'completed_at' => now(),
-        ]);
+        ];
+
+        if ($reviewStatus !== null) {
+            $attributes['review_status'] = $reviewStatus;
+        }
+
+        $this->update($attributes);
     }
 
     /**

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { usePage, Link } from '@inertiajs/vue3';
 import users from '@/routes/users';
@@ -23,8 +23,7 @@ const initialUser = page.props.user as User;
 const roleOptions = [
     { value: 'administrator', label: 'Administrator' },
     { value: 'project_manager', label: 'Project Manager' },
-    { value: 'team_leader', label: 'Team Leader' },
-    { value: 'member', label: 'Member' },
+    { value: 'developer', label: 'Developer' },
     { value: 'reviewer', label: 'Reviewer' },
     { value: 'client', label: 'Client' },
 ];
@@ -32,7 +31,7 @@ const roleOptions = [
 const form = reactive({
     name: '',
     email: '',
-    role: 'member' as string,
+    role: 'developer' as string,
     is_active: true,
 });
 
@@ -41,17 +40,20 @@ const originalData = reactive<Record<string, any>>({});
 const errors = ref<Record<string, string[]>>({});
 const processing = ref(false);
 const isAdmin = page.props.auth.user?.roles.includes('administrator') ?? false;
+const canUpdateUser = computed(() =>
+    page.props.auth.user?.permissions.includes('users.update'),
+);
 const isEditing = ref(false);
 
 function loadUser(): void {
     form.name = initialUser.name;
     form.email = initialUser.email;
-    form.role = initialUser.roles[0] || 'member';
+    form.role = initialUser.roles[0] || 'developer';
     form.is_active = initialUser.is_active;
 
     originalData.name = initialUser.name;
     originalData.email = initialUser.email;
-    originalData.role = initialUser.roles[0] || 'member';
+    originalData.role = initialUser.roles[0] || 'developer';
     originalData.is_active = initialUser.is_active;
 }
 
@@ -227,11 +229,12 @@ function getRoleLabel(role: string): string {
                     <Button variant="ghost">Kembali</Button>
                 </Link>
                 <Button
-                    variant="ghost"
+                    v-if="canUpdateUser"
+                    :variant="isEditing ? 'secondary' : 'ghost'"
                     @click="toggleEditMode"
                     :disabled="processing"
                 >
-                    {{ isEditing ? 'Batal' : 'Mode Edit' }}
+                    {{ isEditing ? 'Batal Edit' : 'Edit Pengguna' }}
                 </Button>
             </div>
         </div>
@@ -241,7 +244,7 @@ function getRoleLabel(role: string): string {
             <div class="flex items-center gap-4">
                 <div class="relative">
                     <div
-                        class="flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0F5132] to-[#14643f] text-2xl font-bold text-white"
+                        class="flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-600 to-primary-700 text-2xl font-bold text-white"
                     >
                         {{ initialUser.initials }}
                     </div>
@@ -474,6 +477,74 @@ function getRoleLabel(role: string): string {
                         </div>
                     </div>
 
+                    <!-- Onboarding Status -->
+                    <div class="space-y-1">
+                        <label
+                            class="text-[11px] font-medium tracking-wider text-surface-500 uppercase"
+                        >
+                            Status Onboarding
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <span
+                                class="h-2.5 w-2.5 rounded-full"
+                                :class="
+                                    initialUser.is_onboarded
+                                        ? 'bg-emerald-500'
+                                        : 'bg-amber-500'
+                                "
+                            />
+                            <span
+                                :class="
+                                    initialUser.is_onboarded
+                                        ? 'text-surface-800 dark:text-surface-200'
+                                        : 'font-medium text-amber-700 dark:text-amber-400'
+                                "
+                            >
+                                {{
+                                    initialUser.is_onboarded
+                                        ? 'Selesai'
+                                        : 'Belum Selesai'
+                                }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Invitation Status -->
+                    <div
+                        v-if="
+                            initialUser.invitation_status &&
+                            initialUser.invitation_status !== 'none'
+                        "
+                        class="space-y-1"
+                    >
+                        <label
+                            class="text-[11px] font-medium tracking-wider text-surface-500 uppercase"
+                        >
+                            Status Undangan
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <span
+                                class="h-2.5 w-2.5 rounded-full"
+                                :class="{
+                                    'bg-blue-500':
+                                        initialUser.invitation_status ===
+                                        'pending',
+                                    'bg-rose-500':
+                                        initialUser.invitation_status ===
+                                        'expired',
+                                    'bg-emerald-500':
+                                        initialUser.invitation_status ===
+                                        'accepted',
+                                }"
+                            />
+                            <span
+                                class="text-surface-800 capitalize dark:text-surface-200"
+                            >
+                                {{ initialUser.invitation_status }}
+                            </span>
+                        </div>
+                    </div>
+
                     <!-- Created At -->
                     <div class="space-y-1">
                         <label
@@ -595,7 +666,7 @@ function getRoleLabel(role: string): string {
                             Pengguna wajib mengaktifkan 2FA (TOTP) saat
                             onboarding.
                         </li>
-                        <li>Passkey bersifat opsional.</li>
+                        <li>Pendaftaran passkey tidak tersedia.</li>
                     </ul>
                 </div>
 
@@ -618,7 +689,7 @@ function getRoleLabel(role: string): string {
                     variant="secondary"
                     @click="toggleEditMode"
                 >
-                    Batal
+                    Batal Edit
                 </Button>
                 <Button
                     type="button"
@@ -635,7 +706,7 @@ function getRoleLabel(role: string): string {
         <!-- Error State -->
         <div
             v-if="errors.form"
-            class="rounded-lg bg-accent-50 p-4 text-accent-700 dark:bg-accent-900/30 dark:text-accent-300"
+            class="bg-accent-50 text-accent-700 dark:bg-accent-900/30 dark:text-accent-300 rounded-lg p-4"
         >
             {{ errors.form[0] }}
         </div>

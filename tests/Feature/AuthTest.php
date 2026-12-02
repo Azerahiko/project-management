@@ -75,6 +75,17 @@ describe('Authentication', function () {
         $response->assertStatus(302);
     });
 
+    it('redirects GET logout without ending the session', function () {
+        $user = User::factory()->create([
+            'is_active' => true,
+        ]);
+
+        $response = $this->actingAs($user)->get('/logout');
+
+        $response->assertStatus(302);
+        $this->assertAuthenticatedAs($user);
+    });
+
     it('redirects guest to login for protected routes', function () {
         $this->get('/dashboard')
             ->assertRedirect('/login');
@@ -94,12 +105,12 @@ describe('Authentication', function () {
 
     it('handles password reset link requests', function () {
         $user = User::factory()->create([
-            'email' => 'member@example.com',
+            'email' => 'developer@example.com',
             'is_active' => true,
         ]);
 
         $response = $this->post('/forgot-password', [
-            'email' => 'member@example.com',
+            'email' => 'developer@example.com',
         ]);
 
         $response->assertSessionHas('status');

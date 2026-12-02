@@ -26,7 +26,7 @@ describe('Role & Permission Management', function () {
             'password' => bcrypt('password'),
             'is_active' => true,
         ]);
-        $this->user->assignRole('member');
+        $this->user->assignRole('developer');
     });
 
     describe('Web UI access', function () {
@@ -57,20 +57,20 @@ describe('Role & Permission Management', function () {
                 ->assertOk()
                 ->assertInertia(fn (Assert $page) => $page
                     ->component('Roles/Permissions')
-                    ->where('summary.roles_count', 6)
+                    ->where('summary.roles_count', 5)
                     ->where('summary.permissions_count', count(Permissions::slugs()))
                     ->where('summary.assignments_count', $expectedAssignments)
                     ->where('summary.members_count', 2)
                     ->where('roles.0.name', 'administrator')
                     ->where('roles.0.users_count', 1)
-                    ->has('roles', 6)
+                    ->has('roles', 5)
                 );
         });
     });
 
     describe('Permission Update', function () {
         it('allows administrator to update role permissions', function () {
-            $role = Role::where('name', 'member')->first();
+            $role = Role::where('name', 'developer')->first();
             $newPermissions = [
                 'dashboard.view',
                 'notifications.view',
@@ -95,7 +95,7 @@ describe('Role & Permission Management', function () {
         });
 
         it('denies non-admin updating role permissions', function () {
-            $role = Role::where('name', 'member')->first();
+            $role = Role::where('name', 'developer')->first();
 
             $this->actingAs($this->user)
                 ->put("/roles/permissions/{$role->id}", [
@@ -105,7 +105,7 @@ describe('Role & Permission Management', function () {
         });
 
         it('denies unauthenticated updating role permissions', function () {
-            $role = Role::where('name', 'member')->first();
+            $role = Role::where('name', 'developer')->first();
 
             $this->put("/roles/permissions/{$role->id}", [
                 'permissions' => ['dashboard.view'],
@@ -114,7 +114,7 @@ describe('Role & Permission Management', function () {
         });
 
         it('rejects invalid permissions', function () {
-            $role = Role::where('name', 'member')->first();
+            $role = Role::where('name', 'developer')->first();
 
             $response = $this->actingAs($this->admin)
                 ->put("/roles/permissions/{$role->id}", [
@@ -142,7 +142,7 @@ describe('Role & Permission Management', function () {
         });
 
         it('clears permission cache after update', function () {
-            $role = Role::where('name', 'member')->first();
+            $role = Role::where('name', 'developer')->first();
             $newPermissions = ['dashboard.view', 'notifications.view'];
 
             $this->actingAs($this->admin)
@@ -157,7 +157,7 @@ describe('Role & Permission Management', function () {
         });
 
         it('validates permissions array is required', function () {
-            $role = Role::where('name', 'member')->first();
+            $role = Role::where('name', 'developer')->first();
 
             $response = $this->actingAs($this->admin)
                 ->put("/roles/permissions/{$role->id}", []);
@@ -167,7 +167,7 @@ describe('Role & Permission Management', function () {
         });
 
         it('validates each permission exists in database', function () {
-            $role = Role::where('name', 'member')->first();
+            $role = Role::where('name', 'developer')->first();
 
             $response = $this->actingAs($this->admin)
                 ->put("/roles/permissions/{$role->id}", [
@@ -222,7 +222,7 @@ describe('Role & Permission Management', function () {
         });
 
         it('maintains role-permission relationship integrity', function () {
-            $role = Role::where('name', 'team_leader')->first();
+            $role = Role::where('name', 'developer')->first();
 
             // Add a permission
             $permission = Permission::where('name', 'projects.create')->first();

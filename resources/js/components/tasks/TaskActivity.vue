@@ -3,6 +3,11 @@ import { ref } from 'vue';
 import { getIcon } from '@/components/sidebar/icons';
 import Avatar from '@/components/ui/Avatar.vue';
 import type { Task, TaskActivity } from '@/types';
+import {
+    activityDescription,
+    formatActivityValue,
+    getActivityLabel,
+} from '@/lib/activity';
 
 defineProps<{
     task: Task;
@@ -21,17 +26,9 @@ const activityIcons: Record<string, string> = {
     'comment.deleted': 'Trash2',
 };
 
-const activityLabels: Record<string, string> = {
-    'task.created': 'Tugas dibuat',
-    'task.updated': 'Tugas diperbarui',
-    'task.deleted': 'Tugas dihapus',
-    'comment.created': 'Komentar ditambahkan',
-    'comment.updated': 'Komentar diedit',
-    'comment.deleted': 'Komentar dihapus',
-};
-
 const fieldLabels: Record<string, string> = {
     status: 'Status',
+    review_status: 'Status Review',
     priority: 'Prioritas',
     assignee_id: 'Penugasan',
     due_date: 'Deadline',
@@ -71,10 +68,6 @@ function formatFullDateTime(dateString: string): string {
 
 function getActivityIcon(type: string): string {
     return activityIcons[type] || 'Activity';
-}
-
-function getActivityLabel(type: string): string {
-    return activityLabels[type] || type;
 }
 
 function getFieldLabel(field: string | null): string {
@@ -176,7 +169,7 @@ function toggleExpand(activity: TaskActivity): void {
                             <p
                                 class="mt-1 text-sm text-surface-700 dark:text-surface-300"
                             >
-                                {{ activity.description }}
+                                {{ activityDescription(activity.description) }}
                             </p>
 
                             <div
@@ -193,9 +186,14 @@ function toggleExpand(activity: TaskActivity): void {
                                 </span>
                                 <span
                                     v-if="activity.old_value"
-                                    class="text-accent-700 line-through dark:text-accent-300"
+                                    class="text-accent-700 dark:text-accent-300 line-through"
                                 >
-                                    {{ activity.old_value }}
+                                    {{
+                                        formatActivityValue(
+                                            activity.field,
+                                            activity.old_value,
+                                        )
+                                    }}
                                 </span>
                                 <component
                                     v-if="
@@ -208,7 +206,12 @@ function toggleExpand(activity: TaskActivity): void {
                                     v-if="activity.new_value"
                                     class="font-medium text-primary-600 dark:text-primary-400"
                                 >
-                                    {{ activity.new_value }}
+                                    {{
+                                        formatActivityValue(
+                                            activity.field,
+                                            activity.new_value,
+                                        )
+                                    }}
                                 </span>
                             </div>
 
@@ -278,7 +281,12 @@ function toggleExpand(activity: TaskActivity): void {
                                     >
                                     <span
                                         class="font-mono text-surface-700 dark:text-surface-300"
-                                        >{{ activity.old_value }}</span
+                                        >{{
+                                            formatActivityValue(
+                                                activity.field,
+                                                activity.old_value,
+                                            )
+                                        }}</span
                                     >
                                 </div>
                                 <div
@@ -291,7 +299,12 @@ function toggleExpand(activity: TaskActivity): void {
                                     >
                                     <span
                                         class="font-mono text-surface-700 dark:text-surface-300"
-                                        >{{ activity.new_value }}</span
+                                        >{{
+                                            formatActivityValue(
+                                                activity.field,
+                                                activity.new_value,
+                                            )
+                                        }}</span
                                     >
                                 </div>
                                 <div class="flex gap-2">

@@ -12,7 +12,7 @@ use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 
 if (! function_exists('createTestUsers')) {
-    function createTestUsers()
+    function createTestUsers($roleConfig = null)
     {
         // Ensure migrations run
 
@@ -39,22 +39,40 @@ if (! function_exists('createTestUsers')) {
         ]);
         $pm->assignRole('project_manager');
 
-        $member = User::factory()->create([
-            'email' => 'member@example.com',
+        $client = User::factory()->create([
+            'email' => 'client@example.com',
             'password' => bcrypt('password'),
             'is_active' => true,
             'email_verified_at' => now(),
             'onboarding_password_changed_at' => now(),
             'onboarding_completed_at' => now(),
         ]);
-        $member->assignRole('member');
+        $client->assignRole('client');
 
-        return [$admin, $pm, $member];
+        if ($roleConfig === 'client') {
+            return [$admin, $client];
+        }
+
+        if ($roleConfig === ['client', 'pm']) {
+            return [$admin, $pm, $client];
+        }
+
+        $developer = User::factory()->create([
+            'email' => 'developer@example.com',
+            'password' => bcrypt('password'),
+            'is_active' => true,
+            'email_verified_at' => now(),
+            'onboarding_password_changed_at' => now(),
+            'onboarding_completed_at' => now(),
+        ]);
+        $developer->assignRole('developer');
+
+        return [$admin, $pm, $developer, $client];
     }
 }
 
 if (! function_exists('createTestProjects')) {
-    function createTestProjects($admin, $pm, $member)
+    function createTestProjects($admin, $pm, $developer, $client = null)
     {
         $project = Project::create([
             'name' => 'Redesain Website Perusahaan',
@@ -80,9 +98,17 @@ if (! function_exists('createTestProjects')) {
 
         ProjectMember::create([
             'project_id' => $project->id,
-            'user_id' => $member->id,
-            'role' => ProjectRole::MEMBER,
+            'user_id' => $developer->id,
+            'role' => ProjectRole::FRONTEND,
         ]);
+
+        if ($client) {
+            ProjectMember::create([
+                'project_id' => $project->id,
+                'user_id' => $client->id,
+                'role' => ProjectRole::CLIENT,
+            ]);
+        }
 
         $pmProject = Project::create([
             'name' => 'Sistem Manajemen Inventaris',
@@ -102,8 +128,8 @@ if (! function_exists('createTestProjects')) {
 
         ProjectMember::create([
             'project_id' => $pmProject->id,
-            'user_id' => $member->id,
-            'role' => ProjectRole::MEMBER,
+            'user_id' => $developer->id,
+            'role' => ProjectRole::FRONTEND,
         ]);
 
         $otherProject = Project::create([
@@ -124,8 +150,23 @@ if (! function_exists('createTestProjects')) {
     }
 }
 
+if (! function_exists('addProjectReviewer')) {
+    /**
+     * Tambahkan reviewer ke proyek dan biarkan hook ProjectMember::saving
+     * mengisi project_role/specialization mirror dari role legacy.
+     */
+    function addProjectReviewer(Project $project, User $reviewer): ProjectMember
+    {
+        return ProjectMember::create([
+            'project_id' => $project->id,
+            'user_id' => $reviewer->id,
+            'role' => ProjectRole::REVIEWER,
+        ]);
+    }
+}
+
 if (! function_exists('createTestTasks')) {
-    function createTestTasks($admin, $pm, $member, $project, $pmProject, $otherProject)
+    function createTestTasks($admin, $pm, $developer, $project, $pmProject, $otherProject)
     {
         $task1 = Task::create([
             'project_id' => $project->id,
@@ -133,7 +174,7 @@ if (! function_exists('createTestTasks')) {
             'description' => 'Create homepage design',
             'status' => TaskStatus::TODO,
             'priority' => TaskPriority::HIGH,
-            'assignee_id' => $member->id,
+            'assignee_id' => $developer->id,
             'creator_id' => $admin->id,
             'start_date' => now()->subDays(5),
             'due_date' => now()->addDays(10),
@@ -157,7 +198,7 @@ if (! function_exists('createTestTasks')) {
             'description' => 'Run database migrations',
             'status' => TaskStatus::DONE,
             'priority' => TaskPriority::URGENT,
-            'assignee_id' => $member->id,
+            'assignee_id' => $developer->id,
             'creator_id' => $pm->id,
             'start_date' => now()->subDays(10),
             'due_date' => now()->subDays(2),

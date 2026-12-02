@@ -33,8 +33,6 @@ class EnsureOnboardingIsComplete
             'onboarding.password.update',
             'onboarding.two-factor',
             'onboarding.two-factor.confirmed',
-            'onboarding.passkey',
-            'onboarding.passkey.skip',
             'onboarding.complete',
         ];
 
@@ -45,6 +43,15 @@ class EnsureOnboardingIsComplete
         // Allow logout
         if ($request->routeIs('logout')) {
             return $next($request);
+        }
+
+        // API/JSON clients cannot follow a redirect to an HTML onboarding page.
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Onboarding belum selesai.',
+                'error' => 'onboarding_required',
+                'onboarding_url' => route('onboarding.index'),
+            ], 403);
         }
 
         // Redirect to onboarding

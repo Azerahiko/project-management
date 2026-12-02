@@ -7,6 +7,7 @@ use App\Models\Project;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ProjectMemberRequest extends FormRequest
 {
@@ -29,8 +30,22 @@ class ProjectMemberRequest extends FormRequest
 
         return [
             'user_id' => $isUpdate ? ['sometimes', 'integer', 'exists:users,id'] : ['required', 'integer', 'exists:users,id'],
-            'role' => ['required', 'string', Rule::in(array_column(ProjectRole::assignable(), 'value'))],
+            'role' => ['sometimes', 'string', Rule::in(array_column(ProjectRole::assignable(), 'value'))],
+            'project_role' => ['sometimes', 'string', Rule::in(array_column(ProjectRole::projectRoles(), 'value'))],
+            'specialization' => ['sometimes', 'string', Rule::in(array_column(ProjectRole::specializations(), 'value')), 'required_if:project_role,developer'],
         ];
+    }
+
+    /**
+     * Ensure at least one of legacy `role` or new `project_role` is provided.
+     */
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            if (! $this->filled('role') && ! $this->filled('project_role')) {
+                $validator->errors()->add('project_role', 'Peran proyek atau role wajib diisi salah satu.');
+            }
+        });
     }
 
     /**
@@ -46,7 +61,9 @@ class ProjectMemberRequest extends FormRequest
 
         // Prevent adding the project owner as a member (they're already owner)
         if ($this->has('user_id') && (int) $this->input('user_id') === $project->owner_id) {
-            $this->merge(['user_id' => null]); // Will fail validation
+            throw ValidationException::withMessages([
+                'user_id' => 'Tidak dapat menambahkan pemilik proyek sebagai anggota.',
+            ]);
         }
     }
 }

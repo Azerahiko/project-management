@@ -26,8 +26,8 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->singleton(LoginResponse::class, fn () => new LoginResponse);
-        $this->app->singleton(LogoutResponse::class, fn () => new LogoutResponse);
+        $this->app->singleton(\Laravel\Fortify\Contracts\LoginResponse::class, LoginResponse::class);
+        $this->app->singleton(\Laravel\Fortify\Contracts\LogoutResponse::class, LogoutResponse::class);
     }
 
     /**
@@ -73,19 +73,17 @@ class FortifyServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by($request->session()->get('login.id'));
         });
 
-        RateLimiter::for('passkeys', function (Request $request) {
-            $credentialId = $request->input('credential.id');
-
-            return Limit::perMinute(10)->by(
-                ($credentialId ?: $request->session()->getId()).'|'.$request->ip()
-            );
-        });
-
         RateLimiter::for('activation', function (Request $request) {
             $email = Str::lower(trim($request->input('email', '')));
             $key = "activation:{$email}:{$request->ip()}";
 
             return Limit::perMinutes(config('activation.lockout_minutes', 15), config('activation.max_attempts', 5))->by($key);
+        });
+
+        RateLimiter::for('api.mutation', function (Request $request) {
+            $key = "api:mutation:{$request->user()->id}:{$request->ip()}";
+
+            return Limit::perMinute(60)->by($key);
         });
     }
 }

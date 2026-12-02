@@ -3,132 +3,174 @@
 namespace App\Policies;
 
 use App\Enums\ProjectRole;
+use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\Roles;
 
 class TaskPolicy
 {
-    /**
-     * Determine whether the user can view any tasks.
-     */
     public function viewAny(User $user): bool
     {
         return $user->can('tasks.view');
     }
 
-    /**
-     * Determine whether the user can view the task.
-     */
     public function view(User $user, Task $task): bool
     {
         if (! $user->can('tasks.view')) {
             return false;
         }
 
-        // Administrators can view all tasks
         if ($user->hasRole('administrator')) {
             return true;
         }
 
-        // Task creator can view
-        if ($task->creator_id === $user->id) {
+        // Project reviewer can view tasks in their project (any status)
+        if ($task->project->getMemberRole($user) === ProjectRole::REVIEWER) {
             return true;
         }
 
-        // Task assignee can view
-        if ($task->assignee_id === $user->id) {
+        // Reviewer can view tasks in projects they belong to (any status)
+        if ($user->hasRole(Roles::REVIEWER)) {
+            return $task->project->hasMember($user);
+        }
+
+        // Developer can view tasks in projects they belong to (any role member)
+        if ($user->hasRole(Roles::DEVELOPER)) {
+            return $task->project->hasMember($user)
+                || $task->assignee_id === $user->id
+                || $task->creator_id === $user->id;
+        }
+
+        // Project managers & owners can view tasks in projects they belong to
+        if ($user->hasRole(Roles::PROJECT_MANAGER) && $task->project->hasMember($user)) {
             return true;
         }
 
-        // Members of the project can view
-        if ($task->project->hasMember($user)) {
-            return true;
-        }
-
-        return false;
-    }
-
-    /**
-     * Determine whether the user can create tasks.
-     */
-    public function create(User $user): bool
-    {
-        return $user->can('tasks.view');
-    }
-
-    /**
-     * Determine whether the user can update the task.
-     */
-    public function update(User $user, Task $task): bool
-    {
-        if (! $user->can('tasks.view')) {
-            return false;
-        }
-
-        // Administrators can update all tasks
-        if ($user->hasRole('administrator')) {
-            return true;
-        }
-
-        // Task creator can update
-        if ($task->creator_id === $user->id) {
-            return true;
-        }
-
-        // Task assignee can update
-        if ($task->assignee_id === $user->id) {
-            return true;
-        }
-
-        // Project owners and managers can update tasks in their project
-        $role = $task->project->getMemberRole($user);
-        if ($role === ProjectRole::OWNER || $role === ProjectRole::MANAGER) {
-            return true;
-        }
-
-        return false;
-    }
-
-    /**
-     * Determine whether the user can delete the task.
-     */
-    public function delete(User $user, Task $task): bool
-    {
-        if (! $user->can('tasks.view')) {
-            return false;
-        }
-
-        // Administrators can delete all tasks
-        if ($user->hasRole('administrator')) {
-            return true;
-        }
-
-        // Task creator can delete
-        if ($task->creator_id === $user->id) {
-            return true;
-        }
-
-        // Project owners can delete tasks in their project
         if ($task->project->owner_id === $user->id) {
             return true;
         }
 
+        if ($task->creator_id === $user->id || $task->assignee_id === $user->id) {
+            return true;
+        }
+
         return false;
     }
 
-    /**
-     * Determine whether the user can restore the task.
-     */
-    public function restore(User $user, Task $task): bool
+    public function viewTrashed(User $user): bool
     {
-        return $this->delete($user, $task);
+        return $user->can('tasks.view');
     }
 
-    /**
-     * Determine whether the user can permanently delete the task.
-     */
+    public function create(User $user): bool
+    {
+        if (! $user->hasRole([Roles::ADMINISTRATOR, Roles::PROJECT_MANAGER])) {
+            return false;
+        }
+
+        return true;
+    }
+
+    public function update(User $user, Task $task): bool
+    {
+        if ($user->hasRole('administrator')) {
+            return true;
+        }
+
+        if ($user->hasRole(Roles::PROJECT_MANAGER) && $task->project->hasMember($user)) {
+            return true;
+        }
+
+        // Reviewer updates are handled via dedicated review endpoint, not general update
+        if ($user->hasRole(Roles::REVIEWER)) {
+            return false;
+        }
+
+        // Developer can only update assigned tasks outside review/done
+        if ($user->hasRole(Roles::DEVELOPER)) {
+            return $task->assignee_id === $user->id
+                && $task->project->hasMember($user)
+                && ! in_array($task->status, [TaskStatus::REVIEW, TaskStatus::DONE], true);
+        }
+
+        return false;
+    }
+
+    public function review(User $user, Task $task): bool
+    {
+        if ($task->status !== TaskStatus::REVIEW || $task->assignee_id !== $user->id) {
+            return false;
+        }
+
+        return $user->hasRole(Roles::REVIEWER)
+            || $task->project->getMemberRole($user) === ProjectRole::REVIEWER;
+    }
+
+    public function start(User $user, Task $task): bool
+    {
+        return $user->hasRole(Roles::DEVELOPER)
+            && $task->assignee_id === $user->id
+            && $task->status === TaskStatus::TODO
+            && $task->project->getMemberRole($user) === ProjectRole::DEVELOPER;
+    }
+
+    public function submitReview(User $user, Task $task): bool
+    {
+        return $user->hasRole(Roles::DEVELOPER)
+            && $task->assignee_id === $user->id
+            && $task->status === TaskStatus::IN_PROGRESS
+            && $task->project->getMemberRole($user) === ProjectRole::DEVELOPER;
+    }
+
+    public function delete(User $user, Task $task): bool
+    {
+        if ($user->hasRole('administrator')) {
+            return true;
+        }
+
+        if ($user->hasRole(Roles::PROJECT_MANAGER) && $task->project->hasMember($user)) {
+            return true;
+        }
+
+        if ($user->hasRole(Roles::DEVELOPER) || $user->hasRole('reviewer') || $user->hasRole('client')) {
+            return false;
+        }
+
+        return false;
+    }
+
+    public function restore(User $user, Task $task): bool
+    {
+        if ($user->hasRole('administrator')) {
+            return true;
+        }
+
+        if ($user->hasRole(Roles::PROJECT_MANAGER) && $task->project->hasMember($user)) {
+            return true;
+        }
+
+        if ($user->hasRole(Roles::DEVELOPER) || $user->hasRole('reviewer') || $user->hasRole('client')) {
+            return false;
+        }
+
+        return false;
+    }
+
     public function forceDelete(User $user, Task $task): bool
     {
-        return $this->delete($user, $task);
+        if ($user->hasRole('administrator')) {
+            return true;
+        }
+
+        if ($user->hasRole(Roles::PROJECT_MANAGER) && $task->project->hasMember($user)) {
+            return true;
+        }
+
+        if ($user->hasRole(Roles::DEVELOPER) || $user->hasRole('reviewer') || $user->hasRole('client')) {
+            return false;
+        }
+
+        return false;
     }
 }

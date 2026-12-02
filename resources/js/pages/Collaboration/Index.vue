@@ -8,6 +8,7 @@ import Select from '@/components/ui/Select.vue';
 import { getIcon } from '@/components/sidebar/icons';
 import { useToast } from '@/composables/useToast';
 import api from '@/lib/api';
+import { formatActivityText } from '@/lib/activity';
 import { collaboration as collaborationRoute } from '@/routes';
 import projectRoutes from '@/routes/projects';
 import taskRoutes from '@/routes/tasks';
@@ -520,7 +521,7 @@ function projectInitials(name: string): string {
                     </div>
 
                     <form
-                        v-if="canViewTasks && discussionTasks.length > 0"
+                        v-if="canViewTasks"
                         class="p-5"
                         @submit.prevent="submitDiscussion"
                     >
@@ -1008,7 +1009,11 @@ function projectInitials(name: string): string {
                                     <p
                                         class="text-xs leading-5 text-surface-700 dark:text-surface-200"
                                     >
-                                        {{ activity.description }}
+                                        {{
+                                            formatActivityText(
+                                                activity.description,
+                                            )
+                                        }}
                                     </p>
                                     <div
                                         class="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-surface-400 dark:text-surface-500"
@@ -1265,14 +1270,14 @@ function projectInitials(name: string): string {
                                 class="flex shrink-0 items-center -space-x-2"
                             >
                                 <Avatar
-                                    v-for="member in project.members.slice(
+                                    v-for="developer in project.members.slice(
                                         0,
                                         3,
                                     )"
-                                    :key="member.id"
-                                    :initials="member.initials"
-                                    :src="member.avatar"
-                                    :alt="member.name"
+                                    :key="developer.id"
+                                    :initials="developer.initials"
+                                    :src="developer.avatar"
+                                    :alt="developer.name"
                                     size="xs"
                                     class="ring-2 ring-white dark:ring-surface-900"
                                 />
@@ -1301,7 +1306,7 @@ function projectInitials(name: string): string {
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
                             <span
-                                class="grid h-7 w-7 place-items-center rounded-lg bg-accent-50 text-accent-700 dark:bg-accent-900/30 dark:text-accent-300"
+                                class="bg-accent-50 text-accent-700 dark:bg-accent-900/30 dark:text-accent-300 grid h-7 w-7 place-items-center rounded-lg"
                             >
                                 <Users class="h-3.5 w-3.5" />
                             </span>
@@ -1321,17 +1326,17 @@ function projectInitials(name: string): string {
 
                     <div v-if="teamMembers.length > 0" class="mt-3 space-y-1">
                         <div
-                            v-for="member in visibleTeamMembers"
-                            :key="member.id"
+                            v-for="developer in visibleTeamMembers"
+                            :key="developer.id"
                             class="flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 transition hover:bg-surface-50 dark:hover:bg-surface-800/50"
                         >
                             <div
                                 class="relative inline-block rounded-full ring-2 ring-white dark:ring-surface-900"
                             >
                                 <Avatar
-                                    :initials="member.initials"
-                                    :src="member.avatar"
-                                    :alt="member.name"
+                                    :initials="developer.initials"
+                                    :src="developer.avatar"
+                                    :alt="developer.name"
                                     size="sm"
                                 />
                             </div>
@@ -1339,7 +1344,7 @@ function projectInitials(name: string): string {
                                 <p
                                     class="truncate text-xs font-medium text-surface-800 dark:text-surface-100"
                                 >
-                                    {{ member.name }}
+                                    {{ developer.name }}
                                 </p>
                                 <p
                                     class="text-[10px] text-surface-400 dark:text-surface-500"
@@ -1379,12 +1384,12 @@ function projectInitials(name: string): string {
                         class="pointer-events-none absolute -top-8 -right-6 h-32 w-32 rounded-full bg-white/10 blur-2xl lg:-top-16 lg:-right-12 lg:h-40 lg:w-40"
                     />
                     <div
-                        class="pointer-events-none absolute -bottom-8 -left-6 h-28 w-28 rounded-full bg-accent-400/20 blur-2xl lg:-bottom-16 lg:-left-10 lg:h-36 lg:w-36"
+                        class="bg-accent-400/20 pointer-events-none absolute -bottom-8 -left-6 h-28 w-28 rounded-full blur-2xl lg:-bottom-16 lg:-left-10 lg:h-36 lg:w-36"
                     />
 
                     <div class="relative">
                         <span
-                            class="grid h-9 w-9 place-items-center rounded-xl bg-white/10 text-accent-200 ring-1 ring-white/15"
+                            class="text-accent-200 grid h-9 w-9 place-items-center rounded-xl bg-white/10 ring-1 ring-white/15"
                         >
                             <Sparkles class="h-4 w-4" />
                         </span>
@@ -1398,7 +1403,7 @@ function projectInitials(name: string): string {
                                 class="flex items-start gap-2 text-[11px] leading-5 text-primary-100/90"
                             >
                                 <Check
-                                    class="mt-0.5 h-3 w-3 shrink-0 text-accent-300"
+                                    class="text-accent-300 mt-0.5 h-3 w-3 shrink-0"
                                 />
                                 Tulis konteks, bukan hanya status.
                             </li>
@@ -1406,7 +1411,7 @@ function projectInitials(name: string): string {
                                 class="flex items-start gap-2 text-[11px] leading-5 text-primary-100/90"
                             >
                                 <Check
-                                    class="mt-0.5 h-3 w-3 shrink-0 text-accent-300"
+                                    class="text-accent-300 mt-0.5 h-3 w-3 shrink-0"
                                 />
                                 Tutup diskusi dengan keputusan yang jelas.
                             </li>
@@ -1414,7 +1419,7 @@ function projectInitials(name: string): string {
                                 class="flex items-start gap-2 text-[11px] leading-5 text-primary-100/90"
                             >
                                 <Check
-                                    class="mt-0.5 h-3 w-3 shrink-0 text-accent-300"
+                                    class="text-accent-300 mt-0.5 h-3 w-3 shrink-0"
                                 />
                                 Kembalikan percakapan ke tugas terkait.
                             </li>

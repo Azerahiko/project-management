@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ProjectPriority;
 use App\Enums\ProjectRole;
 use App\Enums\ProjectStatus;
+use App\Enums\TaskStatus;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,6 +33,7 @@ use Illuminate\Support\Carbon;
  * @property-read User $owner
  * @property-read Collection<int, User> $members
  * @property-read Collection<int, ProjectMember> $projectMembers
+ * @property-read Collection<int, File> $files
  * @property-read int|null $members_count
  * @property-read int|null $tasks_count
  * @property-read int|null $completed_tasks_count
@@ -61,6 +63,16 @@ class Project extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        // Database cascade deletes rows without firing model events, so files are
+        // force deleted here first to let their physical cleanup run.
+        static::forceDeleting(function (Project $project): void {
+            File::withTrashed()->where('project_id', $project->id)->get()
+                ->each(fn (File $file) => $file->forceDelete());
+        });
+    }
+
     /**
      * Get the owner (project manager) of the project.
      *
@@ -68,7 +80,7 @@ class Project extends Model
      */
     public function owner(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'owner_id');
+        return $this->belongsTo(User::class, 'owner_id')->withTrashed();
     }
 
     /**
@@ -79,7 +91,7 @@ class Project extends Model
     public function members(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'project_members')
-            ->withPivot('role', 'joined_at')
+            ->withPivot('role', 'project_role', 'specialization', 'joined_at')
             ->withTimestamps()
             ->using(ProjectMember::class);
     }
@@ -95,6 +107,21 @@ class Project extends Model
     }
 
     /**
+     * Get clients attached to the project.
+     *
+     * @return BelongsToMany<User, $this, ProjectMember>
+     */
+    public function clients(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'project_members')
+            ->whereHas('roles', function ($roleQuery) {
+                $roleQuery->where('name', 'client');
+            })
+            ->withPivot('role', 'project_role', 'specialization')
+            ->using(ProjectMember::class);
+    }
+
+    /**
      * Get all tasks for the project.
      *
      * @return HasMany<Task, $this>
@@ -105,7 +132,39 @@ class Project extends Model
     }
 
     /**
-     * Check if a user is a member of this project.
+     * Get unfinished tasks for the project (excluding DONE).
+     *
+     * @return HasMany<Task, $this>
+     */
+    public function activeTasks(): HasMany
+    {
+        return $this->hasMany(Task::class)
+            ->where('status', '!=', TaskStatus::DONE)
+            ->orderByRaw("CASE status WHEN 'in_progress' THEN 1 WHEN 'review' THEN 2 WHEN 'todo' THEN 3 ELSE 4 END");
+    }
+
+    /**
+     * Get all files uploaded to the project.
+     *
+     * @return HasMany<File, $this>
+     */
+    public function files(): HasMany
+    {
+        return $this->hasMany(File::class);
+    }
+
+    /**
+     * Get all comments for the project.
+     *
+     * @return HasMany<ProjectComment, $this>
+     */
+    public function comments(): HasMany
+    {
+        return $this->hasMany(ProjectComment::class);
+    }
+
+    /**
+     * Check if a user is a developer of this project.
      */
     public function hasMember(User $user): bool
     {
@@ -117,7 +176,7 @@ class Project extends Model
      */
     public function getMemberRole(User $user): ?ProjectRole
     {
-        return $this->projectMembers()->where('user_id', $user->id)->first()?->role;
+        return $this->projectMembers()->where('user_id', $user->id)->first()?->project_role;
     }
 
     /**
@@ -186,7 +245,7 @@ class Project extends Model
     }
 
     /**
-     * Scope with member count.
+     * Scope with developer count.
      *
      * @param  Builder<Project>  $query
      * @return Builder<Project>

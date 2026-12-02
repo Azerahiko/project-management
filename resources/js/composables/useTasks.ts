@@ -2,6 +2,18 @@ import { ref, computed } from 'vue';
 import api from '@/lib/api';
 import type { PaginatedResponse, Task, TaskFilters } from '@/types';
 
+export function startWork(id: number): Promise<Task> {
+    return api.post<{ data: Task }>(`/tasks/${id}/start`).then(
+        (r) => r.data.data,
+    );
+}
+
+export function submitForReview(id: number): Promise<Task> {
+    return api.post<{ data: Task }>(`/tasks/${id}/submit-review`).then(
+        (r) => r.data.data,
+    );
+}
+
 export function useTasks(filters: TaskFilters) {
     const tasks = ref<Task[]>([]);
     const meta = ref({
@@ -87,6 +99,12 @@ export function useTasks(filters: TaskFilters) {
             email: string;
             avatar: string | null;
             initials: string;
+            roles?: string[];
+            project_role?: string;
+            project_role_label?: string;
+            specialization?: string | null;
+            specialization_label?: string;
+            label?: string;
         }>
     > {
         const { data: response } = await api.get<{
@@ -96,6 +114,12 @@ export function useTasks(filters: TaskFilters) {
                 email: string;
                 avatar: string | null;
                 initials: string;
+                roles?: string[];
+                project_role?: string;
+                project_role_label?: string;
+                specialization?: string | null;
+                specialization_label?: string;
+                label?: string;
             }>;
         }>(`/projects/${projectId}/assignees`);
         return response.data;
@@ -121,6 +145,8 @@ export function useTasks(filters: TaskFilters) {
         deleteTask,
         fetchTask,
         fetchAssignees,
+        startWork,
+        submitForReview,
         queryString,
     };
 }
