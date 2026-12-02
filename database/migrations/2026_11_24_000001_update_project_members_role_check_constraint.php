@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -17,15 +18,17 @@ return new class extends Migration
             ->update(['role' => 'client']);
 
         // Developer yang memiliki global role 'reviewer' -> Reviewer
-        DB::table('project_members')
-            ->where('role', 'developer')
-            ->whereIn('user_id', function ($query) {
-                $query->select('model_id')
-                    ->from('model_has_roles')
-                    ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
-                    ->where('roles.name', 'reviewer');
-            })
-            ->update(['role' => 'reviewer']);
+        if (Schema::hasTable('model_has_roles')) {
+            DB::table('project_members')
+                ->where('role', 'developer')
+                ->whereIn('user_id', function ($query) {
+                    $query->select('model_id')
+                        ->from('model_has_roles')
+                        ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+                        ->where('roles.name', 'reviewer');
+                })
+                ->update(['role' => 'reviewer']);
+        }
 
         // Sisa developer -> Frontend
         DB::table('project_members')
