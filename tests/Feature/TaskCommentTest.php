@@ -8,7 +8,7 @@ use App\Models\TaskActivity;
 use App\Models\TaskComment;
 use App\Models\User;
 
-describe('Task Collaboration', function () {
+describe('Task Comments', function () {
     beforeEach(function () {
         [$this->admin, $this->pm, $this->developer] = createTestUsers();
         // Create an outsider user not in the project

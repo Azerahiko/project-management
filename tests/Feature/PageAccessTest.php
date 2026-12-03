@@ -16,7 +16,7 @@ it('guards placeholder pages with their related permissions', function () {
     $developer = User::factory()->create(['is_active' => true]);
     $developer->assignRole('developer');
 
-    $this->actingAs($developer)->get('/collaboration')->assertOk();
+    $this->actingAs($developer)->get('/chat')->assertOk();
     $this->actingAs($developer)->get('/calendar')->assertOk();
     $this->actingAs($developer)->get('/documents')->assertOk();
 

@@ -31,9 +31,9 @@ describe('Client Isolation', function () {
             ->assertStatus(403);
     });
 
-    it('403 client on collaboration', function () {
+    it('403 client on chat', function () {
         $this->actingAs($this->client)
-            ->get('/collaboration')
+            ->get('/chat')
             ->assertStatus(403);
     });
 

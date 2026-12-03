@@ -193,7 +193,7 @@ describe('Dashboard Controller', function () {
 
             $activities = $response->inertiaProps('recent_activities');
 
-            // Client should not see activities (no task-collaboration.view permission)
+            // Client should not see activities (no tasks.view permission)
             expect($activities)->toBeEmpty();
         });
 
@@ -241,7 +241,7 @@ describe('Dashboard Controller', function () {
 
             $activities = $response->inertiaProps('recent_activities');
 
-            // Reviewer has task-collaboration.view, should see activities
+            // Reviewer has tasks.view, should see activities
             expect($activities)->not()->toBeEmpty();
         });
     });
