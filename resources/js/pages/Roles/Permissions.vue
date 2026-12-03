@@ -83,7 +83,7 @@ const permissionLabels: Record<string, string> = {
     'projects.delete': 'Hapus Proyek',
     'projects.manage_members': 'Kelola Anggota Proyek',
     'tasks.view': 'Lihat Tugas',
-    'task-collaboration.view': 'Kolaborasi Tugas',
+    'chat.view': 'Obrolan Tim',
     'teams.view': 'Lihat Anggota Tim',
     'calendar.view': 'Lihat Jadwal & Kalender',
     'documents.view': 'Lihat & Kelola Dokumen',

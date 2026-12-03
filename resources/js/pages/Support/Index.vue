@@ -770,7 +770,7 @@ function submitSupportTicket(): void {
 
             <!-- Hub 4: Ruang Kolaborasi -->
             <Link
-                :href="'/collaboration'"
+                :href="'/chat'"
                 class="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-surface-200/80 bg-white p-5 shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:border-purple-500/40 hover:shadow-md dark:border-surface-800 dark:bg-surface-900 dark:hover:border-purple-500/40"
             >
                 <div class="flex items-start justify-between">
@@ -790,7 +790,7 @@ function submitSupportTicket(): void {
                         <h3
                             class="font-serif text-base font-semibold text-surface-950 dark:text-surface-50"
                         >
-                            Ruang Kolaborasi
+                            Obrolan Tim
                         </h3>
                         <ArrowUpRight
                             class="h-4 w-4 text-surface-400 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-purple-600"
@@ -799,8 +799,8 @@ function submitSupportTicket(): void {
                     <p
                         class="mt-1 text-xs leading-relaxed text-surface-500 dark:text-surface-400"
                     >
-                        Diskusi langsung tim pengembang, berbagi catatan, dan
-                        sinkronisasi kerja.
+                        Percakapan tim real-time untuk koordinasi harian,
+                        keputusan cepat, dan saling sebut.
                     </p>
                 </div>
             </Link>
@@ -1167,7 +1167,7 @@ function submitSupportTicket(): void {
                             <span
                                 class="block text-xs font-bold text-surface-900 dark:text-surface-100"
                             >
-                                Ruang Obrolan Kolaborasi
+                                Obrolan Tim
                             </span>
                             <span
                                 class="text-[11px] text-surface-500 dark:text-surface-400"
@@ -1176,7 +1176,7 @@ function submitSupportTicket(): void {
                             </span>
                         </div>
                         <Link
-                            :href="'/collaboration'"
+                            :href="'/chat'"
                             class="inline-flex items-center gap-1 rounded-xl bg-surface-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-black active:scale-95 dark:bg-white dark:text-surface-900 dark:hover:bg-surface-100"
                         >
                             <span>Masuk Chat</span>

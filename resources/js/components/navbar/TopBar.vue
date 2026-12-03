@@ -49,7 +49,7 @@ const pageTitle = computed(() => {
     if (p.startsWith('/announcements')) return 'Pengumuman Tim';
     if (p.startsWith('/roles')) return 'Role & Permissions';
     if (p.startsWith('/teams') || p.startsWith('/users')) return 'Anggota Tim';
-    if (p.startsWith('/collaboration')) return 'Papan Kolaborasi';
+    if (p.startsWith('/chat')) return 'Obrolan Tim';
     if (p.startsWith('/settings')) return 'Pengaturan Akun';
     return 'Ruang Kerja';
 });

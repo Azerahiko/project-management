@@ -413,3 +413,33 @@ export type DashboardProps = {
     recent_activities: RecentActivity[];
     project_progress: ProjectProgress[];
 };
+
+export interface ChatUser {
+    id: number;
+    name: string;
+    avatar: string | null;
+    initials: string;
+    role_label: string;
+}
+
+export interface ChatReplyPreview {
+    id: number;
+    body: string;
+    user_name: string;
+}
+
+export interface ChatMessage {
+    id: number;
+    user_id: number;
+    body: string;
+    mentions: number[];
+    created_at: string;
+    can_delete: boolean;
+    user: ChatUser;
+    reply_to: ChatReplyPreview | null;
+}
+
+export interface ChatResponse {
+    messages: ChatMessage[];
+    mentionable_users: ChatUser[];
+}
