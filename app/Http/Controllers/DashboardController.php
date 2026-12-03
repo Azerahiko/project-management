@@ -10,6 +10,7 @@ use App\Http\Resources\TaskResource;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\TaskActivity;
+use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Inertia\Inertia;
@@ -80,7 +81,7 @@ class DashboardController extends Controller
             ));
 
         // Recent activities (10 latest, filtered by accessible projects)
-        $recentActivities = $user->can('task-collaboration.view')
+        $recentActivities = $user->can(Permissions::TASKS_VIEW)
             ? TaskActivity::whereHas('task.project', function ($q) use ($user) {
                 $q->accessibleBy($user);
             })

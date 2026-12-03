@@ -32,7 +32,7 @@ class Permissions
 
     public const TASK_COMMENTS_DELETE = 'task-comments.delete';
 
-    public const TASK_COLLABORATION_VIEW = 'task-collaboration.view';
+    public const CHAT_VIEW = 'chat.view';
 
     public const TEAMS_VIEW = 'teams.view';
 
@@ -81,7 +81,7 @@ class Permissions
                 self::TASK_COMMENTS_CREATE => 'Task Comments Create',
                 self::TASK_COMMENTS_UPDATE => 'Task Comments Update',
                 self::TASK_COMMENTS_DELETE => 'Task Comments Delete',
-                self::TASK_COLLABORATION_VIEW => 'Task Collaboration View',
+                self::CHAT_VIEW => 'Chat View',
                 self::TEAMS_VIEW => 'Teams View',
                 self::CALENDAR_VIEW => 'Calendar View',
                 self::DOCUMENTS_VIEW => 'Documents View',
@@ -141,7 +141,7 @@ class Permissions
                 self::TASK_COMMENTS_CREATE,
                 self::TASK_COMMENTS_UPDATE,
                 self::TASK_COMMENTS_DELETE,
-                self::TASK_COLLABORATION_VIEW,
+                self::CHAT_VIEW,
                 self::TEAMS_VIEW,
                 self::CALENDAR_VIEW,
                 self::DOCUMENTS_VIEW,
@@ -159,7 +159,7 @@ class Permissions
                 self::TASK_COMMENTS_CREATE,
                 self::TASK_COMMENTS_UPDATE,
                 self::TASK_COMMENTS_DELETE,
-                self::TASK_COLLABORATION_VIEW,
+                self::CHAT_VIEW,
                 self::CALENDAR_VIEW,
                 self::DOCUMENTS_VIEW,
                 self::SETTINGS_VIEW,
@@ -174,7 +174,7 @@ class Permissions
                 self::TASK_COMMENTS_CREATE,
                 self::TASK_COMMENTS_UPDATE,
                 self::TASK_COMMENTS_DELETE,
-                self::TASK_COLLABORATION_VIEW,
+                self::CHAT_VIEW,
                 self::CALENDAR_VIEW,
                 self::DOCUMENTS_VIEW,
                 self::SETTINGS_VIEW,

@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
+use App\Models\ChatMessage;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\TaskActivity;
@@ -89,7 +90,166 @@ class DummyDataSeeder extends Seeder
             );
         }
 
+        $this->seedGlobalChat();
+
         $this->command?->info('18 dummy task dengan timeline & komentar alur kerja telah dibuat.');
+    }
+
+    /**
+     * Seed 12 pesan Global Chat tahun 2026. Idempoten: firstOrCreate + stamp().
+     */
+    private function seedGlobalChat(): void
+    {
+        $emails = [
+            'budi' => 'pm@example.com',
+            'dewi' => 'reviewer@example.com',
+            'agus' => 'reviewer2@example.com',
+            'rina' => 'frontend@example.com',
+            'dimas' => 'backend@example.com',
+            'andi' => 'developer@example.com',
+            'fani' => 'uiux@example.com',
+            'admin' => 'admin@example.com',
+        ];
+
+        $users = [];
+
+        foreach ($emails as $key => $email) {
+            $users[$key] = User::where('email', $email)->first();
+        }
+
+        if (in_array(null, $users, true)) {
+            $this->command?->warn('Beberapa user tidak ditemukan untuk seeding Global Chat.');
+
+            return;
+        }
+
+        $stamp = function (ChatMessage $message, Carbon $at): void {
+            $message->forceFill([
+                'created_at' => $at,
+                'updated_at' => $at,
+            ])->saveQuietly();
+        };
+
+        $messages = [
+            [
+                'author' => 'budi',
+                'at' => '2026-12-01 09:00',
+                'body' => 'Selamat pagi tim. Sprint Q1 2026 resmi dimulai. Fokus kita minggu ini: checkout, stok, dan performa katalog.',
+                'reply_to' => null,
+                'mentions' => ['rina', 'dimas'],
+            ],
+            [
+                'author' => 'rina',
+                'at' => '2026-12-01 09:12',
+                'body' => 'Pagi Budi. Komponen checkout sudah aku siapkan, tinggal integrasi validasi stok.',
+                'reply_to' => 1,
+                'mentions' => ['dimas'],
+            ],
+            [
+                'author' => 'dimas',
+                'at' => '2026-12-01 09:18',
+                'body' => 'Endpoint stok sudah tersedia di /api/stock/availability. Aku kirim contoh payload di dokumentasi.',
+                'reply_to' => 2,
+                'mentions' => ['rina'],
+            ],
+            [
+                'author' => 'dewi',
+                'at' => '2026-12-01 10:05',
+                'body' => 'Aku mulai review alur checkout hari ini. Tolong pastikan state error dan loading sudah tercover.',
+                'reply_to' => 1,
+                'mentions' => ['rina', 'dimas'],
+            ],
+            [
+                'author' => 'fani',
+                'at' => '2026-12-01 10:22',
+                'body' => 'Untuk halaman katalog, aku sudah update spacing dan empty state. Mockup terbaru ada di Figma tim.',
+                'reply_to' => null,
+                'mentions' => [],
+            ],
+            [
+                'author' => 'budi',
+                'at' => '2026-12-01 13:40',
+                'body' => 'Terima kasih Fani. Tolong tambahkan catatan perubahan di deskripsi tugas agar reviewer tahu konteksnya.',
+                'reply_to' => 5,
+                'mentions' => ['fani'],
+            ],
+            [
+                'author' => 'andi',
+                'at' => '2026-12-02 08:50',
+                'body' => 'Aku bantu cek query katalog yang lambat kemarin. Setelah analisis, indeks komposit perlu ditambah di product_id, created_at.',
+                'reply_to' => null,
+                'mentions' => ['dimas'],
+            ],
+            [
+                'author' => 'dimas',
+                'at' => '2026-12-02 09:05',
+                'body' => 'Setuju. Aku tambahkan migrasi indeksnya sore ini, lalu ukur ulang response time.',
+                'reply_to' => 7,
+                'mentions' => ['andi'],
+            ],
+            [
+                'author' => 'dewi',
+                'at' => '2026-12-02 09:30',
+                'body' => 'Setelah indeks terpasang, kirim angka before/after ke thread ini. Aku butuh untuk checklist rilis.',
+                'reply_to' => 8,
+                'mentions' => ['dimas', 'andi'],
+            ],
+            [
+                'author' => 'rina',
+                'at' => '2026-12-03 08:45',
+                'body' => 'Pagi, aku lanjut QA checkout. Ada satu kasus: tombol bayar tetap aktif saat stok habis. Aku buat tugas baru ya.',
+                'reply_to' => null,
+                'mentions' => ['budi', 'dewi'],
+            ],
+            [
+                'author' => 'budi',
+                'at' => '2026-12-03 08:52',
+                'body' => 'Baik, assign ke Dimas untuk validasi backend, Rina untuk disable tombol di frontend. Dewi tolong review setelah fix.',
+                'reply_to' => 10,
+                'mentions' => ['dimas', 'rina', 'dewi'],
+            ],
+            [
+                'author' => 'dewi',
+                'at' => '2026-12-03 09:10',
+                'body' => 'Siap. Aku tunggu PR-nya, nanti aku review bersamaan dengan checklist performa.',
+                'reply_to' => 11,
+                'mentions' => ['budi'],
+            ],
+        ];
+
+        $created = [];
+
+        foreach ($messages as $index => $data) {
+            $author = $users[$data['author']];
+
+            $replyToMessage = $data['reply_to'] === null
+                ? null
+                : ($created[$data['reply_to'] - 1] ?? null);
+
+            $replyToId = $replyToMessage?->id;
+
+            $mentionIds = array_map(
+                fn (string $key): int => $users[$key]->id,
+                $data['mentions']
+            );
+
+            $message = ChatMessage::firstOrCreate(
+                [
+                    'user_id' => $author->id,
+                    'body' => $data['body'],
+                ],
+                [
+                    'reply_to_id' => $replyToId,
+                    'mentions' => $mentionIds,
+                ]
+            );
+
+            $stamp($message, Carbon::parse($data['at']));
+
+            $created[$index] = $message;
+        }
+
+        $this->command?->info('12 pesan Global Chat tahun 2026 telah dibuat.');
     }
 
     /**

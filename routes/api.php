@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\Api\CollaborationController;
+use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\ProjectCommentController;
 use App\Http\Controllers\Api\ProjectController;
@@ -52,6 +52,14 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::put('comments/{comment}', [TaskCommentController::class, 'update'])->middleware('can:task-comments.update', 'token.ability:tasks:write');
         Route::delete('comments/{comment}', [TaskCommentController::class, 'destroy'])->middleware('can:task-comments.delete', 'token.ability:tasks:write');
 
+        // Global chat
+        Route::post('chat', [ChatController::class, 'store'])
+            ->middleware(['can:chat.view', 'token.ability:tasks:write'])
+            ->name('api.chat.store');
+        Route::delete('chat/{message}', [ChatController::class, 'destroy'])
+            ->middleware(['can:chat.view', 'token.ability:tasks:write'])
+            ->name('api.chat.destroy');
+
         // Reviewer decision endpoint
         Route::post('tasks/{task}/review', [TaskController::class, 'review'])->middleware('can:review,task', 'token.ability:tasks:write');
 
@@ -63,12 +71,6 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::post('projects/{project}/comments', [ProjectCommentController::class, 'store'])->middleware(['can:projects.view', 'token.ability:projects:write']);
         Route::put('project-comments/{comment}', [ProjectCommentController::class, 'update'])->middleware(['can:projects.view', 'token.ability:projects:write']);
         Route::delete('project-comments/{comment}', [ProjectCommentController::class, 'destroy'])->middleware(['can:projects.view', 'token.ability:projects:write']);
-
-        // Collaboration threads
-        Route::post('collaboration/threads', [CollaborationController::class, 'store'])->middleware(['can:task-collaboration.view', 'token.ability:tasks:write']);
-        Route::post('collaboration/threads/{thread}/replies', [CollaborationController::class, 'reply'])->middleware(['can:task-collaboration.view', 'token.ability:tasks:write']);
-        Route::delete('collaboration/threads/{thread}', [CollaborationController::class, 'destroy'])->middleware(['can:task-collaboration.view', 'token.ability:tasks:write']);
-        Route::delete('collaboration/replies/{reply}', [CollaborationController::class, 'destroy'])->middleware(['can:task-collaboration.view', 'token.ability:tasks:write']);
 
         // Project files
         Route::post('projects/{project}/files', [ProjectFileController::class, 'store'])
@@ -100,6 +102,11 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('tasks', [TaskController::class, 'index'])->middleware('can:tasks.view', 'token.ability:tasks:read');
     Route::get('tasks/{task}', [TaskController::class, 'show'])->middleware('can:tasks.view', 'token.ability:tasks:read');
 
+    // Global chat (read-only)
+    Route::get('chat', [ChatController::class, 'index'])
+        ->middleware(['can:chat.view', 'token.ability:tasks:read'])
+        ->name('api.chat.index');
+
     // Task assignees
     Route::get('projects/{project}/assignees', [TaskController::class, 'assignees'])->middleware('can:projects.view', 'token.ability:projects:read');
 
@@ -111,7 +118,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         ->middleware(['can:projects.view', 'token.ability:projects:read']);
 
     // Task comments (read-only)
-    Route::middleware(['can:tasks.view', 'can:task-collaboration.view', 'token.ability:tasks:read'])->group(function () {
+    Route::middleware(['can:tasks.view', 'can:chat.view', 'token.ability:tasks:read'])->group(function () {
         Route::get('tasks/{task}/comments', [TaskCommentController::class, 'index']);
 
         // Task activities
@@ -120,9 +127,6 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     // Project comments (read-only)
     Route::get('projects/{project}/comments', [ProjectCommentController::class, 'index'])->middleware(['can:projects.view', 'token.ability:projects:read']);
-
-    // Collaboration threads (read-only)
-    Route::get('collaboration/threads', [CollaborationController::class, 'index'])->middleware(['can:task-collaboration.view', 'token.ability:tasks:read']);
 
     // Soft delete restore routes (trash)
     Route::middleware(['auth:sanctum'])->group(function () {

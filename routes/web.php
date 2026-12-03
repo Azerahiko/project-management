@@ -190,7 +190,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('can:projects.view');
     Route::get('/announcements', [AnnouncementController::class, 'index'])
         ->name('announcements.index')
-        ->middleware('can:task-collaboration.view');
+        ->middleware('can:chat.view');
     Route::post('/announcements', [AnnouncementController::class, 'store'])
         ->name('announcements.store')
         ->middleware('can:teams.view');
@@ -200,9 +200,9 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/announcements/{announcement}', [AnnouncementController::class, 'destroy'])
         ->name('announcements.destroy')
         ->middleware('can:teams.view');
-    Route::get('/collaboration', [WorkspaceOverviewController::class, 'collaboration'])
-        ->name('collaboration')
-        ->middleware('can:task-collaboration.view');
+    Route::get('/chat', [WorkspaceOverviewController::class, 'chat'])
+        ->name('chat')
+        ->middleware('can:chat.view');
     Route::get('/teams', [WorkspaceOverviewController::class, 'teams'])
         ->name('teams')
         ->middleware('can:teams.view');
