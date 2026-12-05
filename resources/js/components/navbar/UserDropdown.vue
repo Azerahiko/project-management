@@ -149,16 +149,6 @@ onUnmounted(() => {
                 type="button"
                 role="menuitem"
                 class="dropdown-item w-full justify-start"
-                @click="router.visit('/support')"
-            >
-                <component :is="getIcon('LifeBuoy')" class="h-4 w-4" />
-                Pusat Bantuan
-            </button>
-
-            <button
-                type="button"
-                role="menuitem"
-                class="dropdown-item w-full justify-start"
                 @click="router.visit(settings.url())"
             >
                 <component :is="getIcon('Settings')" class="h-4 w-4" />

@@ -503,11 +503,6 @@ const shortcuts = [
         label: 'Integrasi API',
         description: 'Membuka pusat integrasi dan webhook.',
     },
-    {
-        keys: ['G', 'H'],
-        label: 'Pusat bantuan',
-        description: 'Membuka halaman dukungan dan panduan.',
-    },
 ];
 
 const faqs = [
@@ -1744,33 +1739,6 @@ onMounted(() => {
                             </div>
                         </div>
 
-                        <div
-                            class="flex flex-col gap-3 rounded-2xl border border-surface-200/80 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-surface-800"
-                        >
-                            <div>
-                                <p
-                                    class="text-xs font-semibold text-surface-800 dark:text-surface-200"
-                                >
-                                    Butuh bantuan lebih lanjut?
-                                </p>
-                                <p
-                                    class="text-[11px] text-surface-500 dark:text-surface-400"
-                                >
-                                    Pusat bantuan menyediakan panduan lengkap
-                                    dan informasi kontak tim.
-                                </p>
-                            </div>
-                            <a
-                                href="/support"
-                                class="btn btn-secondary btn-sm shrink-0"
-                            >
-                                <component
-                                    :is="getIcon('LifeBuoy')"
-                                    class="h-3.5 w-3.5"
-                                />
-                                Buka Pusat Bantuan
-                            </a>
-                        </div>
                     </div>
                 </div>
             </main>

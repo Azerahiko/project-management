@@ -36,7 +36,6 @@ interface SidebarItem {
     badgeLabel?: string;
     isComingSoon?: boolean;
     comingSoonDesc?: string;
-    isSupport?: boolean;
 }
 
 interface MenuSection {
