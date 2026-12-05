@@ -10,7 +10,7 @@ defineOptions({ layout: AuthLayout });
 const form = useForm({
     email: '',
     password: '',
-    remember: true,
+    remember: false,
 });
 
 const showPassword = ref(false);
