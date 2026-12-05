@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
 import settingsRoutes from '@/routes/settings';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -22,6 +22,7 @@ interface AccountInfo {
     two_factor_enabled: boolean;
     member_since: string | null;
     roles: string[];
+    avatar_url: string | null;
 }
 
 interface NotificationOption {
@@ -164,6 +165,98 @@ const formattedMemberSince = computed(() => {
 });
 
 // Profile fields (name, email) are read-only; changes must go through /users/{id}
+
+/* ------------------------------------------------------------------ */
+/* Profile avatar                                                      */
+/* ------------------------------------------------------------------ */
+const avatarInput = ref<HTMLInputElement | null>(null);
+const avatarPreview = ref<string | null>(null);
+const avatarForm = useForm<{ avatar: File | null }>({ avatar: null });
+const deleteAvatarForm = useForm({});
+const currentAvatar = computed(
+    () => props.account.avatar_url ?? user.value?.avatar ?? null,
+);
+const hasAvatar = computed(() => Boolean(currentAvatar.value));
+const avatarButtonLabel = computed(() =>
+    hasAvatar.value ? 'Ganti Foto' : 'Unggah Foto',
+);
+
+function releaseAvatarPreview(): void {
+    if (avatarPreview.value) {
+        URL.revokeObjectURL(avatarPreview.value);
+    }
+    avatarPreview.value = null;
+}
+
+function chooseAvatar(): void {
+    avatarInput.value?.click();
+}
+
+function onAvatarSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    releaseAvatarPreview();
+    const file = input.files?.[0] ?? null;
+    avatarForm.avatar = file;
+    if (file) {
+        avatarPreview.value = URL.createObjectURL(file);
+    }
+}
+
+function cancelAvatarSelection(): void {
+    avatarForm.reset('avatar');
+    releaseAvatarPreview();
+    avatarPreview.value = null;
+}
+
+function submitAvatar(): void {
+    if (!avatarForm.avatar) {
+        return;
+    }
+    avatarForm.post(settingsRoutes.avatar.store.url(), {
+        preserveScroll: true,
+        onSuccess: () => {
+            cancelAvatarSelection();
+            toast.success(
+                'Foto Profil Diperbarui',
+                'Foto profil berhasil diunggah.',
+            );
+        },
+        onError: () => {
+            toast.error(
+                'Gagal Mengunggah',
+                'Foto profil gagal diunggah. Coba lagi.',
+            );
+        },
+    });
+}
+
+function removeAvatar(): void {
+    if (
+        !window.confirm(
+            'Hapus foto profil? Tindakan ini tidak dapat dibatalkan.',
+        )
+    ) {
+        return;
+    }
+    deleteAvatarForm.delete(settingsRoutes.avatar.destroy.url(), {
+        preserveScroll: true,
+        onSuccess: () => {
+            cancelAvatarSelection();
+            toast.success(
+                'Foto Profil Dihapus',
+                'Foto profil berhasil dihapus.',
+            );
+        },
+        onError: () => {
+            toast.error(
+                'Gagal Menghapus',
+                'Foto profil gagal dihapus. Coba lagi.',
+            );
+        },
+    });
+}
+
+onUnmounted(releaseAvatarPreview);
 
 /* ------------------------------------------------------------------ */
 /* Appearance                                                          */
@@ -858,7 +951,7 @@ onMounted(() => {
                             class="flex flex-col gap-4 rounded-2xl border border-surface-200/80 bg-surface-50/50 p-5 sm:flex-row sm:items-center dark:border-surface-800 dark:bg-surface-950/30"
                         >
                             <Avatar
-                                :src="user?.avatar"
+                                :src="avatarPreview ?? currentAvatar"
                                 :initials="user?.initials"
                                 :alt="account.name"
                                 size="lg"
@@ -908,6 +1001,106 @@ onMounted(() => {
                                     </span>
                                 </div>
                             </div>
+                        </div>
+
+                        <div
+                            class="rounded-2xl border border-surface-200/80 bg-white p-4 dark:border-surface-800 dark:bg-surface-900"
+                        >
+                            <div
+                                class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                            >
+                                <div class="min-w-0">
+                                    <p
+                                        class="text-xs font-semibold text-surface-900 dark:text-surface-100"
+                                    >
+                                        Foto Profil
+                                    </p>
+                                    <p
+                                        class="mt-0.5 text-xs leading-relaxed text-surface-500 dark:text-surface-400"
+                                    >
+                                        Unggah JPG, PNG, atau WebP. Ukuran
+                                        maksimal 2 MB. Tanpa foto, avatar
+                                        memakai inisial nama.
+                                    </p>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        @click="chooseAvatar"
+                                    >
+                                        <component
+                                            :is="getIcon('User')"
+                                            class="h-3.5 w-3.5"
+                                        />
+                                        {{ avatarButtonLabel }}
+                                    </Button>
+                                    <Button
+                                        v-if="avatarForm.avatar"
+                                        type="button"
+                                        size="sm"
+                                        :loading="avatarForm.processing"
+                                        @click="submitAvatar"
+                                    >
+                                        <component
+                                            :is="getIcon('Save')"
+                                            class="h-3.5 w-3.5"
+                                        />
+                                        Simpan Foto
+                                    </Button>
+                                    <Button
+                                        v-if="avatarForm.avatar"
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        :disabled="avatarForm.processing"
+                                        @click="cancelAvatarSelection"
+                                    >
+                                        <component
+                                            :is="getIcon('X')"
+                                            class="h-3.5 w-3.5"
+                                        />
+                                        Batal
+                                    </Button>
+                                    <Button
+                                        v-if="hasAvatar"
+                                        type="button"
+                                        variant="destructive"
+                                        size="sm"
+                                        :loading="deleteAvatarForm.processing"
+                                        @click="removeAvatar"
+                                    >
+                                        <component
+                                            :is="getIcon('Trash2')"
+                                            class="h-3.5 w-3.5"
+                                        />
+                                        Hapus Foto
+                                    </Button>
+                                </div>
+                            </div>
+
+                            <input
+                                ref="avatarInput"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                class="hidden"
+                                @change="onAvatarSelected"
+                            />
+
+                            <p
+                                v-if="avatarForm.errors.avatar"
+                                class="form-error mt-2"
+                                role="alert"
+                            >
+                                {{ avatarForm.errors.avatar }}
+                            </p>
+                            <p
+                                v-else-if="avatarForm.avatar"
+                                class="mt-2 text-xs text-surface-500 dark:text-surface-400"
+                            >
+                                Pratinjau: {{ avatarForm.avatar.name }}
+                            </p>
                         </div>
 
                         <div class="space-y-5">
@@ -1023,10 +1216,12 @@ onMounted(() => {
                                 <p
                                     class="mt-0.5 text-primary-800/90 dark:text-primary-300/80"
                                 >
-                                    Foto profil menggunakan inisial nama Anda.
-                                    Perubahan peran pengguna hanya dapat
-                                    dilakukan oleh administrator melalui halaman
-                                    Role & Hak Akses.
+                                    Foto profil dapat diunggah (JPG, PNG, WebP,
+                                    maksimal 2 MB) atau dihapus untuk kembali
+                                    memakai inisial nama. Perubahan peran
+                                    pengguna hanya dapat dilakukan oleh
+                                    administrator melalui halaman Role & Hak
+                                    Akses.
                                 </p>
                             </div>
                         </div>
