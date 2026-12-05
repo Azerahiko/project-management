@@ -6,6 +6,7 @@ use App\Models\ChatMessage;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 beforeEach(function () {
@@ -150,6 +151,29 @@ it('allows a developer to post a message', function () {
 
     $message = ChatMessage::latest('id')->first();
     expect($message->mentions)->toBe([]);
+});
+
+it('does not create notifications when posting a normal message', function () {
+    expect(DB::table('notifications')->count())->toBe(0);
+
+    $this->actingAs($this->developer)
+        ->postJson('/api/chat', ['body' => 'Halo tim'])
+        ->assertCreated();
+
+    expect(DB::table('notifications')->count())->toBe(0);
+});
+
+it('does not create notifications when posting a message with mention_ids', function () {
+    expect(DB::table('notifications')->count())->toBe(0);
+
+    $this->actingAs($this->developer)
+        ->postJson('/api/chat', [
+            'body' => 'Halo @Dev',
+            'mention_ids' => [$this->developer->id, $this->pm->id],
+        ])
+        ->assertCreated();
+
+    expect(DB::table('notifications')->count())->toBe(0);
 });
 
 it('filters client ids out of mention_ids', function () {

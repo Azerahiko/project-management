@@ -190,9 +190,6 @@ async function sendMessage(): Promise<void> {
         messages.value = [...messages.value, response.data.message];
         resetComposer();
 
-        const { success } = useToast();
-        success('Pesan terkirim');
-
         await nextTick();
         scrollToBottom(true);
     } catch {
