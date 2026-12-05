@@ -641,7 +641,7 @@ onUnmounted(() => {
                     <div v-else class="w-8 shrink-0"></div>
 
                     <div
-                        class="flex min-w-0 max-w-[75%] flex-col"
+                        class="flex max-w-[75%] min-w-0 flex-col"
                         :class="
                             isOwnMessage(row.message)
                                 ? 'items-end'
@@ -685,9 +685,7 @@ onUnmounted(() => {
                             "
                         >
                             <span
-                                v-for="(segment, s) in segmentsFor(
-                                    row.message,
-                                )"
+                                v-for="(segment, s) in segmentsFor(row.message)"
                                 :key="s"
                                 :class="segmentClass(segment, row.message)"
                             >
@@ -758,7 +756,11 @@ onUnmounted(() => {
                 @click="scrollToBottom(true)"
             >
                 <ArrowDown class="h-3.5 w-3.5" />
-                {{ newMessagesBelow > 0 ? `${newMessagesBelow} pesan baru` : 'Pesan baru' }}
+                {{
+                    newMessagesBelow > 0
+                        ? `${newMessagesBelow} pesan baru`
+                        : 'Pesan baru'
+                }}
             </button>
 
             <!-- popover mention -->
