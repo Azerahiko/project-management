@@ -419,7 +419,6 @@ export interface ChatUser {
     name: string;
     avatar: string | null;
     initials: string;
-    role_label: string;
 }
 
 export interface ChatReplyPreview {
@@ -434,6 +433,8 @@ export interface ChatMessage {
     body: string;
     mentions: number[];
     created_at: string;
+    edited_at: string | null;
+    can_edit: boolean;
     can_delete: boolean;
     user: ChatUser;
     reply_to: ChatReplyPreview | null;

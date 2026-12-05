@@ -790,7 +790,7 @@ function submitSupportTicket(): void {
                         <h3
                             class="font-serif text-base font-semibold text-surface-950 dark:text-surface-50"
                         >
-                            Obrolan Tim
+                            Global Chat
                         </h3>
                         <ArrowUpRight
                             class="h-4 w-4 text-surface-400 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-purple-600"
@@ -1167,7 +1167,7 @@ function submitSupportTicket(): void {
                             <span
                                 class="block text-xs font-bold text-surface-900 dark:text-surface-100"
                             >
-                                Obrolan Tim
+                                Global Chat
                             </span>
                             <span
                                 class="text-[11px] text-surface-500 dark:text-surface-400"

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import {
-    ChevronDown,
-    ChevronUp,
+    ArrowDown,
     MessageSquare,
+    Pencil,
     Reply,
     Send,
     Trash2,
@@ -21,13 +21,17 @@ const props = defineProps<{ mentionableUsers: ChatUser[] }>();
 
 const POLL_INTERVAL_MS = 4000;
 const GROUP_WINDOW_MS = 3 * 60 * 1000;
+const NEAR_BOTTOM_PX = 80;
+const COMPOSER_MAX_HEIGHT_PX = 128;
 
 const messages = ref<ChatMessage[]>([]);
 const loading = ref(true);
 const loadError = ref<string | null>(null);
 const sending = ref(false);
+const savingEdit = ref(false);
 const draft = ref('');
 const replyTarget = ref<ChatMessage | null>(null);
+const editTarget = ref<ChatMessage | null>(null);
 const deleteTarget = ref<ChatMessage | null>(null);
 const deleteOpen = ref(false);
 const deleting = ref(false);
@@ -38,6 +42,8 @@ const mentionOpen = ref(false);
 const mentionQuery = ref('');
 const mentionStart = ref(0);
 const mentionIndex = ref(0);
+const showJumpButton = ref(false);
+const newMessagesBelow = ref(0);
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let pollInFlight = false;
@@ -53,13 +59,15 @@ const currentUserId = computed<number | null>(
     () => page.props.auth?.user?.id ?? null,
 );
 
-const lastMessageId = computed(() =>
+const isEditing = computed<boolean>(() => editTarget.value !== null);
+
+const lastMessageId = computed<number>(() =>
     messages.value.length
         ? Math.max(...messages.value.map((message) => message.id))
         : 0,
 );
 
-const filteredMentionUsers = computed(() => {
+const filteredMentionUsers = computed<ChatUser[]>(() => {
     const query = mentionQuery.value.toLowerCase();
 
     return props.mentionableUsers
@@ -99,6 +107,10 @@ const chatRows = computed(() => {
     return rows;
 });
 
+function isOwnMessage(message: ChatMessage): boolean {
+    return message.user_id === currentUserId.value;
+}
+
 async function fetchMessages(): Promise<void> {
     loading.value = true;
     loadError.value = null;
@@ -106,14 +118,16 @@ async function fetchMessages(): Promise<void> {
     try {
         const response = await api.get<ChatResponse>('/chat');
         messages.value = response.data.messages;
-        scrollToBottom();
     } catch {
         loadError.value = 'Gagal memuat pesan.';
-        const { error: toastError } = useToast();
-        toastError('Gagal memuat pesan', 'Coba lagi nanti.');
+        const { error } = useToast();
+        error('Gagal memuat pesan', 'Coba lagi nanti.');
     } finally {
         loading.value = false;
     }
+
+    await nextTick();
+    scrollToBottom();
 }
 
 async function pollMessages(): Promise<void> {
@@ -134,14 +148,29 @@ async function pollMessages(): Promise<void> {
         });
 
         const incoming = response.data.messages;
-        if (incoming.length) {
-            messages.value = [...messages.value, ...incoming];
+        if (!incoming.length) return;
+
+        const shouldStickToBottom = isNearBottom();
+        messages.value = [...messages.value, ...incoming];
+
+        if (shouldStickToBottom) {
+            await nextTick();
+            scrollToBottom();
+        } else {
+            newMessagesBelow.value += incoming.length;
+            showJumpButton.value = true;
         }
     } catch {
         // diam: tidak ada toast saat polling gagal
     } finally {
         pollInFlight = false;
     }
+}
+
+function mentionIdsFromDraft(body: string): number[] {
+    return appliedMentions.value
+        .filter((user) => body.includes('@' + user.name))
+        .map((user) => user.id);
 }
 
 async function sendMessage(): Promise<void> {
@@ -152,31 +181,119 @@ async function sendMessage(): Promise<void> {
     sending.value = true;
 
     try {
-        const mentionIds = appliedMentions.value
-            .filter((user) => body.includes('@' + user.name))
-            .map((user) => user.id);
-
         const response = await api.post<{ message: ChatMessage }>('/chat', {
             body,
             reply_to_id: replyTarget.value?.id ?? null,
-            mention_ids: mentionIds,
+            mention_ids: mentionIdsFromDraft(body),
         });
 
-        const message = response.data.message as ChatMessage;
-        messages.value = [...messages.value, message];
-
-        draft.value = '';
-        replyTarget.value = null;
-        appliedMentions.value = [];
-        mentionOpen.value = false;
+        messages.value = [...messages.value, response.data.message];
+        resetComposer();
 
         const { success } = useToast();
         success('Pesan terkirim');
+
+        await nextTick();
+        scrollToBottom(true);
+    } catch {
+        const { error } = useToast();
+        error('Gagal mengirim pesan', 'Coba lagi.');
     } finally {
         sending.value = false;
     }
+}
 
-    scrollToBottom();
+function submitComposer(): void {
+    if (isEditing.value) {
+        void saveEdit();
+        return;
+    }
+
+    void sendMessage();
+}
+
+function startEdit(message: ChatMessage): void {
+    if (!message.can_edit) return;
+
+    editTarget.value = message;
+    replyTarget.value = null;
+    draft.value = message.body;
+    appliedMentions.value = props.mentionableUsers.filter((user) =>
+        message.mentions.includes(user.id),
+    );
+    mentionOpen.value = false;
+
+    void nextTick(() => {
+        autoGrowComposer();
+        const textarea = composer.value;
+        if (!textarea) return;
+        textarea.focus();
+        const end = textarea.value.length;
+        textarea.setSelectionRange(end, end);
+    });
+}
+
+function cancelEdit(): void {
+    editTarget.value = null;
+    resetComposer();
+}
+
+async function saveEdit(): Promise<void> {
+    const target = editTarget.value;
+    const body = draft.value.trim();
+
+    if (!target || !body || savingEdit.value) return;
+
+    savingEdit.value = true;
+
+    try {
+        const response = await api.patch<{ message: ChatMessage }>(
+            `/chat/${target.id}`,
+            {
+                body,
+                mention_ids: mentionIdsFromDraft(body),
+            },
+        );
+
+        const updated = response.data.message;
+        messages.value = messages.value.map((message) =>
+            message.id === updated.id ? updated : message,
+        );
+
+        editTarget.value = null;
+        resetComposer();
+
+        const { success } = useToast();
+        success('Pesan diperbarui');
+    } catch {
+        const { error } = useToast();
+        error('Gagal menyimpan perubahan', 'Coba lagi.');
+    } finally {
+        savingEdit.value = false;
+    }
+}
+
+function resetComposer(): void {
+    draft.value = '';
+    replyTarget.value = null;
+    appliedMentions.value = [];
+    mentionOpen.value = false;
+
+    if (composer.value) {
+        composer.value.style.height = 'auto';
+    }
+}
+
+function startReply(message: ChatMessage): void {
+    editTarget.value = null;
+    resetComposer();
+    replyTarget.value = message;
+
+    void nextTick(() => composer.value?.focus());
+}
+
+function cancelReply(): void {
+    replyTarget.value = null;
 }
 
 function handleComposerInput(event: Event): void {
@@ -191,13 +308,22 @@ function handleComposerInput(event: Event): void {
         mentionOpen.value = true;
         mentionQuery.value = match[1];
         mentionStart.value = caret - match[1].length - 1;
+        mentionIndex.value = 0;
     } else {
         mentionOpen.value = false;
     }
+
+    autoGrowComposer();
 }
 
 function handleComposerKeydown(event: KeyboardEvent): void {
     const options = filteredMentionUsers.value;
+
+    if (mentionOpen.value && event.key === 'Escape') {
+        event.preventDefault();
+        mentionOpen.value = false;
+        return;
+    }
 
     if (mentionOpen.value && options.length) {
         if (event.key === 'ArrowDown') {
@@ -210,46 +336,95 @@ function handleComposerKeydown(event: KeyboardEvent): void {
         } else if (event.key === 'Enter' || event.key === 'Tab') {
             event.preventDefault();
             selectMention(options[mentionIndex.value]);
-        } else if (event.key === 'Escape') {
-            event.preventDefault();
-            mentionOpen.value = false;
         }
 
         return;
     }
 
+    if (event.key === 'Escape') {
+        if (isEditing.value) {
+            event.preventDefault();
+            cancelEdit();
+            return;
+        }
+
+        if (replyTarget.value) {
+            event.preventDefault();
+            cancelReply();
+            return;
+        }
+    }
+
     if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
-        sendMessage();
+        submitComposer();
     }
 }
 
 function selectMention(user: ChatUser): void {
-    if (!composer.value) return;
-
-    const value = composer.value.value;
-    const caret = composer.value.selectionStart ?? 0;
-    const start = mentionStart.value;
+    const textarea = composer.value;
+    const value = draft.value;
+    const caret = textarea?.selectionStart ?? value.length;
+    const before = value.slice(0, caret);
+    const match = before.match(/(?:^|\s)@([\p{L}\p{N}._-]*)$/u);
+    const start = match ? caret - match[1].length - 1 : mentionStart.value;
     const replacement = `@${user.name} `;
+    const nextValue = value.slice(0, start) + replacement + value.slice(caret);
 
-    composer.value.value =
-        value.slice(0, start) + replacement + value.slice(caret);
-    composer.value.focus();
-    composer.value.setSelectionRange(
-        start + replacement.length,
-        start + replacement.length,
-    );
-
+    draft.value = nextValue;
     mentionOpen.value = false;
 
-    if (!appliedMentions.value.some((u) => u.id === user.id)) {
+    if (!appliedMentions.value.some((item) => item.id === user.id)) {
         appliedMentions.value = [...appliedMentions.value, user];
     }
+
+    const nextCaret = start + replacement.length;
+
+    void nextTick(() => {
+        autoGrowComposer();
+        const element = composer.value;
+        if (!element) return;
+        element.focus();
+        element.setSelectionRange(nextCaret, nextCaret);
+    });
 }
 
-function scrollToBottom(): void {
-    if (!stream.value) return;
-    stream.value.scrollTop = stream.value.scrollHeight;
+function autoGrowComposer(): void {
+    const element = composer.value;
+    if (!element) return;
+
+    element.style.height = 'auto';
+    element.style.height = `${Math.min(element.scrollHeight, COMPOSER_MAX_HEIGHT_PX)}px`;
+}
+
+function isNearBottom(): boolean {
+    const element = stream.value;
+    if (!element) return true;
+
+    return (
+        element.scrollHeight - element.scrollTop - element.clientHeight <=
+        NEAR_BOTTOM_PX
+    );
+}
+
+function scrollToBottom(smooth = false): void {
+    const element = stream.value;
+    if (!element) return;
+
+    element.scrollTo({
+        top: element.scrollHeight,
+        behavior: smooth ? 'smooth' : 'auto',
+    });
+
+    showJumpButton.value = false;
+    newMessagesBelow.value = 0;
+}
+
+function handleStreamScroll(): void {
+    if (isNearBottom()) {
+        showJumpButton.value = false;
+        newMessagesBelow.value = 0;
+    }
 }
 
 function requestDelete(message: ChatMessage): void {
@@ -301,7 +476,7 @@ function segmentsFor(message: ChatMessage): Segment[] {
             segments.push({ type: 'text', text: body.slice(lastIndex, index) });
         }
 
-        const user = users.find((u) => u.name === match[1]);
+        const user = users.find((item) => item.name === match[1]);
         segments.push({
             type: user?.id === currentUserId.value ? 'self' : 'mention',
             text: match[0],
@@ -315,6 +490,20 @@ function segmentsFor(message: ChatMessage): Segment[] {
     }
 
     return segments;
+}
+
+function segmentClass(segment: Segment, message: ChatMessage): string {
+    if (segment.type === 'text') return '';
+
+    if (isOwnMessage(message)) {
+        return segment.type === 'self'
+            ? 'rounded bg-white/20 px-1 font-semibold text-white'
+            : 'font-semibold text-white underline decoration-white/40';
+    }
+
+    return segment.type === 'self'
+        ? 'rounded bg-amber-200/70 px-1 text-amber-950 dark:bg-amber-400/30 dark:text-amber-100'
+        : 'font-semibold text-primary-700 dark:text-primary-300';
 }
 
 function timeLabel(iso: string): string {
@@ -367,14 +556,16 @@ onMounted(() => {
 onUnmounted(() => {
     if (pollTimer) clearInterval(pollTimer);
 });
-
-watch(() => messages.value.length, scrollToBottom, { flush: 'post' });
 </script>
 
 <template>
-    <div class="flex h-full flex-col">
+    <div
+        class="flex h-[calc(100dvh-10.5rem)] min-h-[28rem] flex-col overflow-hidden"
+    >
         <!-- 1. Header channel -->
-        <div class="flex flex-col gap-1.5">
+        <div
+            class="flex shrink-0 flex-col gap-1.5 border-b border-surface-200 pb-3 dark:border-surface-800"
+        >
             <div class="flex items-center gap-2">
                 <MessageSquare
                     class="h-5 w-5 text-primary-600 dark:text-primary-400"
@@ -382,16 +573,20 @@ watch(() => messages.value.length, scrollToBottom, { flush: 'post' });
                 <span
                     class="text-xs font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400"
                 >
-                    #ruang-obrolan-tim
+                    #global-chat
                 </span>
             </div>
             <p class="text-xs text-surface-400 dark:text-surface-500">
-                Obrolan tim · sinkron tiap 4 detik
+                Global Chat · sinkron tiap 4 detik
             </p>
         </div>
 
-        <!-- 2. Area pesan -->
-        <div ref="stream" class="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
+        <!-- 2. Area pesan: satu-satunya bagian yang scroll -->
+        <div
+            ref="stream"
+            class="min-h-0 flex-1 space-y-2 overflow-y-auto p-4"
+            @scroll="handleStreamScroll"
+        >
             <div
                 v-if="loading"
                 class="flex h-full flex-col items-center justify-center text-surface-400 dark:text-surface-500"
@@ -427,16 +622,32 @@ watch(() => messages.value.length, scrollToBottom, { flush: 'post' });
                 </div>
 
                 <!-- pesan -->
-                <div v-else-if="row.type === 'message'" class="mb-2 flex gap-3">
+                <div
+                    v-else-if="row.type === 'message'"
+                    class="mb-2 flex w-full gap-2"
+                    :class="
+                        isOwnMessage(row.message)
+                            ? 'flex-row-reverse'
+                            : 'flex-row'
+                    "
+                >
                     <div v-if="!row.grouped" class="shrink-0">
                         <Avatar
                             :src="row.message.user.avatar"
                             :initials="row.message.user.initials"
+                            size="sm"
                         />
                     </div>
-                    <div v-else class="w-8"></div>
+                    <div v-else class="w-8 shrink-0"></div>
 
-                    <div class="min-w-0 flex-1">
+                    <div
+                        class="flex min-w-0 max-w-[75%] flex-col"
+                        :class="
+                            isOwnMessage(row.message)
+                                ? 'items-end'
+                                : 'items-start'
+                        "
+                    >
                         <div
                             v-if="!row.grouped"
                             class="mb-0.5 flex items-center gap-1.5"
@@ -446,64 +657,89 @@ watch(() => messages.value.length, scrollToBottom, { flush: 'post' });
                             >
                                 {{ row.message.user.name }}
                             </span>
-                            <span
-                                class="rounded border border-surface-200 px-1.5 py-0.5 text-[10px] font-medium text-surface-500 dark:border-surface-800 dark:text-surface-400"
-                            >
-                                {{ row.message.user.role_label }}
-                            </span>
-                            <span
-                                class="ml-auto text-[10px] text-surface-400 dark:text-surface-500"
-                            >
-                                {{ timeLabel(row.message.created_at) }}
-                            </span>
                         </div>
 
                         <div
                             v-if="row.message.reply_to"
-                            class="mb-1 border-l-2 border-surface-200 pl-3 dark:border-surface-800"
+                            class="mb-1 w-full rounded-md border-l-2 border-surface-300 bg-surface-50 px-2 py-1 dark:border-surface-600 dark:bg-surface-800/60"
                         >
                             <span
                                 class="text-[10px] font-semibold text-surface-500 dark:text-surface-400"
                             >
-                                Balas ke {{ row.message.reply_to.user_name }}
+                                Balas ke
+                                {{ row.message.reply_to.user_name }}
                             </span>
                             <p
-                                class="mt-0.5 line-clamp-1 text-xs text-surface-600 dark:text-surface-300"
+                                class="line-clamp-1 text-xs text-surface-600 dark:text-surface-300"
                             >
                                 {{ row.message.reply_to.body }}
                             </p>
                         </div>
 
                         <div
-                            class="text-sm leading-relaxed break-words text-surface-700 dark:text-surface-300"
+                            class="rounded-2xl px-3 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap"
+                            :class="
+                                isOwnMessage(row.message)
+                                    ? 'bg-primary-600 text-white'
+                                    : 'bg-surface-100 text-surface-700 dark:bg-surface-800 dark:text-surface-200'
+                            "
                         >
                             <span
-                                v-for="(segment, s) in segmentsFor(row.message)"
+                                v-for="(segment, s) in segmentsFor(
+                                    row.message,
+                                )"
                                 :key="s"
-                                :class="
-                                    segment.type === 'text'
-                                        ? 'text-surface-700 dark:text-surface-300'
-                                        : segment.type === 'self'
-                                          ? 'rounded bg-amber-200/70 px-1 text-amber-950 dark:bg-amber-400/30 dark:text-amber-100'
-                                          : 'font-semibold text-primary-700 dark:text-primary-300'
-                                "
+                                :class="segmentClass(segment, row.message)"
                             >
                                 {{ segment.text }}
                             </span>
                         </div>
 
                         <div
-                            v-if="row.message.can_delete"
-                            class="mt-1 flex justify-end"
+                            class="mt-1 flex flex-wrap items-center gap-1"
+                            :class="
+                                isOwnMessage(row.message)
+                                    ? 'justify-end'
+                                    : 'justify-start'
+                            "
                         >
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                class="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
-                                @click.stop="requestDelete(row.message)"
+                            <span
+                                class="text-[10px] text-surface-400 dark:text-surface-500"
                             >
+                                {{ timeLabel(row.message.created_at) }}
+                            </span>
+                            <span
+                                v-if="row.message.edited_at"
+                                class="text-[10px] text-surface-400 dark:text-surface-500"
+                            >
+                                (diedit)
+                            </span>
+                            <button
+                                type="button"
+                                class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-surface-500 transition-colors hover:bg-surface-100 hover:text-primary-700 dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-primary-300"
+                                @click="startReply(row.message)"
+                            >
+                                <Reply class="h-3 w-3" />
+                                Balas
+                            </button>
+                            <button
+                                v-if="row.message.can_edit"
+                                type="button"
+                                class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-surface-500 transition-colors hover:bg-surface-100 hover:text-primary-700 dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-primary-300"
+                                @click="startEdit(row.message)"
+                            >
+                                <Pencil class="h-3 w-3" />
+                                Edit
+                            </button>
+                            <button
+                                v-if="row.message.can_delete"
+                                type="button"
+                                class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-red-500 transition-colors hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/40 dark:hover:text-red-300"
+                                @click="requestDelete(row.message)"
+                            >
+                                <Trash2 class="h-3 w-3" />
                                 Hapus
-                            </Button>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -512,8 +748,19 @@ watch(() => messages.value.length, scrollToBottom, { flush: 'post' });
 
         <!-- 3. Composer -->
         <div
-            class="relative border-t border-surface-200 bg-white p-4 dark:border-surface-800 dark:bg-surface-900"
+            class="relative shrink-0 border-t border-surface-200 bg-white p-4 dark:border-surface-800 dark:bg-surface-900"
         >
+            <!-- tombol lompat ke pesan baru -->
+            <button
+                v-if="showJumpButton && !mentionOpen"
+                type="button"
+                class="absolute bottom-full left-1/2 z-10 mb-2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-primary-700"
+                @click="scrollToBottom(true)"
+            >
+                <ArrowDown class="h-3.5 w-3.5" />
+                {{ newMessagesBelow > 0 ? `${newMessagesBelow} pesan baru` : 'Pesan baru' }}
+            </button>
+
             <!-- popover mention -->
             <div
                 v-if="mentionOpen && filteredMentionUsers.length"
@@ -526,8 +773,8 @@ watch(() => messages.value.length, scrollToBottom, { flush: 'post' });
                     :key="user.id"
                     role="option"
                     :aria-selected="index === mentionIndex"
-                    @mousedown.prevent="selectMention(user)"
                     class="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm select-none hover:bg-surface-50 dark:hover:bg-surface-800"
+                    @mousedown.prevent="selectMention(user)"
                 >
                     <Avatar
                         :src="user.avatar"
@@ -537,61 +784,109 @@ watch(() => messages.value.length, scrollToBottom, { flush: 'post' });
                     <span class="text-surface-900 dark:text-surface-100">
                         {{ user.name }}
                     </span>
-                    <span
-                        class="ml-auto text-[10px] text-surface-400 dark:text-surface-500"
-                    >
-                        {{ user.role_label }}
-                    </span>
                 </div>
+            </div>
+
+            <!-- banner mode edit -->
+            <div
+                v-if="editTarget"
+                class="mb-2 flex items-start justify-between gap-2 rounded-lg border border-primary-200 bg-primary-50 px-3 py-2 dark:border-primary-800 dark:bg-primary-950/40"
+            >
+                <div class="min-w-0">
+                    <span
+                        class="text-xs font-semibold text-primary-700 dark:text-primary-300"
+                    >
+                        Mengedit pesan
+                    </span>
+                    <p
+                        class="line-clamp-1 text-xs text-primary-600/80 dark:text-primary-400/80"
+                    >
+                        {{ editTarget.body }}
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    class="rounded p-0.5 text-primary-600 hover:bg-primary-100 dark:text-primary-300 dark:hover:bg-primary-900/40"
+                    aria-label="Batal mengedit"
+                    @click="cancelEdit"
+                >
+                    <X class="h-4 w-4" />
+                </button>
             </div>
 
             <!-- preview quote reply -->
             <div
                 v-if="replyTarget"
-                class="mb-2 border-l-2 border-primary-300 pl-3 dark:border-primary-600"
+                class="mb-2 flex items-start gap-2 rounded-lg border-l-2 border-primary-400 bg-surface-50 px-3 py-2 dark:bg-surface-800/60"
             >
+                <div class="min-w-0 flex-1">
+                    <span
+                        class="text-[10px] font-semibold text-primary-700 dark:text-primary-300"
+                    >
+                        Membalas {{ replyTarget.user.name }}
+                    </span>
+                    <p
+                        class="line-clamp-1 text-xs text-surface-600 dark:text-surface-300"
+                    >
+                        {{ replyTarget.body }}
+                    </p>
+                </div>
                 <button
                     type="button"
-                    class="mb-1 text-[10px] text-red-500 hover:underline"
-                    @click="replyTarget = null"
+                    class="rounded p-0.5 text-surface-500 hover:bg-surface-200 dark:text-surface-400 dark:hover:bg-surface-700"
+                    aria-label="Batal membalas"
+                    @click="cancelReply"
                 >
-                    <X class="inline h-3 w-3" /> Batal
+                    <X class="h-4 w-4" />
                 </button>
-                <span
-                    class="text-[10px] font-semibold text-primary-700 dark:text-primary-400"
-                >
-                    {{ replyTarget.user.name }}
-                </span>
-                <p
-                    class="mt-0.5 line-clamp-1 text-xs text-surface-600 dark:text-surface-300"
-                >
-                    {{ replyTarget.body }}
-                </p>
             </div>
 
-            <form @submit.prevent="sendMessage" class="flex items-end gap-2">
+            <form @submit.prevent="submitComposer" class="flex flex-col gap-2">
                 <textarea
-                    v-model="draft"
                     ref="composer"
+                    v-model="draft"
+                    rows="1"
+                    class="max-h-32 min-h-11 w-full resize-none overflow-y-auto rounded-xl border border-surface-200 bg-white px-3 py-2.5 text-sm text-surface-900 outline-none placeholder:text-surface-400 focus:border-primary-400 dark:border-surface-700 dark:bg-surface-950 dark:text-surface-100 dark:placeholder:text-surface-500"
+                    placeholder="Ketik pesan untuk seluruh workspace…"
                     @input="handleComposerInput"
                     @keydown="handleComposerKeydown"
-                    rows="1"
-                    min-h-11
-                    class="min-w-0 flex-1 resize-none text-sm text-surface-900 outline-none placeholder:text-surface-400 dark:text-surface-100 dark:placeholder:text-surface-500"
-                    placeholder="Ketik pesan di sini…"
                 ></textarea>
-                <p
-                    class="text-[10px] whitespace-nowrap text-surface-400 dark:text-surface-500"
-                >
-                    Enter kirim · Shift+Enter baris baru · @ untuk menyebut
-                </p>
-                <Button
-                    type="submit"
-                    :loading="sending"
-                    :disabled="!draft.trim()"
-                >
-                    <Send class="h-4 w-4" />
-                </Button>
+
+                <div class="flex items-center justify-between gap-2">
+                    <p
+                        class="text-[10px] text-surface-400 dark:text-surface-500"
+                    >
+                        Enter kirim · Shift+Enter baris baru · @ untuk menyebut
+                    </p>
+                    <div class="flex items-center gap-2">
+                        <template v-if="isEditing">
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                @click="cancelEdit"
+                            >
+                                Batal
+                            </Button>
+                            <Button
+                                type="submit"
+                                size="sm"
+                                :loading="savingEdit"
+                                :disabled="!draft.trim()"
+                            >
+                                Simpan
+                            </Button>
+                        </template>
+                        <Button
+                            v-else
+                            type="submit"
+                            :loading="sending"
+                            :disabled="!draft.trim()"
+                        >
+                            <Send class="h-4 w-4" />
+                        </Button>
+                    </div>
+                </div>
             </form>
         </div>
 

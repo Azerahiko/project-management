@@ -141,7 +141,7 @@ const allMenuSections = computed<MenuSection[]>(() => [
                 badge: unreadCount.value,
             },
             {
-                label: 'Obrolan Tim',
+                label: 'Global Chat',
                 href: '/chat',
                 icon: 'MessageSquare',
                 permission: 'chat.view',
