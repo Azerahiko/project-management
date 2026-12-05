@@ -250,6 +250,13 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/settings/profile', [SettingsController::class, 'updateProfile'])->name('settings.profile.update');
         Route::put('/settings/password', [SettingsController::class, 'updatePassword'])->name('settings.password.update');
         Route::put('/settings/notifications', [SettingsController::class, 'updateNotifications'])->name('settings.notifications.update');
+
+        Route::post('/settings/avatar', [SettingsController::class, 'updateAvatar'])
+            ->middleware('verified')
+            ->name('settings.avatar.store');
+        Route::delete('/settings/avatar', [SettingsController::class, 'destroyAvatar'])
+            ->middleware('verified')
+            ->name('settings.avatar.destroy');
     });
 });
 

@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UpdateAvatarRequest;
 use App\Models\User;
 use App\Support\Permissions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class SettingsController extends Controller
 {
@@ -34,6 +38,7 @@ class SettingsController extends Controller
                 'two_factor_enabled' => $user->two_factor_confirmed_at !== null,
                 'member_since' => $user->created_at?->toISOString(),
                 'roles' => $user->getRoleNames()->toArray(),
+                'avatar_url' => $user->avatar_url,
             ],
             'notification_preferences' => $user->notificationPreferences(),
             'notification_options' => [
@@ -103,6 +108,71 @@ class SettingsController extends Controller
         }
 
         return back()->with('success', 'Profil berhasil diperbarui.');
+    }
+
+    /**
+     * Upload or replace the authenticated user's profile avatar.
+     */
+    public function updateAvatar(UpdateAvatarRequest $request): RedirectResponse
+    {
+        Gate::authorize(Permissions::SETTINGS_VIEW);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        /** @var UploadedFile $file */
+        $file = $request->file('avatar');
+
+        $newPath = $file->store('avatars', 'public');
+
+        if (! is_string($newPath) || $newPath === '') {
+            throw ValidationException::withMessages([
+                'avatar' => 'Foto profil gagal diunggah. Silakan coba lagi.',
+            ]);
+        }
+
+        $oldPath = $user->avatar_path;
+
+        try {
+            $user->forceFill([
+                'avatar_path' => $newPath,
+                'avatar' => null,
+            ])->save();
+        } catch (Throwable $exception) {
+            Storage::disk('public')->delete($newPath);
+
+            throw $exception;
+        }
+
+        if (is_string($oldPath) && $oldPath !== '' && $oldPath !== $newPath) {
+            Storage::disk('public')->delete($oldPath);
+        }
+
+        return back()->with('success', 'Foto profil berhasil diperbarui.');
+    }
+
+    /**
+     * Remove the authenticated user's profile avatar.
+     */
+    public function destroyAvatar(Request $request): RedirectResponse
+    {
+        Gate::authorize(Permissions::SETTINGS_VIEW);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        $oldPath = $user->avatar_path;
+
+        $user->forceFill([
+            'avatar_path' => null,
+            'avatar' => null,
+        ])->save();
+
+        if (is_string($oldPath) && $oldPath !== '') {
+            Storage::disk('public')->delete($oldPath);
+        }
+
+        return back()->with('success', 'Foto profil berhasil dihapus.');
     }
 
     public function updatePassword(Request $request): RedirectResponse
