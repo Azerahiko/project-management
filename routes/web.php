@@ -251,9 +251,6 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/settings/password', [SettingsController::class, 'updatePassword'])->name('settings.password.update');
         Route::put('/settings/notifications', [SettingsController::class, 'updateNotifications'])->name('settings.notifications.update');
     });
-
-    // Support & Help Center (accessible to all authenticated users)
-    Route::inertia('/support', 'Support/Index')->name('support');
 });
 
 // Root redirects to dashboard if authenticated, else login
