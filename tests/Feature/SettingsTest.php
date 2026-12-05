@@ -3,7 +3,9 @@
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
@@ -199,4 +201,119 @@ it('rejects non-boolean notification values', function () {
             ],
         ])
         ->assertSessionHasErrors('preferences.task_updates');
+});
+
+it('uploads a valid profile avatar and exposes its public url', function (string $filename) {
+    Storage::fake('public');
+    $user = settingsUser();
+
+    $this->actingAs($user)
+        ->post('/settings/avatar', [
+            'avatar' => UploadedFile::fake()->image($filename, 320, 320),
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success');
+
+    $user->refresh();
+
+    expect($user->avatar_path)->not->toBeNull()
+        ->and($user->avatar_url)->not->toBeNull();
+
+    Storage::disk('public')->assertExists($user->avatar_path);
+
+    $this->actingAs($user)
+        ->get('/settings')
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('auth.user.avatar_url', $user->avatar_url)
+        );
+})->with(['avatar.jpg', 'avatar.png', 'avatar.webp']);
+
+it('deletes the previous avatar file when a new avatar is uploaded', function () {
+    Storage::fake('public');
+    $user = settingsUser();
+
+    $this->actingAs($user)
+        ->post('/settings/avatar', [
+            'avatar' => UploadedFile::fake()->image('lama.jpg', 320, 320),
+        ])
+        ->assertRedirect();
+
+    $oldPath = $user->refresh()->avatar_path;
+
+    expect($oldPath)->not->toBeNull();
+    Storage::disk('public')->assertExists($oldPath);
+
+    $this->actingAs($user)
+        ->post('/settings/avatar', [
+            'avatar' => UploadedFile::fake()->image('baru.png', 320, 320),
+        ])
+        ->assertRedirect();
+
+    $user->refresh();
+
+    expect($user->avatar_path)->not->toBe($oldPath);
+
+    Storage::disk('public')->assertMissing($oldPath);
+    Storage::disk('public')->assertExists($user->avatar_path);
+});
+
+it('rejects non-image avatar uploads', function () {
+    Storage::fake('public');
+    $user = settingsUser();
+
+    $this->actingAs($user)
+        ->post('/settings/avatar', [
+            'avatar' => UploadedFile::fake()->create('dokumen.pdf', 100, 'application/pdf'),
+        ])
+        ->assertSessionHasErrors('avatar');
+
+    expect($user->fresh()->avatar_path)->toBeNull();
+});
+
+it('rejects avatar uploads larger than 2 MB', function () {
+    Storage::fake('public');
+    $user = settingsUser();
+
+    $this->actingAs($user)
+        ->post('/settings/avatar', [
+            'avatar' => UploadedFile::fake()->image('besar.jpg', 320, 320)->size(2049),
+        ])
+        ->assertSessionHasErrors('avatar');
+
+    expect($user->fresh()->avatar_path)->toBeNull();
+});
+
+it('deletes a profile avatar and returns the account to initials', function () {
+    Storage::fake('public');
+    $user = settingsUser();
+
+    Storage::disk('public')->put('avatars/lama.jpg', 'file-lama');
+    $user->forceFill([
+        'avatar_path' => 'avatars/lama.jpg',
+        'avatar' => 'https://example.test/legacy-avatar.jpg',
+    ])->save();
+
+    $this->actingAs($user)
+        ->delete('/settings/avatar')
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $user->refresh();
+
+    expect($user->avatar_path)->toBeNull()
+        ->and($user->getRawOriginal('avatar'))->toBeNull()
+        ->and($user->avatar_url)->toBeNull();
+
+    Storage::disk('public')->assertMissing('avatars/lama.jpg');
+});
+
+it('redirects guests away from avatar endpoints', function () {
+    Storage::fake('public');
+
+    $this->post('/settings/avatar', [
+        'avatar' => UploadedFile::fake()->image('tamu.jpg', 320, 320),
+    ])->assertRedirect('/login');
+
+    $this->delete('/settings/avatar')->assertRedirect('/login');
 });
