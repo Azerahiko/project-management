@@ -7,7 +7,11 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property-read Carbon|null $edited_at
+ */
 #[Fillable(['user_id', 'reply_to_id', 'body', 'mentions', 'edited_at'])]
 class ChatMessage extends Model
 {
