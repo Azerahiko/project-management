@@ -69,10 +69,10 @@ it('returns messages and mentionable users without clients or inactive users', f
 
     $response->assertJsonStructure([
         'messages' => [
-            '*' => ['id', 'body', 'mentions', 'created_at', 'can_delete', 'user', 'reply_to'],
+            '*' => ['id', 'body', 'mentions', 'created_at', 'edited_at', 'can_edit', 'can_delete', 'user', 'reply_to'],
         ],
         'mentionable_users' => [
-            '*' => ['id', 'name', 'avatar', 'initials', 'role_label'],
+            '*' => ['id', 'name', 'avatar', 'initials'],
         ],
     ]);
 
@@ -82,6 +82,19 @@ it('returns messages and mentionable users without clients or inactive users', f
 
     $bodies = collect($response->json('messages'))->pluck('body')->toArray();
     expect($bodies)->toBe(['Halo tim', 'Halo juga']);
+});
+
+it('does not expose role labels in chat payloads', function () {
+    ChatMessage::factory()->create([
+        'user_id' => $this->developer->id,
+        'body' => 'Halo tanpa label role',
+    ]);
+
+    $response = $this->actingAs($this->developer)->getJson('/api/chat');
+    $response->assertOk();
+
+    expect($response->json('mentionable_users.0'))->not->toHaveKey('role_label');
+    expect($response->json('messages.0.user'))->not->toHaveKey('role_label');
 });
 
 it('returns only the latest sixty messages when after_id is absent', function () {
@@ -245,4 +258,158 @@ it('sets can_delete per viewer', function () {
     $pmResponse = $this->actingAs($this->pm)->getJson('/api/chat');
     $pmMessage = collect($pmResponse->json('messages'))->firstWhere('id', $message->id);
     expect($pmMessage['can_delete'])->toBeFalse();
+});
+
+it('exposes can_edit only to the message author', function () {
+    $message = ChatMessage::factory()->create([
+        'user_id' => $this->developer->id,
+        'body' => 'Pesan developer',
+    ]);
+
+    $devMessage = collect(
+        $this->actingAs($this->developer)->getJson('/api/chat')->json('messages')
+    )->firstWhere('id', $message->id);
+    expect($devMessage['can_edit'])->toBeTrue();
+
+    $pmMessage = collect(
+        $this->actingAs($this->pm)->getJson('/api/chat')->json('messages')
+    )->firstWhere('id', $message->id);
+    expect($pmMessage['can_edit'])->toBeFalse();
+
+    $adminMessage = collect(
+        $this->actingAs($this->admin)->getJson('/api/chat')->json('messages')
+    )->firstWhere('id', $message->id);
+    expect($adminMessage['can_edit'])->toBeFalse();
+});
+
+it('lets the author edit their own message and stamps edited_at', function () {
+    $message = ChatMessage::factory()->create([
+        'user_id' => $this->developer->id,
+        'body' => 'Pesan awal',
+        'mentions' => [],
+    ]);
+
+    $response = $this->actingAs($this->developer)
+        ->patchJson("/api/chat/{$message->id}", [
+            'body' => 'Pesan setelah diedit',
+            'mention_ids' => [$this->pm->id, $this->client->id, $this->inactive->id],
+        ]);
+
+    $response->assertOk()
+        ->assertJsonPath('message.id', $message->id)
+        ->assertJsonPath('message.body', 'Pesan setelah diedit')
+        ->assertJsonPath('message.can_edit', true)
+        ->assertJsonPath('message.can_delete', true);
+
+    expect($response->json('message.edited_at'))->not->toBeNull();
+
+    $message->refresh();
+    expect($message->body)->toBe('Pesan setelah diedit');
+    expect($message->mentions)->toBe([$this->pm->id]);
+    expect($message->edited_at)->not->toBeNull();
+});
+
+it('forbids a developer from editing another user message', function () {
+    $message = ChatMessage::factory()->create([
+        'user_id' => $this->pm->id,
+        'body' => 'Pesan PM',
+    ]);
+
+    $this->actingAs($this->developer)
+        ->patchJson("/api/chat/{$message->id}", [
+            'body' => 'Diubah developer',
+        ])
+        ->assertForbidden();
+
+    $this->assertDatabaseHas('global_chat_messages', [
+        'id' => $message->id,
+        'body' => 'Pesan PM',
+    ]);
+});
+
+it('forbids an administrator from editing another user message', function () {
+    $message = ChatMessage::factory()->create([
+        'user_id' => $this->developer->id,
+        'body' => 'Pesan developer',
+    ]);
+
+    $this->actingAs($this->admin)
+        ->patchJson("/api/chat/{$message->id}", [
+            'body' => 'Diubah administrator',
+        ])
+        ->assertForbidden();
+
+    expect($message->fresh()->body)->toBe('Pesan developer');
+});
+
+it('forbids clients from editing messages', function () {
+    $message = ChatMessage::factory()->create([
+        'user_id' => $this->developer->id,
+        'body' => 'Pesan developer',
+    ]);
+
+    $this->actingAs($this->client)
+        ->patchJson("/api/chat/{$message->id}", [
+            'body' => 'Diubah client',
+        ])
+        ->assertForbidden();
+
+    expect($message->fresh()->body)->toBe('Pesan developer');
+});
+
+it('validates edited message payloads', function () {
+    $message = ChatMessage::factory()->create([
+        'user_id' => $this->developer->id,
+        'body' => 'Pesan awal',
+    ]);
+
+    $this->actingAs($this->developer)
+        ->patchJson("/api/chat/{$message->id}", ['body' => ''])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['body']);
+
+    $this->actingAs($this->developer)
+        ->patchJson("/api/chat/{$message->id}", [
+            'body' => str_repeat('a', 2001),
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['body']);
+});
+
+it('lets an internal user without project membership use the global chat', function () {
+    expect($this->developer->projectMemberships()->count())->toBe(0);
+
+    $parent = ChatMessage::factory()->create([
+        'user_id' => $this->pm->id,
+        'body' => 'Halo semua',
+    ]);
+
+    $created = $this->actingAs($this->developer)->postJson('/api/chat', [
+        'body' => 'Halo, saya ikut Global Chat',
+        'reply_to_id' => $parent->id,
+        'mention_ids' => [$this->pm->id],
+    ]);
+
+    $created->assertCreated()
+        ->assertJsonPath('message.user.id', $this->developer->id)
+        ->assertJsonPath('message.reply_to.id', $parent->id);
+
+    expect($created->json('message.mentions'))->toBe([$this->pm->id]);
+
+    $messageId = $created->json('message.id');
+
+    $this->actingAs($this->developer)
+        ->patchJson("/api/chat/{$messageId}", [
+            'body' => 'Halo, pesan sudah diedit',
+        ])
+        ->assertOk()
+        ->assertJsonPath('message.body', 'Halo, pesan sudah diedit');
+
+    $this->actingAs($this->developer)
+        ->deleteJson("/api/chat/{$messageId}")
+        ->assertNoContent();
+
+    $this->assertDatabaseMissing('global_chat_messages', [
+        'id' => $messageId,
+    ]);
 });
