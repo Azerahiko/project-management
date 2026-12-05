@@ -56,6 +56,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::post('chat', [ChatController::class, 'store'])
             ->middleware(['can:chat.view', 'token.ability:tasks:write'])
             ->name('api.chat.store');
+        Route::patch('chat/{message}', [ChatController::class, 'update'])
+            ->middleware(['can:chat.view', 'token.ability:tasks:write'])
+            ->name('api.chat.update');
         Route::delete('chat/{message}', [ChatController::class, 'destroy'])
             ->middleware(['can:chat.view', 'token.ability:tasks:write'])
             ->name('api.chat.destroy');

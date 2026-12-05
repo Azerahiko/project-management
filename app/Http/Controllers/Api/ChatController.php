@@ -24,7 +24,6 @@ class ChatController extends Controller
         $query = ChatMessage::query()
             ->with([
                 'user:id,name,avatar',
-                'user.projectMemberships:id,user_id,specialization',
                 'replyTo:id,body,user_id',
                 'replyTo.user:id,name',
             ]);
@@ -62,35 +61,15 @@ class ChatController extends Controller
             'mention_ids.*' => ['integer', 'exists:users,id'],
         ]);
 
-        $submittedMentionIds = array_values(
-            array_unique(
-                array_map(fn (mixed $id): int => (int) $id, $validated['mention_ids'] ?? [])
-            )
-        );
-
-        $allowedMentionIds = User::query()
-            ->withoutRole(Roles::CLIENT)
-            ->where('is_active', true)
-            ->whereIn('id', $submittedMentionIds)
-            ->pluck('id')
-            ->map(fn (mixed $id): int => (int) $id)
-            ->all();
-
-        $mentions = array_values(array_filter(
-            $submittedMentionIds,
-            fn (int $id): bool => in_array($id, $allowedMentionIds, true)
-        ));
-
         $message = ChatMessage::create([
             'user_id' => $request->user()->id,
             'reply_to_id' => $validated['reply_to_id'] ?? null,
             'body' => $validated['body'],
-            'mentions' => $mentions,
+            'mentions' => $this->sanitizeMentionIds($validated['mention_ids'] ?? []),
         ]);
 
         $message->load([
             'user:id,name,avatar',
-            'user.projectMemberships:id,user_id,specialization',
             'replyTo:id,body,user_id',
             'replyTo.user:id,name',
         ]);
@@ -98,6 +77,33 @@ class ChatController extends Controller
         return response()->json([
             'message' => $this->messagePayload($message, $request->user()),
         ], 201);
+    }
+
+    public function update(Request $request, ChatMessage $message): JsonResponse
+    {
+        Gate::authorize('update', $message);
+
+        $validated = $request->validate([
+            'body' => ['required', 'string', 'max:2000'],
+            'mention_ids' => ['nullable', 'array'],
+            'mention_ids.*' => ['integer', 'exists:users,id'],
+        ]);
+
+        $message->update([
+            'body' => $validated['body'],
+            'mentions' => $this->sanitizeMentionIds($validated['mention_ids'] ?? []),
+            'edited_at' => now(),
+        ]);
+
+        $message->load([
+            'user:id,name,avatar',
+            'replyTo:id,body,user_id',
+            'replyTo.user:id,name',
+        ]);
+
+        return response()->json([
+            'message' => $this->messagePayload($message, $request->user()),
+        ]);
     }
 
     public function destroy(Request $request, ChatMessage $message): JsonResponse
@@ -110,14 +116,42 @@ class ChatController extends Controller
     }
 
     /**
-     * @return Collection<int, array{id: int, name: string, avatar: string|null, initials: string, role_label: string}>
+     * @param  array<int, mixed>  $submittedMentionIds
+     * @return list<int>
+     */
+    private function sanitizeMentionIds(array $submittedMentionIds): array
+    {
+        $uniqueIds = array_values(array_unique(array_map(
+            fn (mixed $id): int => (int) $id,
+            $submittedMentionIds
+        )));
+
+        if ($uniqueIds === []) {
+            return [];
+        }
+
+        $allowedIds = User::query()
+            ->withoutRole(Roles::CLIENT)
+            ->where('is_active', true)
+            ->whereIn('id', $uniqueIds)
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+
+        return array_values(array_filter(
+            $uniqueIds,
+            fn (int $id): bool => in_array($id, $allowedIds, true)
+        ));
+    }
+
+    /**
+     * @return Collection<int, array{id: int, name: string, avatar: string|null, initials: string}>
      */
     private function mentionableUsers(): Collection
     {
         return User::query()
             ->withoutRole(Roles::CLIENT)
             ->where('is_active', true)
-            ->with(['projectMemberships:id,user_id,specialization'])
             ->orderBy('name')
             ->get(['id', 'name', 'avatar'])
             ->map(fn (User $user): array => [
@@ -125,7 +159,6 @@ class ChatController extends Controller
                 'name' => $user->name,
                 'avatar' => $user->avatar,
                 'initials' => $user->initials,
-                'role_label' => ChatMessage::roleLabelFor($user),
             ]);
     }
 
@@ -140,13 +173,14 @@ class ChatController extends Controller
             'body' => $message->body,
             'mentions' => $message->mentions ?? [],
             'created_at' => $message->created_at?->toISOString(),
+            'edited_at' => $message->edited_at?->toISOString(),
+            'can_edit' => $viewer?->can('update', $message) ?? false,
             'can_delete' => $viewer?->can('delete', $message) ?? false,
             'user' => [
                 'id' => $message->user->id,
                 'name' => $message->user->name,
                 'avatar' => $message->user->avatar,
                 'initials' => $message->user->initials,
-                'role_label' => ChatMessage::roleLabelFor($message->user),
             ],
             'reply_to' => $message->replyTo
                 ? [

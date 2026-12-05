@@ -96,7 +96,7 @@ class DummyDataSeeder extends Seeder
     }
 
     /**
-     * Seed 12 pesan Global Chat tahun 2026. Idempoten: firstOrCreate + stamp().
+     * Seed 12 pesan Global Chat umum tahun 2026. Idempoten: firstOrCreate + stamp().
      */
     private function seedGlobalChat(): void
     {
@@ -133,87 +133,87 @@ class DummyDataSeeder extends Seeder
         $messages = [
             [
                 'author' => 'budi',
-                'at' => '2026-12-01 09:00',
-                'body' => 'Selamat pagi tim. Sprint Q1 2026 resmi dimulai. Fokus kita minggu ini: checkout, stok, dan performa katalog.',
-                'reply_to' => null,
-                'mentions' => ['rina', 'dimas'],
-            ],
-            [
-                'author' => 'rina',
-                'at' => '2026-12-01 09:12',
-                'body' => 'Pagi Budi. Komponen checkout sudah aku siapkan, tinggal integrasi validasi stok.',
-                'reply_to' => 1,
-                'mentions' => ['dimas'],
-            ],
-            [
-                'author' => 'dimas',
-                'at' => '2026-12-01 09:18',
-                'body' => 'Endpoint stok sudah tersedia di /api/stock/availability. Aku kirim contoh payload di dokumentasi.',
-                'reply_to' => 2,
-                'mentions' => ['rina'],
-            ],
-            [
-                'author' => 'dewi',
-                'at' => '2026-12-01 10:05',
-                'body' => 'Aku mulai review alur checkout hari ini. Tolong pastikan state error dan loading sudah tercover.',
-                'reply_to' => 1,
-                'mentions' => ['rina', 'dimas'],
-            ],
-            [
-                'author' => 'fani',
-                'at' => '2026-12-01 10:22',
-                'body' => 'Untuk halaman katalog, aku sudah update spacing dan empty state. Mockup terbaru ada di Figma tim.',
+                'at' => '2026-12-01 08:30',
+                'body' => 'Selamat pagi semuanya. Semoga minggu ini berjalan lancar untuk kita semua.',
                 'reply_to' => null,
                 'mentions' => [],
             ],
             [
+                'author' => 'rina',
+                'at' => '2026-12-01 08:42',
+                'body' => 'Pagi Budi. Aku sudah siap mulai hari ini. Ada agenda bersama minggu ini?',
+                'reply_to' => 1,
+                'mentions' => ['budi'],
+            ],
+            [
                 'author' => 'budi',
-                'at' => '2026-12-01 13:40',
-                'body' => 'Terima kasih Fani. Tolong tambahkan catatan perubahan di deskripsi tugas agar reviewer tahu konteksnya.',
+                'at' => '2026-12-01 08:50',
+                'body' => 'Rapat koordinasi mingguan kita pindah ke hari Kamis pukul 10.00 ya. Tolong catat di kalender masing-masing.',
+                'reply_to' => 2,
+                'mentions' => ['rina', 'dewi', 'agus'],
+            ],
+            [
+                'author' => 'dewi',
+                'at' => '2026-12-01 09:05',
+                'body' => 'Baik, sudah aku catat. Aku juga ingin mengingatkan semua untuk mengaktifkan verifikasi dua langkah di akun masing-masing.',
+                'reply_to' => 3,
+                'mentions' => ['budi'],
+            ],
+            [
+                'author' => 'admin',
+                'at' => '2026-12-01 09:20',
+                'body' => 'Betul. Jika ada yang kesulitan memasang aplikasi autentikator, silakan hubungi aku lewat pesan pribadi.',
+                'reply_to' => 4,
+                'mentions' => ['dewi'],
+            ],
+            [
+                'author' => 'agus',
+                'at' => '2026-12-01 09:35',
+                'body' => 'Sudah aktif dari minggu lalu. Rasanya lebih tenang karena akun kita lebih aman.',
                 'reply_to' => 5,
+                'mentions' => ['admin'],
+            ],
+            [
+                'author' => 'fani',
+                'at' => '2026-12-01 10:10',
+                'body' => 'Terima kasih pengingatnya. Aku setuju, keamanan akun harus jadi kebiasaan bersama, bukan hanya saat diminta.',
+                'reply_to' => null,
+                'mentions' => ['dewi', 'admin'],
+            ],
+            [
+                'author' => 'dimas',
+                'at' => '2026-12-01 10:25',
+                'body' => 'Untuk suasana kerja, aku usul kita adakan sesi santai singkat setiap Jumat sore supaya tim makin akrab.',
+                'reply_to' => 7,
                 'mentions' => ['fani'],
             ],
             [
                 'author' => 'andi',
-                'at' => '2026-12-02 08:50',
-                'body' => 'Aku bantu cek query katalog yang lambat kemarin. Setelah analisis, indeks komposit perlu ditambah di product_id, created_at.',
-                'reply_to' => null,
+                'at' => '2026-12-01 10:40',
+                'body' => 'Ide bagus. Aku bisa bantu siapkan tempat dan camilan ringan untuk sesi pertama.',
+                'reply_to' => 8,
                 'mentions' => ['dimas'],
             ],
             [
-                'author' => 'dimas',
-                'at' => '2026-12-02 09:05',
-                'body' => 'Setuju. Aku tambahkan migrasi indeksnya sore ini, lalu ukur ulang response time.',
-                'reply_to' => 7,
-                'mentions' => ['andi'],
-            ],
-            [
-                'author' => 'dewi',
-                'at' => '2026-12-02 09:30',
-                'body' => 'Setelah indeks terpasang, kirim angka before/after ke thread ini. Aku butuh untuk checklist rilis.',
-                'reply_to' => 8,
-                'mentions' => ['dimas', 'andi'],
+                'author' => 'budi',
+                'at' => '2026-12-01 11:00',
+                'body' => 'Setuju sekali. Kita mulai Jumat ini setelah jam kerja. Yang ingin ikut silakan datang, tidak wajib.',
+                'reply_to' => 9,
+                'mentions' => ['andi', 'dimas'],
             ],
             [
                 'author' => 'rina',
-                'at' => '2026-12-03 08:45',
-                'body' => 'Pagi, aku lanjut QA checkout. Ada satu kasus: tombol bayar tetap aktif saat stok habis. Aku buat tugas baru ya.',
-                'reply_to' => null,
-                'mentions' => ['budi', 'dewi'],
-            ],
-            [
-                'author' => 'budi',
-                'at' => '2026-12-03 08:52',
-                'body' => 'Baik, assign ke Dimas untuk validasi backend, Rina untuk disable tombol di frontend. Dewi tolong review setelah fix.',
+                'at' => '2026-12-01 11:15',
+                'body' => 'Aku ikut. Sekalian bisa ngobrol hal-hal di luar pekerjaan biar tidak jenuh.',
                 'reply_to' => 10,
-                'mentions' => ['dimas', 'rina', 'dewi'],
+                'mentions' => ['budi'],
             ],
             [
                 'author' => 'dewi',
-                'at' => '2026-12-03 09:10',
-                'body' => 'Siap. Aku tunggu PR-nya, nanti aku review bersamaan dengan checklist performa.',
+                'at' => '2026-12-01 11:30',
+                'body' => 'Siap, sampai jumpa Jumat. Jangan lupa tetap jaga sopan santun dan saling menghargai di ruang obrolan ini ya.',
                 'reply_to' => 11,
-                'mentions' => ['budi'],
+                'mentions' => ['rina'],
             ],
         ];
 

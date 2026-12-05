@@ -23,6 +23,7 @@ class ChatMessageFactory extends Factory
             'body' => $this->faker->sentence(),
             'reply_to_id' => null,
             'mentions' => [],
+            'edited_at' => null,
         ];
     }
 }

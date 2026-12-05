@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Enums\ProjectStatus;
 use App\Enums\TaskStatus;
-use App\Models\ChatMessage;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\Task;
@@ -78,7 +77,6 @@ class WorkspaceOverviewController extends Controller
         $mentionableUsers = User::query()
             ->withoutRole(Roles::CLIENT)
             ->where('is_active', true)
-            ->with(['projectMemberships:id,user_id,specialization'])
             ->orderBy('name')
             ->get(['id', 'name', 'avatar'])
             ->map(fn (User $user): array => [
@@ -86,7 +84,6 @@ class WorkspaceOverviewController extends Controller
                 'name' => $user->name,
                 'avatar' => $user->avatar,
                 'initials' => $user->initials,
-                'role_label' => ChatMessage::roleLabelFor($user),
             ]);
 
         return Inertia::render('Chat/Index', [

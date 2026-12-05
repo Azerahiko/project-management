@@ -20,6 +20,12 @@ class ChatPolicy
         return $this->viewAny($user);
     }
 
+    public function update(User $user, ChatMessage $message): bool
+    {
+        return $this->viewAny($user)
+            && $message->user_id === $user->id;
+    }
+
     public function delete(User $user, ChatMessage $message): bool
     {
         return $user->hasRole(Roles::ADMINISTRATOR)

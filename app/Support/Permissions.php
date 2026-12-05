@@ -81,7 +81,7 @@ class Permissions
                 self::TASK_COMMENTS_CREATE => 'Task Comments Create',
                 self::TASK_COMMENTS_UPDATE => 'Task Comments Update',
                 self::TASK_COMMENTS_DELETE => 'Task Comments Delete',
-                self::CHAT_VIEW => 'Chat View',
+                self::CHAT_VIEW => 'Global Chat',
                 self::TEAMS_VIEW => 'Teams View',
                 self::CALENDAR_VIEW => 'Calendar View',
                 self::DOCUMENTS_VIEW => 'Documents View',

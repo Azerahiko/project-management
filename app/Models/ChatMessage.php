@@ -2,15 +2,13 @@
 
 namespace App\Models;
 
-use App\Enums\ProjectRole;
-use App\Support\Roles;
 use Database\Factories\ChatMessageFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['user_id', 'reply_to_id', 'body', 'mentions'])]
+#[Fillable(['user_id', 'reply_to_id', 'body', 'mentions', 'edited_at'])]
 class ChatMessage extends Model
 {
     /**
@@ -20,6 +18,9 @@ class ChatMessage extends Model
 
     protected $table = 'global_chat_messages';
 
+    /** @var list<string> */
+    protected $dates = ['edited_at'];
+
     /**
      * @return array<string, string>
      */
@@ -27,6 +28,7 @@ class ChatMessage extends Model
     {
         return [
             'mentions' => 'array',
+            'edited_at' => 'datetime',
         ];
     }
 
@@ -44,33 +46,5 @@ class ChatMessage extends Model
     public function replyTo(): BelongsTo
     {
         return $this->belongsTo(self::class, 'reply_to_id');
-    }
-
-    /**
-     * Label badge untuk penulis pesan.
-     *
-     * Urutan prioritas: Administrator, Project Manager, Reviewer,
-     * lalu spesialisasi project (Frontend/Backend/Fullstack/UI/UX).
-     */
-    public static function roleLabelFor(User $user): string
-    {
-        if ($user->hasRole(Roles::ADMINISTRATOR)) {
-            return 'Administrator';
-        }
-        if ($user->hasRole(Roles::PROJECT_MANAGER)) {
-            return 'Project Manager';
-        }
-        if ($user->hasRole(Roles::REVIEWER)) {
-            return 'Reviewer';
-        }
-        $specialization = $user->projectMemberships()->first()?->specialization;
-
-        return match ($specialization) {
-            ProjectRole::FRONTEND => 'Frontend',
-            ProjectRole::BACKEND => 'Backend',
-            ProjectRole::FULLSTACK => 'Fullstack',
-            ProjectRole::UI_UX => 'UI/UX',
-            default => 'Developer',
-        };
     }
 }
