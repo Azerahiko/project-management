@@ -9,6 +9,7 @@ namespace App\Models;
 use App\Enums\ProjectRole;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Attributes\Appends;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -21,6 +22,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
@@ -34,6 +36,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string $password
  * @property bool $is_active
  * @property string|null $avatar
+ * @property string|null $avatar_path
  * @property array<string, bool>|null $notification_preferences
  * @property string|null $remember_token
  * @property Carbon|null $created_at
@@ -48,7 +51,8 @@ use Spatie\Permission\Traits\HasRoles;
  * @property-read Collection<int, Project> $projects
  * @property-read Collection<int, ProjectMember> $projectMemberships
  */
-#[Fillable(['name', 'email', 'password', 'is_active', 'avatar', 'notification_preferences', 'onboarding_password_changed_at', 'onboarding_completed_at', 'email_verified_at'])]
+#[Appends(['avatar_url'])]
+#[Fillable(['name', 'email', 'password', 'is_active', 'avatar', 'avatar_path', 'notification_preferences', 'onboarding_password_changed_at', 'onboarding_completed_at', 'email_verified_at'])]
 #[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable
 {
@@ -195,6 +199,41 @@ class User extends Authenticatable
 
             return Str::upper(Str::substr($words[0] ?? '', 0, 1).Str::substr($words[1] ?? '', 0, 1));
         });
+    }
+
+    /**
+     * Get the public URL for the uploaded avatar.
+     *
+     * @return Attribute<string|null, never>
+     */
+    protected function avatarUrl(): Attribute
+    {
+        return Attribute::get(function (): ?string {
+            $path = $this->attributes['avatar_path'] ?? null;
+
+            return is_string($path) && $path !== ''
+                ? Storage::disk('public')->url($path)
+                : null;
+        });
+    }
+
+    /**
+     * Resolve the display avatar: uploaded file first, legacy URL fallback.
+     *
+     * @return Attribute<string|null, string|null>
+     */
+    protected function avatar(): Attribute
+    {
+        return Attribute::make(
+            get: function (): ?string {
+                $legacy = $this->attributes['avatar'] ?? null;
+
+                return $this->avatar_url ?? (is_string($legacy) ? $legacy : null);
+            },
+            set: function (?string $value): void {
+                $this->attributes['avatar'] = $value;
+            },
+        );
     }
 
     /**
