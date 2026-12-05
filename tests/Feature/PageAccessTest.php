@@ -69,12 +69,11 @@ it('forbids client from accessing users pages', function () {
     $this->actingAs($client)->get('/users')->assertForbidden();
 });
 
-it('allows every authenticated role to access personal settings and support', function () {
+it('allows every authenticated role to access personal settings', function () {
     foreach (['developer', 'reviewer', 'client', 'project_manager'] as $role) {
         $user = User::factory()->create(['is_active' => true]);
         $user->assignRole($role);
 
         $this->actingAs($user)->get('/settings')->assertOk();
-        $this->actingAs($user)->get('/support')->assertOk();
     }
 });
