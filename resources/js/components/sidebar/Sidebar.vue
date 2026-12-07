@@ -303,13 +303,13 @@ watch(
 <template>
     <aside
         data-sidebar
-        class="fixed inset-y-0 left-0 z-50 flex h-full w-[250px] shrink-0 flex-col justify-between overflow-y-auto border-r border-surface-200/90 bg-white/95 px-3 py-4 backdrop-blur-md transition-transform duration-200 select-none lg:sticky lg:top-0 lg:z-30 lg:h-screen lg:translate-x-0 dark:border-surface-800/80 dark:bg-surface-950/90"
+        class="fixed inset-y-0 left-0 z-50 flex h-full w-[250px] shrink-0 flex-col overflow-hidden border-r border-surface-200/90 bg-white/95 px-3 py-4 backdrop-blur-md transition-transform duration-200 select-none lg:sticky lg:top-0 lg:z-30 lg:h-screen lg:translate-x-0 dark:border-surface-800/80 dark:bg-surface-950/90"
         aria-label="Navigasi Utama"
     >
         <!-- Top: Workspace Header & Navigation Menus -->
-        <div class="flex flex-col gap-3.5">
+        <div class="flex min-h-0 flex-1 flex-col gap-3.5">
             <!-- Workspace Selector Header (Linear/Vercel style) -->
-            <div class="flex items-center justify-between pb-1">
+            <div class="flex shrink-0 items-center justify-between pb-1">
                 <Link
                     href="/dashboard"
                     class="group flex w-full items-center justify-between rounded-xl p-1.5 transition-colors hover:bg-surface-200/60 dark:hover:bg-surface-900"
@@ -354,7 +354,7 @@ watch(
             </div>
 
             <!-- Quick Action Button -->
-            <div class="px-0.5">
+            <div class="shrink-0 px-0.5">
                 <Link
                     :href="tasks.index.url()"
                     class="flex h-8 w-full items-center justify-between rounded-lg border border-surface-200/90 bg-white px-2.5 text-xs font-medium text-surface-600 shadow-2xs transition-all hover:border-primary-300 hover:text-surface-900 dark:border-surface-800 dark:bg-surface-900/60 dark:text-surface-300 dark:hover:border-primary-800 dark:hover:text-white"
@@ -372,7 +372,9 @@ watch(
             </div>
 
             <!-- Categorized Navigation Groups -->
-            <nav class="flex flex-col gap-3.5 pt-1">
+            <nav
+                class="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pt-1"
+            >
                 <div
                     v-for="section in menuSections"
                     :key="section.title"
@@ -444,7 +446,7 @@ watch(
 
         <!-- Bottom: User Card Footer -->
         <div
-            class="mt-4 border-t border-surface-200/80 pt-2.5 dark:border-surface-800/80"
+            class="mt-4 shrink-0 border-t border-surface-200/80 pt-2.5 dark:border-surface-800/80"
         >
             <div
                 v-if="user"
