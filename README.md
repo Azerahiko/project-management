@@ -1,487 +1,230 @@
-# Project Management Application
+# DigitalCode Workspace — Project Management Application
 
-A modern project management application built with **Laravel 13**, **Inertia.js v3**, **Vue 3**, and **TypeScript**. Features include project/task management, team collaboration, role-based access control, real-time notifications, webhooks, and comprehensive onboarding flow.
+Aplikasi manajemen proyek dan kolaborasi tim modern yang dibangun dengan **Laravel 13**, **Inertia.js v3**, **Vue 3**, **TypeScript**, dan **PostgreSQL**. Dilengkapi manajemen proyek & tugas, kalender & timeline/roadmap, global chat, pengumuman tim, laporan KPI, unggah berkas & foto profil terkelola, serta kontrol akses berbasis peran (RBAC).
 
 ---
 
 ## 📋 Technology Stack
 
-| Layer               | Technology                              | Version      |
-| ------------------- | --------------------------------------- | ------------ |
-| **Backend**         | Laravel Framework                       | ^13.17       |
-| **PHP**             | PHP                                     | ^8.3         |
-| **Frontend**        | Vue 3 + TypeScript                      | ^3.5 / ^5.2  |
-| **SPA Bridge**      | Inertia.js (SSR)                        | ^3.0         |
-| **Authentication**  | Laravel Fortify + Sanctum               | ^1.41 / ^4.3 |
-| **Authorization**   | Spatie Laravel Permission               | ^8.3         |
-| **Styling**         | Tailwind CSS                            | ^4.1         |
-| **Build Tool**      | Vite (via vite-plus)                    | ^1.3         |
-| **Testing**         | Pest PHP                                | ^5.3         |
-| **Static Analysis** | PHPStan (Larastan)                      | ^3.9         |
-| **Code Style**      | Laravel Pint                            | ^1.27        |
-| **Database**        | PostgreSQL (primary) / SQLite (testing) | -            |
-| **Queue**           | Database driver                         | -            |
-| **Cache**           | Database driver                         | -            |
-| **Mail**            | Log driver (development)                | -            |
+| Layer                | Teknologi                            | Versi / Detail                                      |
+| :------------------- | :----------------------------------- | :-------------------------------------------------- |
+| **Backend**          | Laravel Framework                    | v13.x                                               |
+| **Runtime PHP**      | PHP (CLI & FPM)                      | ^8.3 (Docker & CI menggunakan PHP 8.5)              |
+| **Frontend**         | Vue 3 + TypeScript                   | ^3.5 / ^5.x                                         |
+| **SPA Bridge**       | Inertia.js + Laravel Wayfinder       | v3.x / v0.1.x                                       |
+| **Autentikasi**      | Laravel Fortify + Sanctum + Passkeys | v1.x / v4.x                                         |
+| **Otorisasi**        | Spatie Laravel Permission            | v8.x                                                |
+| **Styling**          | Tailwind CSS                         | v4.1                                                |
+| **Bundler & Linter** | Vite + Vite-Plus (`vp`)              | ^1.3                                                |
+| **Database**         | PostgreSQL (Utama & Pengujian)       | PostgreSQL 16 (`pgsql`)                             |
+| **Queue & Cache**    | Database Driver                      | `QUEUE_CONNECTION=database`, `CACHE_STORE=database` |
+| **Testing**          | Pest PHP                             | v5.x (528+ tests)                                   |
+| **Static Analysis**  | PHPStan (Larastan) & Laravel Pint    | Level 7                                             |
+| **Containerization** | Docker & Docker Compose              | Multi-stage Alpine + Nginx + Mailpit                |
 
 ---
 
-## 🔧 Prerequisites
+## 🐳 Menjalankan dengan Docker Compose (Direkomendasikan)
 
-Before you begin, ensure you have the following installed:
+Repositori ini telah dilengkapi `Dockerfile` multi-stage dan `compose.yml` untuk menjalankan seluruh layanan secara terisolasi tanpa perlu menginstal PHP, Node.js, maupun PostgreSQL di mesin host.
 
-| Software       | Minimum Version         | Installation Guide                                     |
-| -------------- | ----------------------- | ------------------------------------------------------ |
-| **PHP**        | 8.3+                    | [php.net](https://www.php.net/downloads)               |
-| **Composer**   | 2.x                     | [getcomposer.org](https://getcomposer.org/download/)   |
-| **Node.js**    | 20+ (LTS)               | [nodejs.org](https://nodejs.org/)                      |
-| **npm**        | 11+ (bundled with Node) | -                                                      |
-| **PostgreSQL** | 14+                     | [postgresql.org](https://www.postgresql.org/download/) |
-| **Git**        | 2.x                     | [git-scm.com](https://git-scm.com/downloads)           |
+### Layanan di dalam `compose.yml`
 
-> **Note**: The project uses SQLite for testing (configured in `phpunit.xml`). PostgreSQL is the recommended production database as defined in `.env.example`.
+| Service        | Container     | Port Host (Default)        | Fungsi                                                                               |
+| :------------- | :------------ | :------------------------- | :----------------------------------------------------------------------------------- |
+| **`nginx`**    | `pm_nginx`    | `8080` → `80`              | Web server & reverse proxy ke `app:9000`                                             |
+| **`app`**      | `pm_app`      | `9000` (internal)          | Runtime PHP-FPM 8.5 + sinkronisasi `public/` & `storage:link`                        |
+| **`postgres`** | `pm_postgres` | `5433` → `5432`            | PostgreSQL 16 (otomatis membuat DB `project_management` & `project_management_test`) |
+| **`queue`**    | `pm_queue`    | —                          | Worker antrean latar belakang (`php artisan queue:work`)                             |
+| **`mailpit`**  | `pm_mailpit`  | `8025` (UI), `1025` (SMTP) | Penangkap email lokal untuk pengujian notifikasi & undangan                          |
 
----
+### Langkah Setup Docker
 
-## 📦 Installation
+1. **Clone repositori dan siapkan `.env`:**
 
-Follow these steps in order after cloning the repository:
+    ```bash
+    git clone <repository-url>
+    cd project-management
+    cp .env.example .env
+    ```
 
-### 1. Clone the Repository
+2. **Generate `APP_KEY` dan sesuaikan kredensial di `.env`:**
+   Pastikan `DB_HOST=postgres`, `MAIL_HOST=mailpit`, dan `APP_URL=http://localhost:8080`. Jika port host `5433`, `8025`, atau `1025` sudah dipakai layanan lain di laptop Anda, atur port cadangan di `.env`:
 
-```bash
-git clone <repository-url>
-cd project-management
-```
+    ```env
+    DB_FORWARD_PORT=5433
+    MAIL_UI_PORT=8026
+    MAIL_FORWARD_PORT=1026
+    ```
 
-### 2. Install PHP Dependencies
+3. **Build image dan jalankan seluruh container:**
 
-```bash
-composer install
-```
+    ```bash
+    docker compose up -d --build
+    ```
 
-This installs all Laravel backend dependencies and runs post-install scripts (including `.env` creation and key generation).
+4. **Generate `APP_KEY` (jika `.env` baru dibuat) dan jalankan migrasi + seeder:**
 
-### 3. Install Node.js Dependencies
+    ```bash
+    docker compose exec app php artisan key:generate
+    docker compose exec app php artisan migrate --force
+    docker compose exec app php artisan db:seed
+    ```
 
-```bash
-npm install
-```
+5. **Akses Aplikasi:**
+    - **Aplikasi Web:** `http://localhost:8080`
+    - **Mailpit Dashboard:** `http://localhost:8025` (atau `http://localhost:8026` jika disesuaikan)
+    - **PostgreSQL dari Host:** `127.0.0.1:5433`
 
-This installs all frontend dependencies including Vue, Inertia, Tailwind CSS, and build tools.
-
----
-
-## ⚙️ Environment Configuration
-
-### 1. Create Environment File
-
-The `composer install` script automatically copies `.env.example` to `.env` if it doesn't exist. If needed, run manually:
-
-```bash
-cp .env.example .env
-```
-
-### 2. Generate Application Key
-
-```bash
-php artisan key:generate
-```
-
-This sets `APP_KEY` in `.env` — required for encryption, sessions, and signed URLs.
-
-### 3. Configure Database Connection
-
-Edit `.env` and update the database credentials:
-
-```env
-DB_CONNECTION=pgsql
-DB_HOST=127.0.0.1
-DB_PORT=5432
-DB_DATABASE=project_management
-DB_USERNAME=project_management
-DB_PASSWORD=your_secure_password
-```
-
-> **Development Alternative**: For quick local setup without PostgreSQL, you can use SQLite:
+> **Kredensial Admin Default (setelah `db:seed`):**
 >
-> ```env
-> DB_CONNECTION=sqlite
-> DB_DATABASE=database/database.sqlite
-> ```
->
-> Then create the file: `touch database/database.sqlite`
-
-### 4. Configure Other Services (Optional)
-
-| Service     | Variables                                                                                      | Notes                                               |
-| ----------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| **Mail**    | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` | Defaults to `log` driver (writes to `storage/logs`) |
-| **Redis**   | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`                                                   | Used for caching/queues if configured               |
-| **Queue**   | `QUEUE_CONNECTION`                                                                             | Defaults to `database`                              |
-| **Cache**   | `CACHE_STORE`                                                                                  | Defaults to `database`                              |
-| **Session** | `SESSION_DRIVER`                                                                               | Defaults to `database`                              |
-
-### 5. Frontend URL (Vite)
-
-The `VITE_APP_NAME` variable is used in the frontend. It's pre-configured to use `APP_NAME`.
-
-```env
-VITE_APP_NAME="${APP_NAME}"
-```
+> - **Email:** `admin@example.com`
+> - **Password:** `password`
 
 ---
 
-## 🗄️ Database Setup
+## 💻 Menjalankan Secara Lokal (Tanpa Docker)
 
-### 1. Create Database (PostgreSQL)
+### Prasyarat
 
-```bash
-# Connect to PostgreSQL
-psql -U postgres
+- **PHP** 8.3+ dengan ekstensi: `pdo_pgsql`, `pgsql`, `gd` (dengan dukungan JPEG & WebP), `exif`, `mbstring`, `xml`, `curl`, `zip`, `bcmath`, `intl`, `pcntl`
+- **Composer** 2.x
+- **Node.js** 22+ & **npm** 11+
+- **PostgreSQL** 16+
 
-# Create database and user
-CREATE DATABASE project_management;
-CREATE USER project_management WITH ENCRYPTED PASSWORD 'your_secure_password';
-GRANT ALL PRIVILEGES ON DATABASE project_management TO project_management;
-\q
-```
+### Langkah Instalasi Lokal
 
-### 2. Run Migrations
+1. **Instal dependensi PHP & JavaScript:**
 
-```bash
-php artisan migrate
-```
+    ```bash
+    composer install
+    npm install
+    ```
 
-This creates all 19 migration tables including:
+2. **Konfigurasi Environment:**
 
-- `users`, `projects`, `project_members`, `tasks`
-- `task_comments`, `task_activities`, `notifications`
-- `announcements`, `webhooks`, `invitations`, `passkeys`
-- Spatie permission tables (`roles`, `permissions`, `model_has_roles`, etc.)
+    ```bash
+    cp .env.example .env
+    php artisan key:generate
+    ```
 
-### 3. Seed Database (Optional but Recommended)
+    Ubah konfigurasi host di `.env` agar mengarah ke layanan lokal:
 
-```bash
-php artisan db:seed
-```
+    ```env
+    APP_URL=http://localhost:8000
+    DB_CONNECTION=pgsql
+    DB_HOST=127.0.0.1
+    DB_PORT=5432
+    DB_DATABASE=project_management
+    DB_USERNAME=project_management
+    DB_PASSWORD=your_secure_password
+    MAIL_HOST=127.0.0.1
+    ```
 
-This runs all seeders including:
+3. **Siapkan Database PostgreSQL & Storage Link:**
+   Buat database `project_management` (serta `project_management_test` untuk pengujian) di PostgreSQL, lalu jalankan:
 
-- `RolePermissionSeeder` — Creates roles (`administrator`, `project_manager`) and permissions
-- `AdminUserSeeder` — Creates an admin user (`admin@example.com` / `password`)
-- `UserSeeder`, `ProjectSeeder`, `DummyDataSeeder` — Sample data for development
+    ```bash
+    php artisan storage:link
+    php artisan migrate --seed
+    ```
 
-> **Default Admin Credentials** (after seeding):
->
-> - Email: `admin@example.com`
-> - Password: `password`
-
----
-
-## 🎨 Frontend Setup & Asset Compilation
-
-### Development (with Hot Module Replacement)
-
-Run both the Laravel dev server and Vite dev server concurrently:
-
-```bash
-composer run dev
-```
-
-This runs:
-
-- `php artisan dev` — Laravel server on `http://localhost:8000`
-- `npm run dev` — Vite dev server on `http://localhost:5173` with HMR
-
-### Production Build
-
-Compile and optimize assets for production:
-
-```bash
-npm run build
-```
-
-This runs `vp build` (vite-plus) which:
-
-- Compiles TypeScript and Vue SFCs
-- Processes Tailwind CSS
-- Generates optimized bundles in `public/build/`
-- Creates SSR bundle for Inertia server-side rendering
-
-### Type Checking
-
-```bash
-npm run types:check
-```
-
-Runs `vue-tsc --noEmit` for TypeScript type validation.
-
-### Linting (Frontend)
-
-```bash
-npm run check        # Check for issues
-npm run check:fix    # Auto-fix issues
-```
-
-Uses `vp check` (vite-plus built-in linter).
+4. **Jalankan Server Pengembangan:**
+    ```bash
+    composer run dev
+    ```
+    Perintah ini menjalankan server Laravel (`http://localhost:8000`), Vite HMR (`http://localhost:5173`), queue listener, dan log viewer secara bersamaan.
 
 ---
 
-## 🚀 Running the Application
+## 🖼️ Penyimpanan Berkas & Foto Profil
 
-### Development Mode
+Aplikasi memanfaatkan disk `public` Laravel (`storage/app/public`) yang ditautkan ke `public/storage` melalui `php artisan storage:link`:
 
-```bash
-composer run dev
-```
-
-Access the application at **http://localhost:8000**
-
-### Production Mode
-
-1. Build assets: `npm run build`
-2. Configure web server (Nginx/Apache) to serve `public/` directory
-3. Set `APP_ENV=production` and `APP_DEBUG=false` in `.env`
-4. Run: `php artisan config:cache && php artisan route:cache && php artisan view:cache`
-
-> **Important**: In production, ensure `APP_KEY` is set and kept secret. Run `php artisan key:generate --force` if needed.
+- **Foto Profil Pengguna:** Dapat diunggah, diganti, maupun dihapus melalui halaman **Pengaturan → Profil Akun** (`/settings`). Mendukung format `JPG`, `JPEG`, `PNG`, dan `WebP` dengan ukuran maksimal **2 MB**.
+- **Fallback Otomatis:** Jika pengguna belum mengunggah foto profil atau menghapus fotonya, komponen avatar di seluruh aplikasi otomatis menampilkan inisial nama pengguna.
+- **Pada Docker:** Container `app` otomatis menjalankan `storage:link` saat booting dan menyinkronkan aset ke volume bersama `public_shared` serta `storage_data` agar langsung terbaca oleh Nginx.
 
 ---
 
-## ⚡ Queue Workers & Background Services
+## 🧪 Pengujian (Testing) & Kualitas Kode
 
-The application uses the **database queue driver** for:
+Proyek ini **wajib menggunakan PostgreSQL (`project_management_test`)** untuk seluruh pengujian dan tidak menggunakan SQLite.
 
-- Notification delivery (via `NotificationSender` service)
-- Webhook dispatching (via `WebhookDispatcher` service)
-- Other async jobs
+### Menjalankan Test di Dalam Docker
 
-### Start Queue Worker
+> **Penting:** Sertakan flag `-e DB_DATABASE=project_management_test` saat menjalankan Pest di container agar variabel environment `DB_DATABASE=project_management` milik container tidak menimpa database pengujian.
 
 ```bash
-php artisan queue:work
+docker compose exec -e DB_DATABASE=project_management_test app php artisan test --compact
 ```
 
-For production, use a process manager (Supervisor, systemd, etc.):
+### Menjalankan Test & Validasi di Lingkungan Lokal
 
 ```bash
-# Example Supervisor config
-[program:laravel-queue]
-command=php artisan queue:work --sleep=3 --tries=3 --max-time=3600
-autostart=true
-autorestart=true
-user=www-data
-numprocs=2
-redirect_stderr=true
-stdout_logfile=/var/log/laravel-queue.log
-```
+# Jalankan seluruh test suite (Pest + PostgreSQL)
+php artisan test --compact
 
-### Other Useful Queue Commands
+# Jalankan test spesifik
+php artisan test --compact tests/Feature/SettingsTest.php
 
-| Command                       | Description                   |
-| ----------------------------- | ----------------------------- |
-| `php artisan queue:listen`    | Listen for jobs (development) |
-| `php artisan queue:failed`    | List failed jobs              |
-| `php artisan queue:retry all` | Retry all failed jobs         |
-| `php artisan queue:clear`     | Clear all jobs                |
-
----
-
-## 🧪 Running Tests
-
-### Full Test Suite
-
-```bash
-php artisan test
-```
-
-Or via Composer script (includes lint + static analysis):
-
-```bash
-composer test
-```
-
-This runs:
-
-1. `php artisan config:clear`
-2. `pint --parallel --test` (code style check)
-3. `phpstan analyse` (static analysis)
-4. `php artisan test` (Pest tests)
-
-### Test Types
-
-| Command                                                    | Description            |
-| ---------------------------------------------------------- | ---------------------- |
-| `php artisan test --filter=Feature`                        | Run feature tests only |
-| `php artisan test --filter=Unit`                           | Run unit tests only    |
-| `php artisan test tests/Feature/ProjectManagementTest.php` | Run specific test file |
-| `php artisan test --compact`                               | Compact output format  |
-
-### Testing Database
-
-Tests use **SQLite in-memory** database (configured in `phpunit.xml` with `APP_ENV=testing`). No separate test database setup required.
-
----
-
-## ✅ Code Quality Checks
-
-### PHP Code Style (Laravel Pint)
-
-```bash
-# Check for style violations
-composer run lint:check
-# or
+# Format & cek gaya kode PHP (Laravel Pint)
 vendor/bin/pint --parallel --test
 
-# Auto-fix style violations
-composer run lint
-# or
-vendor/bin/pint --parallel
-```
-
-### Static Analysis (PHPStan / Larastan)
-
-```bash
-composer run types:check
-# or
+# Analisis statis PHP (PHPStan Level 7)
 vendor/bin/phpstan analyse
-```
 
-Configuration in `phpstan.neon` (if present) or default Larastan rules.
+# Cek tipe TypeScript & linting frontend
+npm run types:check
+npm run check
 
-### Frontend Linting & Types
-
-```bash
-npm run check        # Lint check
-npm run check:fix    # Lint auto-fix
-npm run types:check  # TypeScript type check
-```
-
-### Pre-commit / CI Checks
-
-The `ci:check` script runs the full validation pipeline:
-
-```bash
+# Jalankan seluruh gate validasi CI sekaligus
 composer run ci:check
 ```
 
 ---
 
-## 🛠️ Optional: Laravel Boost
+## 📁 Struktur Direktori Proyek
 
-Laravel Boost is installed as a development dependency (`laravel/boost ^2.2`) and provides AI-assisted development tools for Laravel projects.
-
-### Installation (Optional)
-
-```bash
-php artisan boost:install
-```
-
-- This step is **optional** and not required to run the application.
-- It configures Boost's MCP server integration for enhanced AI-assisted development.
-- The `composer.json` includes a `post-update-cmd` hook that runs `php artisan boost:update` automatically after dependency updates.
-
-> **Note**: Laravel Boost is a developer productivity tool. The application runs fully without it.
-
----
-
-## 🐛 Troubleshooting
-
-### Common Setup Issues
-
-| Issue                                                  | Solution                                                                                                                                                           |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **"No application encryption key has been specified"** | Run `php artisan key:generate`                                                                                                                                     |
-| **Database connection refused**                        | Verify PostgreSQL is running and credentials in `.env` are correct. Check `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`.                       |
-| **Migration fails: "relation already exists"**         | Database may have existing tables. Run `php artisan migrate:fresh` (⚠️ destroys data) or manually drop tables.                                                     |
-| **Vite dev server not connecting**                     | Ensure port 5173 is free. Check `vite.config.ts` server config. Try `npm run dev` separately to see errors.                                                        |
-| **"npm run dev" fails with "vp: not found"**           | Run `npm install` first. `vp` is provided by `vite-plus` package.                                                                                                  |
-| **TypeScript errors in IDE but not in build**          | Restart TypeScript server in your IDE. Run `npm run types:check` to verify.                                                                                        |
-| **Pest tests fail with "database locked"**             | Ensure no other process is using the SQLite test database. Tests run in parallel by default; the project disables parallel execution in `pint.json` / test config. |
-| **Permission denied on storage/ or bootstrap/cache/**  | Run: `chmod -R 775 storage bootstrap/cache` and ensure web server user owns these directories.                                                                     |
-| **Mail not sending in production**                     | Configure `MAIL_MAILER=smtp` (or your provider) with valid credentials in `.env`.                                                                                  |
-| **Webhook delivery fails**                             | Check `webhooks` table for `last_delivery_error`. Ensure target URL is accessible and accepts POST with JSON.                                                      |
-| **Inertia SSR not working**                            | Ensure `npm run build` was run (creates SSR bundle). Check `resources/js/ssr.ts` exists.                                                                           |
-
-### Useful Debug Commands
-
-```bash
-# Clear all caches
-php artisan optimize:clear
-
-# View routes
-php artisan route:list
-
-# View config
-php artisan config:show
-
-# Check environment
-php artisan about
-
-# Tinker (REPL)
-php artisan tinker
-
-# View logs
-tail -f storage/logs/laravel.log
-```
-
----
-
-## 📁 Project Structure Overview
-
-```
+```text
 project-management/
 ├── app/
-│   ├── Actions/Fortify/       # Fortify authentication actions
-│   ├── Enums/                 # PHP enums (ProjectStatus, TaskPriority, etc.)
+│   ├── Actions/Fortify/       # Aksi autentikasi & manajemen profil Fortify
+│   ├── Enums/                 # Enum status proyek, prioritas tugas, dll.
 │   ├── Http/
-│   │   ├── Controllers/       # Web + API controllers
-│   │   ├── Middleware/        # Custom middleware
-│   │   ├── Requests/          # Form requests (validation + auth)
-│   │   ├── Resources/         # API resources (JSON transformers)
-│   │   └── Responses/         # Custom HTTP responses
-│   ├── Mail/                  # Mailables
-│   ├── Models/                # Eloquent models
-│   ├── Notifications/         # Notification classes
-│   ├── Policies/              # Authorization policies
-│   ├── Providers/             # Service providers
-│   ├── Services/              # Business logic services
-│   └── Support/               # Helper classes
-├── bootstrap/
-├── config/                    # Configuration files
+│   │   ├── Controllers/       # Controller Web (Inertia) & API
+│   │   ├── Middleware/        # HandleInertiaRequests & middleware custom
+│   │   ├── Requests/          # FormRequest validasi & otorisasi
+│   │   └── Resources/         # API Resource transformer
+│   ├── Models/                # Model Eloquent (User, Project, Task, dll.)
+│   ├── Policies/              # Policy otorisasi
+│   ├── Services/              # Layanan logika bisnis, notifikasi & webhook
+│   └── Support/               # Konstanta Permissions & helper
 ├── database/
-│   ├── factories/             # Model factories
-│   ├── migrations/            # Database migrations
-│   └── seeders/               # Database seeders
-├── public/                    # Web root (entry point)
+│   ├── factories/             # Factory untuk pengujian
+│   ├── migrations/            # Skema migrasi PostgreSQL
+│   └── seeders/               # Seeder role, permission, admin & dummy data
+├── docker/
+│   ├── entrypoint.sh          # Inisialisasi storage, symlink & sinkronisasi public/
+│   ├── nginx/default.conf     # Konfigurasi virtual host Nginx
+│   └── postgres/              # Script init database testing PostgreSQL
 ├── resources/
-│   ├── css/                   # Global styles
-│   ├── js/
-│   │   ├── components/        # Vue components (UI, layout, features)
-│   │   ├── composables/       # Vue composables (useProjects, useToast, etc.)
-│   │   ├── layouts/           # Inertia layouts
-│   │   ├── lib/               # Utilities (api client, helpers)
-│   │   ├── pages/             # Inertia page components (routes)
-│   │   ├── routes/            # Wayfinder-generated route helpers
-│   │   ├── types/             # TypeScript interfaces
-│   │   ├── app.ts             # Vue app entry
-│   │   └── ssr.ts             # SSR entry
-│   └── views/                 # Blade templates (minimal)
+│   ├── css/                   # Konfigurasi Tailwind CSS v4
+│   └── js/
+│       ├── components/        # Komponen Vue (UI, navbar, sidebar, fitur)
+│       ├── composables/       # Vue composables
+│       ├── layouts/           # Layout Inertia
+│       ├── pages/             # Halaman Inertia (Settings, Projects, Tasks, Auth, dll.)
+│       ├── routes/            # Helper route otomatis dari Laravel Wayfinder
+│       └── types/             # Definisi tipe TypeScript
 ├── routes/
-│   ├── web.php                # Web routes (Inertia)
-│   ├── api.php                # API routes (Sanctum)
-│   └── console.php            # Artisan commands
-├── storage/                   # Logs, cache, uploads
+│   ├── web.php                # Route halaman utama & Settings
+│   ├── api.php                # Route REST API (Sanctum)
+│   └── console.php            # Command Artisan terjadwal
 ├── tests/
-│   ├── Feature/               # Feature tests
-│   └── Pest.php               # Pest configuration
-├── vendor/                    # Composer dependencies
-├── .env.example               # Environment template
-├── composer.json              # PHP dependencies
-├── package.json               # Node dependencies
-├── phpunit.xml                # Test configuration
-├── pint.json                  # Pint configuration
-├── vite.config.ts             # Vite configuration
-└── README.md                  # This file
+│   ├── Feature/               # Feature & integration tests (PostgreSQL)
+│   └── Pest.php               # Konfigurasi Pest
+├── compose.yml                # Orkestrasi container Docker Compose
+├── Dockerfile                 # Multi-stage build PHP 8.5 + Node 22 + Wayfinder
+└── phpunit.xml                # Konfigurasi pengujian PostgreSQL
 ```
