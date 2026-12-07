@@ -149,7 +149,7 @@ Aplikasi memanfaatkan disk `public` Laravel (`storage/app/public`) yang ditautka
 
 ## 🧪 Pengujian (Testing) & Kualitas Kode
 
-Proyek ini **wajib menggunakan PostgreSQL (`project_management_test`)** untuk seluruh pengujian dan tidak menggunakan SQLite.
+Proyek ini **wajib menggunakan PostgreSQL (`project_management_test`)** untuk seluruh pengujian.
 
 ### Menjalankan Test di Dalam Docker
 
