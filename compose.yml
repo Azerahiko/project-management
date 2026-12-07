@@ -19,7 +19,7 @@ services:
             DB_PORT: 5432
             DB_DATABASE: ${DB_DATABASE:-project_management}
             DB_USERNAME: ${DB_USERNAME:-project_management}
-            DB_PASSWORD: ${DB_PASSWORD:-0501}
+            DB_PASSWORD: ${DB_PASSWORD:-secret}
             SESSION_DRIVER: database
             CACHE_STORE: database
             QUEUE_CONNECTION: database
@@ -55,7 +55,7 @@ services:
         environment:
             POSTGRES_DB: ${DB_DATABASE:-project_management}
             POSTGRES_USER: ${DB_USERNAME:-project_management}
-            POSTGRES_PASSWORD: ${DB_PASSWORD:-0501}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
         ports:
             - '${DB_FORWARD_PORT:-5433}:5432'
         volumes:
@@ -89,7 +89,7 @@ services:
             DB_PORT: 5432
             DB_DATABASE: ${DB_DATABASE:-project_management}
             DB_USERNAME: ${DB_USERNAME:-project_management}
-            DB_PASSWORD: ${DB_PASSWORD:-0501}
+            DB_PASSWORD: ${DB_PASSWORD:-secret}
             QUEUE_CONNECTION: database
         volumes:
             - storage_data:/var/www/html/storage
