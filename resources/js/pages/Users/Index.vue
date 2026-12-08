@@ -34,7 +34,9 @@ async function handleResendInvitation(userItem: User): Promise<void> {
         await fetchUsers();
     } catch (err: any) {
         toastError(
-            err.response?.data?.message || 'Gagal mengirim ulang undangan.',
+            err.response?.data?.errors?.form?.[0] ||
+                err.response?.data?.message ||
+                'Gagal mengirim ulang undangan.',
         );
     } finally {
         resendingInvitation.value = null;

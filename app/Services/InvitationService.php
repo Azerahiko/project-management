@@ -8,7 +8,6 @@ use App\Models\User;
 use App\Support\Roles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -114,10 +113,11 @@ class InvitationService
             try {
                 Mail::to($invitation->email)->send(new InvitationCreated($invitation, $token, $temporaryPassword));
             } catch (Throwable $exception) {
-                // The account already exists; the administrator can resend the invitation.
-                Log::error('Invitation email could not be sent.', [
-                    'invitation_id' => $invitation->id,
-                    'exception' => $exception->getMessage(),
+                // Account/invitation are already committed at this point; surface the failure instead of pretending success.
+                report($exception);
+
+                throw ValidationException::withMessages([
+                    'form' => 'Pengguna dibuat, tetapi email undangan gagal dikirim. Periksa konfigurasi email, lalu gunakan tombol "Kirim Ulang Undangan".',
                 ]);
             }
         });
