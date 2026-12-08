@@ -1,1 +1,0 @@
-CREATE DATABASE project_management_test;
