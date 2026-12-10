@@ -217,5 +217,5 @@ composer types:check
 
 # Pengecekan tipe TypeScript & kualitas frontend
 npm run types:check
-npm run check          # membutuhkan CPU dengan dukungan instruksi AVX2
+npm run check
 ```
