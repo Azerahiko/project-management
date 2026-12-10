@@ -9,7 +9,7 @@ import {
 } from 'vue';
 import { usePage, Link, router } from '@inertiajs/vue3';
 import { getIcon } from './icons';
-import { LogOut, X, Sparkles, Plus, Search } from '@lucide/vue';
+import { LogOut, X, Sparkles, Plus } from '@lucide/vue';
 import { gsap } from 'gsap';
 import { prefersReducedMotion } from '@/lib/motion';
 import { useNotifications } from '@/composables/useNotifications';
@@ -341,29 +341,9 @@ watch(
                 </button>
             </div>
 
-            <!-- Quick Jump Control -->
-            <div class="shrink-0 pt-3.5 pb-2">
-                <Link
-                    :href="tasks.index.url()"
-                    class="group flex h-8.5 w-full items-center justify-between rounded-lg border border-surface-200/90 bg-surface-50/80 px-2.5 text-xs font-medium text-surface-500 transition-all hover:border-[#47A389]/50 hover:bg-[#F5FBF9] hover:text-surface-900 dark:border-surface-800 dark:bg-[#11161C] dark:text-surface-400 dark:hover:border-[#47A389]/45 dark:hover:bg-[#13231E] dark:hover:text-surface-100"
-                >
-                    <div class="flex items-center gap-2">
-                        <Search
-                            class="h-3.5 w-3.5 text-surface-400 transition-colors group-hover:text-[#35836C] dark:group-hover:text-[#7AD4BA]"
-                        />
-                        <span>Cari cepat...</span>
-                    </div>
-                    <kbd
-                        class="rounded border border-surface-200/90 bg-white px-1.5 py-0.5 font-mono text-[9px] font-semibold text-surface-400 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-400"
-                    >
-                        ⌘K
-                    </kbd>
-                </Link>
-            </div>
-
             <!-- Categorized Navigation Groups -->
             <nav
-                class="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-1.5"
+                class="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-3.5 pb-1.5"
             >
                 <div
                     v-for="(section, sIdx) in menuSections"
