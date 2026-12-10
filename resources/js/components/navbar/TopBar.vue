@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from 'vue';
+import { computed, ref } from 'vue';
 import { usePage, Link, router } from '@inertiajs/vue3';
 import UserDropdown from './UserDropdown.vue';
 import NotificationDropdown from './NotificationDropdown.vue';
@@ -27,7 +27,6 @@ const user = computed(() => page.props.auth?.user as User | null);
 const { nextTheme, toggleTheme } = useTheme();
 
 const searchQuery = ref('');
-const searchInputRef = ref<HTMLInputElement | null>(null);
 
 const currentPath = computed(() => {
     const raw = page.url || '';
@@ -91,21 +90,6 @@ function handleSearchSubmit(): void {
     );
 }
 
-function handleGlobalKeydown(e: KeyboardEvent): void {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        searchInputRef.value?.focus();
-        searchInputRef.value?.select();
-    }
-}
-
-onMounted(() => {
-    window.addEventListener('keydown', handleGlobalKeydown);
-});
-
-onUnmounted(() => {
-    window.removeEventListener('keydown', handleGlobalKeydown);
-});
 </script>
 
 <template>
@@ -174,18 +158,11 @@ onUnmounted(() => {
                 />
 
                 <input
-                    ref="searchInputRef"
                     v-model="searchQuery"
                     type="search"
                     placeholder="Cari tugas, proyek, aktivitas..."
                     class="h-full min-w-0 flex-1 bg-transparent px-2.5 text-xs text-surface-900 placeholder-surface-400 focus:outline-hidden dark:text-surface-100 dark:placeholder-surface-500"
                 />
-
-                <kbd
-                    class="hidden shrink-0 rounded border border-surface-200/90 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-surface-400 lg:inline-block dark:border-surface-700 dark:bg-surface-800 dark:text-surface-400"
-                >
-                    ⌘K
-                </kbd>
             </form>
         </div>
 
