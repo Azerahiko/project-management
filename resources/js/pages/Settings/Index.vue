@@ -25,7 +25,6 @@ import {
     EyeOff,
     HelpCircle,
     KeyRound,
-    Keyboard,
     Lock,
     Mail,
     Monitor,
@@ -124,9 +123,9 @@ const navItems: NavItem[] = [
     },
     {
         key: 'help',
-        label: 'Bantuan & Pintasan',
+        label: 'Bantuan & FAQ',
         icon: HelpCircle,
-        description: 'Pintasan aktif & FAQ akun',
+        description: 'FAQ & bantuan akun',
     },
 ];
 
@@ -171,9 +170,9 @@ const panelMeta = computed(() => {
         default:
             return {
                 eyebrow: 'PUSAT BANTUAN',
-                title: 'Bantuan & Pintasan Keyboard',
+                title: 'Bantuan & FAQ',
                 description:
-                    'Daftar pintasan keyboard yang aktif di aplikasi serta jawaban atas pertanyaan umum.',
+                    'Jawaban atas pertanyaan umum seputar akun dan aplikasi.',
             };
     }
 });
@@ -595,45 +594,8 @@ const securityStatus = computed(() => [
 ]);
 
 /* ------------------------------------------------------------------ */
-/* Help (Strictly verified active shortcuts & accurate FAQs)           */
+/* Help (FAQ)                                                          */
 /* ------------------------------------------------------------------ */
-const shortcuts = [
-    {
-        keys: ['Ctrl / ⌘', 'K'],
-        label: 'Fokus pencarian global',
-        description:
-            'Langsung mengarahkan kursor ke kolom pencarian bilah atas.',
-    },
-    {
-        keys: ['Esc'],
-        label: 'Tutup dialog & menu',
-        description:
-            'Menutup modal, popover, atau dropdown yang sedang terbuka.',
-    },
-    {
-        keys: ['Ctrl / ⌘', 'F'],
-        label: 'Cari pesan chat',
-        description:
-            'Membuka kolom pencarian riwayat pesan di halaman Global Chat.',
-    },
-    {
-        keys: ['Enter'],
-        label: 'Kirim pesan chat',
-        description: 'Mengirim pesan langsung dari kolom tulis Global Chat.',
-    },
-    {
-        keys: ['Shift', 'Enter'],
-        label: 'Baris baru di chat',
-        description:
-            'Menambahkan baris baru di Global Chat tanpa mengirim pesan.',
-    },
-    {
-        keys: ['Tab'],
-        label: 'Navigasi fokus keyboard',
-        description: 'Berpindah antar tombol, tab filter, dan kolom formulir.',
-    },
-];
-
 const faqs = [
     {
         question: 'Apakah preferensi notifikasi berlaku di semua perangkat?',
@@ -1783,77 +1745,8 @@ onMounted(() => {
                         </div>
                     </div>
 
-                    <!-- TAB 5: HELP & REAL ACTIVE SHORTCUTS -->
+                    <!-- TAB 5: HELP & FAQ -->
                     <div v-else class="space-y-6">
-                        <div
-                            class="rounded-xl border border-surface-200/90 bg-surface-50/50 p-4 sm:p-5 dark:border-surface-800 dark:bg-[#0D1117]/60"
-                        >
-                            <div class="flex items-center gap-2.5">
-                                <span
-                                    class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-surface-200/80 bg-white text-[#35836C] shadow-2xs dark:border-surface-700 dark:bg-surface-800 dark:text-[#7AD4BA]"
-                                    aria-hidden="true"
-                                >
-                                    <Keyboard class="h-4 w-4" />
-                                </span>
-                                <div>
-                                    <h3
-                                        class="text-sm font-semibold text-surface-950 dark:text-surface-50"
-                                    >
-                                        Pintasan Keyboard Aktif
-                                    </h3>
-                                    <p
-                                        class="text-xs text-surface-500 dark:text-surface-400"
-                                    >
-                                        Daftar pintasan yang dapat langsung
-                                        digunakan di ruang kerja saat ini.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div class="mt-4 grid gap-2.5 sm:grid-cols-2">
-                                <div
-                                    v-for="shortcut in shortcuts"
-                                    :key="shortcut.label"
-                                    class="flex items-center justify-between gap-3 rounded-lg border border-surface-200/80 bg-white p-3 dark:border-surface-800 dark:bg-[#11161C]"
-                                >
-                                    <div class="min-w-0">
-                                        <p
-                                            class="text-xs font-semibold text-surface-900 dark:text-surface-100"
-                                        >
-                                            {{ shortcut.label }}
-                                        </p>
-                                        <p
-                                            class="mt-0.5 text-[11px] leading-snug text-surface-500 dark:text-surface-400"
-                                        >
-                                            {{ shortcut.description }}
-                                        </p>
-                                    </div>
-                                    <div
-                                        class="flex shrink-0 items-center gap-1 font-mono text-[10px]"
-                                    >
-                                        <template
-                                            v-for="(
-                                                key, index
-                                            ) in shortcut.keys"
-                                            :key="key"
-                                        >
-                                            <span
-                                                v-if="index > 0"
-                                                class="text-surface-400"
-                                            >
-                                                +
-                                            </span>
-                                            <kbd
-                                                class="rounded-md border border-surface-200/90 bg-surface-50 px-1.5 py-0.5 font-bold whitespace-nowrap text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200"
-                                            >
-                                                {{ key }}
-                                            </kbd>
-                                        </template>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
                         <div>
                             <h3
                                 class="mb-3 text-[10.5px] font-bold tracking-[0.1em] text-surface-500 uppercase dark:text-surface-400"
