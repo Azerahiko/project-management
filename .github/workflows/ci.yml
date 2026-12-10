@@ -47,7 +47,7 @@ jobs:
         run: composer install --prefer-dist --no-progress --no-interaction
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: '26'
           cache: 'npm'
@@ -153,7 +153,7 @@ jobs:
           path: resources/js
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: '26'
           cache: 'npm'
