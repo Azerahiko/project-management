@@ -69,10 +69,10 @@ function copyRecoveryCodes(): void {
         <!-- Setup State -->
         <div v-if="stepState === 'setup'" class="text-center">
             <div
-                class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-purple-100 dark:bg-purple-900"
+                class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#47A389]/25 bg-[#F2FAF7] dark:border-[#47A389]/30 dark:bg-[#47A389]/15"
             >
                 <svg
-                    class="h-6 w-6 text-purple-600 dark:text-purple-400"
+                    class="h-6 w-6 text-primary-600 dark:text-primary-400"
                     fill="none"
                     viewBox="0 0 24 24"
                     stroke="currentColor"
@@ -183,10 +183,10 @@ function copyRecoveryCodes(): void {
         <div v-if="stepState === 'recovery'" class="space-y-4">
             <div class="text-center">
                 <div
-                    class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-green-100 dark:bg-green-900"
+                    class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#47A389]/30 bg-[#EAF6F2] dark:border-[#47A389]/35 dark:bg-[#47A389]/16"
                 >
                     <svg
-                        class="h-6 w-6 text-green-600 dark:text-green-400"
+                        class="h-6 w-6 text-[#2A6A58] dark:text-[#7AD4BA]"
                         fill="none"
                         viewBox="0 0 24 24"
                         stroke="currentColor"
@@ -211,7 +211,7 @@ function copyRecoveryCodes(): void {
             </div>
 
             <div
-                class="rounded-lg bg-yellow-50 p-4 text-sm text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300"
+                class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-300"
             >
                 <p class="font-medium">Peringatan:</p>
                 <p>

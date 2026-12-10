@@ -26,6 +26,10 @@ it('renders the invitation email with subject, recipient, and activation URL', f
     Mail::assertSent(InvitationCreated::class, function (InvitationCreated $mail) {
         $mail->assertHasSubject('Undangan Bergabung ke '.config('app.name'));
         $mail->assertSeeInHtml(route('invitations.show', ['token' => $mail->token]));
+        $mail->assertSeeInHtml('Halo, Render Check!');
+        $mail->assertSeeInHtml('Developer');
+        $mail->assertSeeInText(route('invitations.show', ['token' => $mail->token]));
+        $mail->assertSeeInText('Render Check');
 
         return $mail->hasTo('render-check@example.com');
     });

@@ -27,6 +27,7 @@ const toasts = ref<Toast[]>([]);
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
 const startedAt = new Map<number, number>();
 const remaining = new Map<number, number>();
+const MAX_VISIBLE_TOASTS = 4;
 let idCounter = 0;
 
 function dispatchDesktopNotification(toast: Omit<Toast, 'id'>): void {
@@ -45,7 +46,7 @@ function dispatchDesktopNotification(toast: Omit<Toast, 'id'>): void {
     try {
         const nativeNotif = new window.Notification(toast.title, {
             body: toast.message || undefined,
-            icon: '/favicon.ico',
+            icon: '/images/logo-mark.png',
             tag: toast.tag,
         });
 
@@ -73,6 +74,12 @@ function startTimer(id: number, duration: number): void {
 function addToast(toast: Omit<Toast, 'id'>): number {
     const id = ++idCounter;
     const duration = toast.duration ?? 4200;
+
+    while (toasts.value.length >= MAX_VISIBLE_TOASTS) {
+        const oldest = toasts.value[0];
+        if (!oldest) break;
+        removeToast(oldest.id);
+    }
 
     toasts.value.push({ ...toast, id, duration });
 

@@ -20,24 +20,35 @@ import Pagination from '@/components/ui/Pagination.vue';
 import Modal from '@/components/ui/Modal.vue';
 import Avatar from '@/components/ui/Avatar.vue';
 import DeadlineBadge from '@/components/tasks/DeadlineBadge.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
+import FilterTabs, { type FilterTabItem } from '@/components/ui/FilterTabs.vue';
 import {
+    AlertTriangle,
+    ArrowDown,
+    ArrowUp,
+    BadgeCheck,
+    Calendar,
     CheckSquare,
-    Plus,
-    Search,
-    List,
-    Kanban,
-    MoreHorizontal,
-    Pencil,
-    Trash2,
-    RotateCcw,
-    Circle,
-    Clock,
-    Eye,
-    CheckCircle2,
     ChevronRight,
-    ArrowUpRight,
+    CirclePlay,
+    FileSearch,
+    Flame,
+    FolderKanban,
+    Kanban,
+    Layers,
+    List,
+    ListTodo,
+    Minus,
+    Plus,
+    RefreshCw,
+    RotateCcw,
+    Search,
+    ShieldCheck,
+    Trash2,
+    User,
+    X,
 } from '@lucide/vue';
-import type { Task, TaskFilters, TaskStatus } from '@/types';
+import type { Task, TaskFilters } from '@/types';
 
 defineOptions({
     layout: AppLayout,
@@ -96,12 +107,17 @@ const sortOptions = [
     { value: 'updated_at:desc', label: 'Terakhir Diperbarui' },
 ];
 
-const statusTabs = [
-    { value: '', label: 'Semua' },
-    { value: 'todo', label: 'To Do', dot: 'bg-surface-400' },
-    { value: 'in_progress', label: 'In Progress', dot: 'bg-blue-500' },
-    { value: 'review', label: 'Review', dot: 'bg-amber-500' },
-    { value: 'done', label: 'Selesai', dot: 'bg-emerald-600' },
+const statusTabs: FilterTabItem[] = [
+    { value: '', label: 'Semua', icon: Layers, tone: 'teal' },
+    { value: 'todo', label: 'Belum Mulai', icon: ListTodo, tone: 'neutral' },
+    {
+        value: 'in_progress',
+        label: 'Sedang Proses',
+        icon: CirclePlay,
+        tone: 'teal',
+    },
+    { value: 'review', label: 'Peninjauan', icon: FileSearch, tone: 'gold' },
+    { value: 'done', label: 'Selesai', icon: BadgeCheck, tone: 'teal' },
 ];
 
 const hasActiveFilters = computed(
@@ -112,56 +128,140 @@ const hasActiveFilters = computed(
         sortValue.value !== 'created_at:desc',
 );
 
-// Grouping tasks for Board View
+// Grouping tasks for Summary Strip & Board View
 const boardColumns = computed(() => [
     {
         status: 'todo',
-        label: 'To Do',
-        color: 'bg-surface-400',
+        label: 'Belum Mulai',
+        icon: ListTodo,
+        iconClass: 'text-surface-500 dark:text-surface-400',
+        topBarClass: 'bg-surface-400 dark:bg-surface-600',
         tasks: taskList.value.filter((t) => t.status === 'todo'),
     },
     {
         status: 'in_progress',
-        label: 'Sedang Dikerjakan',
-        color: 'bg-blue-500',
+        label: 'Sedang Proses',
+        icon: CirclePlay,
+        iconClass: 'text-[#47A389]',
+        topBarClass: 'bg-[#47A389]',
         tasks: taskList.value.filter((t) => t.status === 'in_progress'),
     },
     {
         status: 'review',
-        label: 'Review / Validasi',
-        color: 'bg-amber-500',
+        label: 'Peninjauan',
+        icon: FileSearch,
+        iconClass: 'text-[#C98E00] dark:text-[#FFC107]',
+        topBarClass: 'bg-[#FFC107]',
         tasks: taskList.value.filter((t) => t.status === 'review'),
     },
     {
         status: 'done',
         label: 'Selesai',
-        color: 'bg-emerald-500',
+        icon: BadgeCheck,
+        iconClass: 'text-[#2A6A58] dark:text-[#58B499]',
+        topBarClass: 'bg-[#2A6A58] dark:bg-[#58B499]',
         tasks: taskList.value.filter((t) => t.status === 'done'),
     },
 ]);
 
-function getPriorityBadge(priority: string | null): {
+function getStatusVisual(status: string): {
     label: string;
-    class: string;
+    icon: typeof ListTodo;
+    frameClass: string;
 } {
-    if (priority === 'urgent')
+    if (status === 'done') {
+        return {
+            label: 'Selesai',
+            icon: BadgeCheck,
+            frameClass:
+                'border-[#2A6A58]/30 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#7AD4BA]',
+        };
+    }
+    if (status === 'in_progress') {
+        return {
+            label: 'Sedang Proses',
+            icon: CirclePlay,
+            frameClass:
+                'border-[#47A389]/35 bg-[#F2FAF7] text-[#2A6A58] dark:border-[#47A389]/35 dark:bg-[#47A389]/14 dark:text-[#58B499]',
+        };
+    }
+    if (status === 'review') {
+        return {
+            label: 'Peninjauan',
+            icon: FileSearch,
+            frameClass:
+                'border-[#FFC107]/45 bg-[#FFFDF2] text-[#9A6B00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]',
+        };
+    }
+    return {
+        label: 'Belum Mulai',
+        icon: ListTodo,
+        frameClass:
+            'border-surface-200/90 bg-surface-50 text-surface-500 dark:border-surface-700/80 dark:bg-surface-800/70 dark:text-surface-300',
+    };
+}
+
+function getPriorityMeta(priority: string | null): {
+    label: string;
+    icon: typeof Flame;
+    iconClass: string;
+    textClass: string;
+} {
+    if (priority === 'urgent') {
         return {
             label: 'Mendesak',
-            class: 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
+            icon: Flame,
+            iconClass: 'text-[#C98E00] dark:text-[#FFC107]',
+            textClass: 'font-bold text-surface-950 dark:text-white',
         };
-    if (priority === 'high')
+    }
+    if (priority === 'high') {
         return {
             label: 'Tinggi',
-            class: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
+            icon: ArrowUp,
+            iconClass: 'text-[#C98E00] dark:text-[#FFC107]',
+            textClass: 'font-semibold text-surface-800 dark:text-surface-100',
         };
-    if (priority === 'medium')
+    }
+    if (priority === 'medium') {
         return {
             label: 'Sedang',
-            class: 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300',
+            icon: Minus,
+            iconClass: 'text-[#47A389]',
+            textClass: 'font-medium text-surface-700 dark:text-surface-200',
         };
+    }
     return {
         label: 'Rendah',
-        class: 'bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-400',
+        icon: ArrowDown,
+        iconClass: 'text-surface-400 dark:text-surface-500',
+        textClass: 'font-medium text-surface-500 dark:text-surface-400',
+    };
+}
+
+function getReviewMeta(reviewStatus: string): {
+    label: string;
+    icon: typeof ShieldCheck;
+    class: string;
+} {
+    if (reviewStatus === 'approved') {
+        return {
+            label: 'Disetujui',
+            icon: ShieldCheck,
+            class: 'border-[#47A389]/35 bg-[#F4FBF8] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/12 dark:text-[#7AD4BA]',
+        };
+    }
+    if (reviewStatus === 'revision') {
+        return {
+            label: 'Revisi',
+            icon: RotateCcw,
+            class: 'border-[#FFC107]/50 bg-[#FFFDF2] text-[#7A5200] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/10 dark:text-[#FFD54F]',
+        };
+    }
+    return {
+        label: 'Ditolak',
+        icon: AlertTriangle,
+        class: 'border-[#FFC107]/55 bg-[#FFFDF2] text-[#7A5200] dark:border-[#FFC107]/35 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]',
     };
 }
 
@@ -171,6 +271,11 @@ function formatDate(value: string | null): string {
         day: '2-digit',
         month: 'short',
     });
+}
+
+function toggleSummaryStatus(value: string): void {
+    filters.status = filters.status === value ? '' : value;
+    filters.page = 1;
 }
 
 function setStatus(value: string): void {
@@ -264,40 +369,26 @@ watch(
 </script>
 
 <template>
-    <div class="mx-auto max-w-7xl space-y-6">
-        <!-- Header -->
-        <div
-            class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+    <div class="mx-auto max-w-7xl space-y-5">
+        <!-- ============================================================== -->
+        <!-- 1. EXECUTIVE EDITORIAL PAGE HEADER                              -->
+        <!-- ============================================================== -->
+        <PageHeader
+            :icon="CheckSquare"
+            :eyebrow="
+                isPenugasan ? 'Delegasi & Penugasan' : 'Ruang Kerja Tugas'
+            "
+            :title="isPenugasan ? 'Penugasan Tim' : 'Tugas Saya'"
+            :description="
+                isPenugasan
+                    ? 'Buat, delegasikan, dan pantau perkembangan tugas tim secara terstruktur.'
+                    : 'Kelola progres pengerjaan, prioritas, pelaksana, dan tenggat tugas Anda.'
+            "
         >
-            <div class="space-y-1">
-                <div class="flex items-center gap-2">
-                    <span
-                        class="inline-flex h-2 w-2 rounded-full bg-emerald-500"
-                    />
-                    <span
-                        class="text-xs font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400"
-                    >
-                        {{ isPenugasan ? 'Delegasi Tugas' : 'Manajemen Tugas' }}
-                    </span>
-                </div>
-                <h1
-                    class="text-xl font-bold tracking-tight text-surface-900 sm:text-2xl dark:text-surface-50"
-                >
-                    {{ isPenugasan ? 'Penugasan' : 'Tugas Saya' }}
-                </h1>
-                <p class="text-xs text-surface-500 dark:text-surface-400">
-                    {{
-                        isPenugasan
-                            ? 'Buat dan delegasikan tugas ke anggota tim.'
-                            : 'Pantau status sprint, alokasi penanggung jawab, dan tenggat waktu tugas.'
-                    }}
-                </p>
-            </div>
-
-            <div v-if="isPenugasan" class="flex flex-wrap items-center gap-2.5">
+            <template v-if="isPenugasan" #actions>
                 <Link
                     :href="penugasanRoute.trashed.url()"
-                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-surface-200 bg-white px-3 text-xs font-medium text-surface-700 shadow-2xs transition hover:bg-surface-50 dark:border-surface-800 dark:bg-surface-900 dark:text-surface-300 dark:hover:bg-surface-800"
+                    class="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-surface-200/90 bg-white px-3.5 text-xs font-semibold text-surface-700 shadow-2xs transition hover:border-surface-300 hover:bg-surface-50 hover:text-surface-950 dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-200 dark:hover:border-surface-700 dark:hover:bg-surface-800/70"
                 >
                     <Trash2 class="h-3.5 w-3.5 text-surface-400" />
                     <span>Sampah</span>
@@ -305,37 +396,137 @@ watch(
 
                 <Link
                     :href="penugasanRoute.create.url()"
-                    class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary-600 px-3.5 text-xs font-medium text-white shadow-xs transition hover:bg-primary-700 active:scale-98 dark:bg-primary-500 dark:text-surface-950 dark:hover:bg-primary-400"
+                    class="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#35836C] px-4 text-xs font-semibold text-white shadow-xs transition hover:bg-[#2A6A58] active:scale-98 dark:bg-[#47A389] dark:text-[#071A14] dark:hover:bg-[#58B499]"
                 >
                     <Plus class="h-3.5 w-3.5 stroke-[2.5]" />
                     <span>Penugasan Baru</span>
                 </Link>
-            </div>
-        </div>
+            </template>
+        </PageHeader>
 
-        <!-- Filter & View Toolbar -->
-        <div
-            class="space-y-3 rounded-xl border border-surface-200 bg-white p-4 shadow-xs dark:border-surface-800 dark:bg-surface-900"
+        <!-- ============================================================== -->
+        <!-- 2. UNIFIED 4-STATUS SUMMARY STRIP (SINGLE ARCHITECTURAL PANEL)  -->
+        <!-- ============================================================== -->
+        <section
+            class="grid grid-cols-2 divide-y divide-surface-200/80 overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-surface-800 dark:border-surface-800 dark:bg-[#11161C]"
         >
-            <div
-                class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
+            <button
+                v-for="col in boardColumns"
+                :key="`summary-${col.status}`"
+                type="button"
+                class="group relative flex flex-col justify-between p-4 text-left transition-colors hover:bg-surface-50/90 focus-visible:bg-surface-50 focus-visible:outline-hidden dark:hover:bg-surface-800/40 dark:focus-visible:bg-surface-800/50"
+                :class="
+                    filters.status === col.status
+                        ? 'bg-surface-50/90 dark:bg-surface-800/45'
+                        : ''
+                "
+                @click="toggleSummaryStatus(col.status)"
             >
-                <!-- Search input -->
-                <div class="relative max-w-md flex-1">
+                <div class="flex items-center justify-between gap-2">
+                    <span
+                        class="truncate text-xs font-semibold text-surface-600 dark:text-surface-300"
+                    >
+                        {{ col.label }}
+                    </span>
+                    <component
+                        :is="col.icon"
+                        class="h-4 w-4 shrink-0 stroke-[2.1]"
+                        :class="col.iconClass"
+                    />
+                </div>
+
+                <div class="mt-2.5 flex items-baseline gap-1.5">
+                    <span
+                        class="font-mono text-2xl leading-none font-bold text-surface-950 tabular-nums dark:text-white"
+                    >
+                        {{ col.tasks.length }}
+                    </span>
+                    <span class="text-[11px] font-medium text-surface-400">
+                        tugas
+                    </span>
+                </div>
+
+                <!-- Precision 2px bottom indicator when active -->
+                <span
+                    class="absolute inset-x-0 bottom-0 h-[2px] transition-opacity"
+                    :class="[
+                        col.topBarClass,
+                        filters.status === col.status
+                            ? 'opacity-100'
+                            : 'opacity-0 group-hover:opacity-40',
+                    ]"
+                />
+            </button>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- 3. CLEAN WORKSPACE TOOLBAR (UNDERLINE TABS + FILTERS)           -->
+        <!-- ============================================================== -->
+        <section
+            class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+        >
+            <!-- Top Row: Tactile Segmented Status Tabs + Result Counter -->
+            <div
+                class="flex flex-col justify-between gap-2.5 border-b border-surface-200/80 px-3.5 py-2.5 sm:flex-row sm:items-center dark:border-surface-800"
+            >
+                <FilterTabs
+                    :model-value="filters.status"
+                    :items="statusTabs"
+                    aria-label="Filter status tugas"
+                    @update:model-value="setStatus"
+                />
+
+                <div
+                    v-if="!error && (taskList.length > 0 || loading)"
+                    class="flex shrink-0 items-center gap-3 text-xs text-surface-500 dark:text-surface-400"
+                >
+                    <span
+                        v-if="loading"
+                        class="inline-flex items-center gap-1.5 font-medium text-[#35836C] dark:text-[#58B499]"
+                    >
+                        <RefreshCw class="h-3.5 w-3.5 animate-spin" />
+                        <span>Memuat...</span>
+                    </span>
+                    <span class="font-mono text-[11px] tabular-nums">
+                        <strong
+                            class="font-semibold text-surface-900 dark:text-surface-100"
+                        >
+                            {{ taskList.length }}
+                        </strong>
+                        dari {{ meta.total }} tugas
+                    </span>
+                </div>
+            </div>
+
+            <!-- Bottom Row: Search, Priority, Sort, Segmented View Toggle -->
+            <div
+                class="flex flex-col gap-3 p-3.5 lg:flex-row lg:items-center lg:justify-between"
+            >
+                <div class="relative w-full lg:max-w-md lg:flex-1">
                     <Search
-                        class="pointer-events-none absolute top-2.5 left-3 h-3.5 w-3.5 text-surface-400"
+                        class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-surface-400"
                     />
                     <input
                         v-model="search"
                         type="search"
                         placeholder="Cari tugas berdasarkan judul atau deskripsi..."
-                        class="h-9 w-full rounded-lg border border-surface-200/90 bg-surface-50/80 pr-4 pl-8.5 text-xs text-surface-900 placeholder-surface-400 shadow-2xs transition focus:border-primary-500 focus:bg-white focus:ring-1 focus:ring-primary-500 focus:outline-hidden dark:border-surface-800 dark:bg-surface-900/60 dark:text-surface-100 dark:placeholder-surface-400"
+                        class="h-9 w-full rounded-lg border border-surface-200/90 bg-surface-50/70 pr-8 pl-9 text-xs text-surface-900 placeholder-surface-400 transition focus:border-[#47A389] focus:bg-white focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-100 dark:placeholder-surface-500 dark:focus:border-[#47A389]"
                     />
+                    <button
+                        v-if="search"
+                        type="button"
+                        class="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-surface-400 hover:bg-surface-100 hover:text-surface-800 dark:hover:bg-surface-800 dark:hover:text-white"
+                        aria-label="Hapus pencarian"
+                        @click="search = ''"
+                    >
+                        <X class="h-3.5 w-3.5" />
+                    </button>
                 </div>
 
-                <!-- Right controls: Priority, Sort, View Toggle -->
-                <div class="flex flex-wrap items-center gap-2">
-                    <div class="w-36">
+                <div
+                    class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center"
+                >
+                    <div class="w-full sm:w-38">
                         <Select
                             v-model="filters.priority"
                             :options="priorityOptions"
@@ -343,7 +534,7 @@ watch(
                         />
                     </div>
 
-                    <div class="w-40">
+                    <div class="w-full sm:w-44">
                         <Select
                             v-model="sortValue"
                             :options="sortOptions"
@@ -351,175 +542,222 @@ watch(
                         />
                     </div>
 
-                    <!-- View Switcher (List vs Board) -->
+                    <!-- Refined Neutral Segmented Toggle -->
                     <div
-                        class="flex items-center rounded-lg border border-surface-200 bg-surface-50/80 p-0.5 dark:border-surface-800 dark:bg-surface-900/60"
+                        class="col-span-2 inline-flex h-9 items-center rounded-lg border border-surface-200/90 bg-surface-100/80 p-0.5 sm:col-span-1 dark:border-surface-800 dark:bg-[#0D1117]"
                     >
                         <button
                             type="button"
-                            class="flex h-7 w-7 items-center justify-center rounded-md transition-colors"
+                            class="inline-flex h-full flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-all sm:flex-initial"
                             :class="
                                 viewMode === 'list'
-                                    ? 'bg-white text-surface-900 shadow-2xs dark:bg-surface-800 dark:text-white'
-                                    : 'text-surface-400 hover:text-surface-700 dark:hover:text-surface-200'
+                                    ? 'bg-white text-surface-950 shadow-2xs ring-1 ring-surface-200/80 dark:bg-surface-800 dark:text-white dark:ring-surface-700'
+                                    : 'text-surface-500 hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-100'
                             "
-                            title="Tampilan Tabel Linear"
                             @click="viewMode = 'list'"
                         >
-                            <List class="h-3.5 w-3.5" />
+                            <List
+                                class="h-3.5 w-3.5"
+                                :class="
+                                    viewMode === 'list' ? 'text-[#47A389]' : ''
+                                "
+                            />
+                            <span>Daftar</span>
                         </button>
                         <button
                             type="button"
-                            class="flex h-7 w-7 items-center justify-center rounded-md transition-colors"
+                            class="inline-flex h-full flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-all sm:flex-initial"
                             :class="
                                 viewMode === 'board'
-                                    ? 'bg-white text-surface-900 shadow-2xs dark:bg-surface-800 dark:text-white'
-                                    : 'text-surface-400 hover:text-surface-700 dark:hover:text-surface-200'
+                                    ? 'bg-white text-surface-950 shadow-2xs ring-1 ring-surface-200/80 dark:bg-surface-800 dark:text-white dark:ring-surface-700'
+                                    : 'text-surface-500 hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-100'
                             "
-                            title="Tampilan Papan Kanban"
                             @click="viewMode = 'board'"
                         >
-                            <Kanban class="h-3.5 w-3.5" />
+                            <Kanban
+                                class="h-3.5 w-3.5"
+                                :class="
+                                    viewMode === 'board' ? 'text-[#47A389]' : ''
+                                "
+                            />
+                            <span>Papan</span>
                         </button>
                     </div>
 
                     <button
                         v-if="hasActiveFilters"
                         type="button"
-                        class="rounded-lg px-2.5 py-1 text-xs font-medium text-surface-500 transition hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-100"
+                        class="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-[#2A6A58] transition hover:bg-surface-100 sm:col-span-1 dark:text-[#7AD4BA] dark:hover:bg-surface-800"
                         @click="resetFilters"
                     >
-                        Reset
+                        <RotateCcw class="h-3.5 w-3.5" />
+                        <span>Reset</span>
                     </button>
                 </div>
             </div>
+        </section>
 
-            <!-- Status Tabs Ribbon -->
-            <div
-                class="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-surface-100 pt-3 dark:border-surface-800/60"
-            >
-                <button
-                    v-for="tab in statusTabs"
-                    :key="tab.value"
-                    type="button"
-                    class="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition"
-                    :class="
-                        filters.status === tab.value
-                            ? 'bg-primary-600 font-semibold text-white shadow-2xs dark:bg-primary-500 dark:text-surface-950'
-                            : 'bg-surface-100/70 text-surface-600 hover:bg-surface-200/70 dark:bg-surface-800/50 dark:text-surface-300 dark:hover:bg-surface-800'
-                    "
-                    @click="setStatus(tab.value)"
-                >
-                    <span
-                        v-if="tab.dot"
-                        class="h-1.5 w-1.5 rounded-full"
-                        :class="
-                            filters.status === tab.value
-                                ? 'bg-white dark:bg-surface-950'
-                                : tab.dot
-                        "
-                    />
-                    {{ tab.label }}
-                </button>
-            </div>
-        </div>
-
-        <!-- Result count & loading indicator -->
-        <div
-            v-if="!error && (taskList.length > 0 || loading)"
-            class="flex items-center justify-between text-xs text-surface-500 dark:text-surface-400"
-        >
-            <span>
-                Menampilkan
-                <strong class="text-surface-900 dark:text-surface-100">{{
-                    taskList.length
-                }}</strong>
-                dari
-                <strong class="text-surface-900 dark:text-surface-100">{{
-                    meta.total
-                }}</strong>
-                tugas
-            </span>
-            <span
-                v-if="loading"
-                class="flex items-center gap-1.5 text-primary-600 dark:text-primary-400"
-            >
-                <RefreshCw class="h-3 w-3 animate-spin" />
-                <span>Memperbarui...</span>
-            </span>
-        </div>
-
-        <!-- Error Alert -->
+        <!-- ============================================================== -->
+        <!-- 4. ERROR BANNER (CLEAN RESTRAINED BRAND ACCENT)                 -->
+        <!-- ============================================================== -->
         <div
             v-if="error"
-            class="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300"
+            class="flex flex-col items-start justify-between gap-3 rounded-xl border border-[#FFC107]/50 bg-[#FFFDF2] p-4 text-xs text-[#6E4A00] sm:flex-row sm:items-center dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFE082]"
+            role="alert"
         >
-            <div class="flex items-center gap-2">
-                <AlertTriangle class="h-4 w-4 text-rose-600" />
-                <span>{{ error }}</span>
+            <div class="flex items-center gap-2.5">
+                <AlertTriangle
+                    class="h-4 w-4 shrink-0 text-[#C98E00] dark:text-[#FFC107]"
+                />
+                <span class="font-medium">{{ error }}</span>
             </div>
             <button
                 type="button"
-                class="rounded-lg bg-white px-2.5 py-1 text-xs font-semibold shadow-2xs dark:bg-surface-900"
+                class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-surface-200 bg-white px-3 text-xs font-semibold text-surface-800 transition hover:bg-surface-50 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-100"
                 @click="fetchTasks"
             >
-                Coba lagi
+                <RefreshCw class="h-3.5 w-3.5" />
+                <span>Coba lagi</span>
             </button>
         </div>
 
-        <!-- 1. LINEAR-STYLE LIST VIEW (Clean, High-Density Rows) -->
+        <!-- ============================================================== -->
+        <!-- 5. LOADING SKELETON                                             -->
+        <!-- ============================================================== -->
         <div
-            v-if="viewMode === 'list' && taskList.length > 0"
-            class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-surface-900/90"
+            v-if="loading && taskList.length === 0"
+            class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+            aria-hidden="true"
         >
-            <div class="divide-y divide-surface-100 dark:divide-surface-800/60">
+            <div
+                class="h-9 border-b border-surface-200/80 bg-surface-50/90 dark:border-surface-800 dark:bg-[#0D1117]/80"
+            />
+            <div class="divide-y divide-surface-100 dark:divide-surface-800/80">
                 <div
+                    v-for="n in 6"
+                    :key="n"
+                    class="flex animate-pulse items-center justify-between gap-4 px-5 py-3.5"
+                >
+                    <div class="flex flex-1 items-center gap-3">
+                        <div
+                            class="h-4 w-4 rounded bg-surface-200/80 dark:bg-surface-800"
+                        />
+                        <div
+                            class="h-3.5 w-10 rounded bg-surface-100 dark:bg-surface-800"
+                        />
+                        <div
+                            class="h-3.5 w-2/5 rounded bg-surface-200/80 dark:bg-surface-800"
+                        />
+                    </div>
+                    <div class="hidden items-center gap-6 lg:flex">
+                        <div
+                            class="h-3.5 w-24 rounded bg-surface-100 dark:bg-surface-800"
+                        />
+                        <div
+                            class="h-3.5 w-16 rounded bg-surface-100 dark:bg-surface-800"
+                        />
+                        <div
+                            class="h-3.5 w-24 rounded bg-surface-100 dark:bg-surface-800"
+                        />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- 6. CLEAN EXECUTIVE DATA TABLE LIST VIEW (LINEAR / STRIPE STYLE) -->
+        <!-- ============================================================== -->
+        <section
+            v-else-if="viewMode === 'list' && taskList.length > 0"
+            class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card transition-opacity dark:border-surface-800 dark:bg-[#11161C]"
+            :class="loading ? 'opacity-65' : ''"
+            :aria-busy="loading"
+        >
+            <!-- Clean Neutral Table Header (Desktop xl+) -->
+            <div
+                class="hidden grid-cols-[minmax(0,1fr)_168px_112px_156px_172px_68px] items-center gap-4 border-b border-surface-200/90 bg-surface-50/90 px-5 py-2.5 text-[11px] font-semibold tracking-wider text-surface-500 uppercase xl:grid dark:border-surface-800 dark:bg-[#0D1117]/80 dark:text-surface-400"
+            >
+                <span>Tugas</span>
+                <span>Proyek</span>
+                <span>Prioritas</span>
+                <span>Pelaksana</span>
+                <span>Tenggat</span>
+                <span class="text-right">Aksi</span>
+            </div>
+
+            <!-- Rows -->
+            <div class="divide-y divide-surface-100 dark:divide-surface-800/80">
+                <article
                     v-for="task in taskList"
                     :key="task.id"
-                    class="group flex flex-col gap-2.5 p-3.5 transition-colors hover:bg-surface-50/80 sm:flex-row sm:items-center sm:justify-between dark:hover:bg-surface-800/30"
+                    class="group flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-surface-50/90 sm:px-5 xl:grid xl:grid-cols-[minmax(0,1fr)_168px_112px_156px_172px_68px] xl:items-center xl:gap-4 dark:hover:bg-surface-800/35"
                 >
-                    <!-- Left: Status Icon, Task Key, Title & Project -->
-                    <div
-                        class="flex min-w-0 flex-1 items-start gap-3 sm:items-center"
-                    >
-                        <!-- Status Icon -->
-                        <div class="mt-0.5 shrink-0 sm:mt-0">
-                            <CheckCircle2
-                                v-if="task.status === 'done'"
-                                class="h-4.5 w-4.5 text-emerald-600 dark:text-emerald-400"
-                            />
-                            <Clock
-                                v-else-if="task.status === 'in_progress'"
-                                class="h-4.5 w-4.5 text-blue-500"
-                            />
-                            <Eye
-                                v-else-if="task.status === 'review'"
-                                class="h-4.5 w-4.5 text-amber-500"
-                            />
-                            <Circle
-                                v-else
-                                class="h-4.5 w-4.5 text-surface-400"
-                            />
-                        </div>
-
-                        <!-- Monospace Key & Title -->
-                        <div
-                            class="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2.5"
+                    <!-- Col 1: Crisp Status Icon Tile + Mono ID + Title + Review + Description -->
+                    <div class="flex min-w-0 items-start gap-3 xl:items-center">
+                        <span
+                            class="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border xl:mt-0"
+                            :class="getStatusVisual(task.status).frameClass"
+                            :title="getStatusVisual(task.status).label"
                         >
-                            <span
-                                class="shrink-0 font-mono text-[11px] text-surface-400"
-                            >
-                                #{{ task.id }}
-                            </span>
+                            <component
+                                :is="getStatusVisual(task.status).icon"
+                                class="h-3.5 w-3.5 stroke-[2.1]"
+                            />
+                        </span>
 
-                            <Link
-                                :href="tasksRoute.show.url({ task: task.id })"
-                                class="truncate text-xs font-semibold text-surface-900 transition-colors hover:text-primary-600 sm:text-sm dark:text-surface-100 dark:hover:text-primary-400"
-                            >
-                                {{ task.title }}
-                            </Link>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span
+                                    class="shrink-0 font-mono text-xs font-medium text-surface-400 tabular-nums dark:text-surface-500"
+                                >
+                                    #{{ task.id }}
+                                </span>
+                                <Link
+                                    :href="
+                                        tasksRoute.show.url({ task: task.id })
+                                    "
+                                    class="truncate text-[13.5px] font-semibold text-surface-950 transition-colors group-hover:text-[#2A6A58] dark:text-surface-50 dark:group-hover:text-[#7AD4BA]"
+                                >
+                                    {{ task.title }}
+                                </Link>
+                                <span
+                                    v-if="task.review_status"
+                                    class="inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold"
+                                    :class="
+                                        getReviewMeta(task.review_status).class
+                                    "
+                                >
+                                    <component
+                                        :is="
+                                            getReviewMeta(task.review_status)
+                                                .icon
+                                        "
+                                        class="h-3 w-3"
+                                    />
+                                    {{
+                                        getReviewMeta(task.review_status).label
+                                    }}
+                                </span>
+                            </div>
 
-                            <!-- Project Tag Pill -->
+                            <p
+                                v-if="task.description"
+                                class="mt-0.5 line-clamp-1 text-xs text-surface-500 dark:text-surface-400"
+                            >
+                                {{ task.description }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Responsive Metadata Grid (becomes xl:contents on desktop) -->
+                    <div
+                        class="grid grid-cols-1 gap-2.5 border-t border-surface-100 pt-2.5 pl-10 sm:grid-cols-2 xl:contents xl:border-0 xl:pt-0 xl:pl-0 dark:border-surface-800/70"
+                    >
+                        <!-- Col 2: Project (Icon + Crisp Name) -->
+                        <div class="flex min-w-0 items-center gap-2">
+                            <FolderKanban
+                                class="h-3.5 w-3.5 shrink-0 text-[#47A389]"
+                            />
                             <Link
                                 v-if="task.project"
                                 :href="
@@ -527,157 +765,183 @@ watch(
                                         project: task.project.id,
                                     })
                                 "
-                                class="py-0.2 inline-flex shrink-0 items-center gap-1 rounded bg-surface-100 px-1.5 text-[10px] font-medium text-surface-600 transition hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700"
+                                class="truncate text-xs font-medium text-surface-700 transition-colors hover:text-[#2A6A58] dark:text-surface-300 dark:hover:text-[#7AD4BA]"
                             >
-                                <span
-                                    class="h-1.5 w-1.5 rounded-full bg-primary-500"
-                                />
-                                <span>{{ task.project.name }}</span>
+                                {{ task.project.name }}
                             </Link>
+                            <span
+                                v-else
+                                class="text-xs text-surface-400 dark:text-surface-500"
+                            >
+                                Tanpa proyek
+                            </span>
                         </div>
-                    </div>
 
-                    <!-- Right: Priority, Assignee, Deadline & Actions -->
-                    <div
-                        class="flex shrink-0 items-center justify-between gap-3 border-t border-surface-100 pt-1 sm:justify-end sm:border-0 sm:pt-0 dark:border-surface-800"
-                    >
-                        <!-- Review Status Badge -->
-                        <span
-                            v-if="task.review_status"
-                            class="rounded px-1.5 py-0.5 text-[9.5px] font-bold"
-                            :class="{
-                                'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300':
-                                    task.review_status === 'approved',
-                                'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300':
-                                    task.review_status === 'revision',
-                                'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300':
-                                    task.review_status === 'rejected',
-                            }"
-                        >
-                            {{
-                                task.review_status === 'approved'
-                                    ? 'Disetujui'
-                                    : task.review_status === 'revision'
-                                      ? 'Revisi'
-                                      : 'Ditolak'
-                            }}
-                        </span>
-
-                        <!-- Priority Badge -->
-                        <span
-                            class="rounded px-2 py-0.5 text-[10px] font-semibold"
-                            :class="getPriorityBadge(task.priority).class"
-                        >
-                            {{ getPriorityBadge(task.priority).label }}
-                        </span>
-
-                        <!-- Assignee Avatar -->
-                        <div
-                            v-if="task.assignee"
-                            class="flex items-center gap-1.5"
-                            :title="task.assignee.name"
-                        >
-                            <Avatar
-                                :initials="task.assignee.initials"
-                                :src="task.assignee.avatar"
-                                :alt="task.assignee.name"
-                                size="sm"
+                        <!-- Col 3: Priority (Pure Icon + Crisp Typographic Hierarchy — No Box/Pill) -->
+                        <div class="flex items-center gap-1.5">
+                            <component
+                                :is="getPriorityMeta(task.priority).icon"
+                                class="h-3.5 w-3.5 shrink-0 stroke-[2.2]"
+                                :class="
+                                    getPriorityMeta(task.priority).iconClass
+                                "
                             />
-                        </div>
-                        <div v-else class="text-[10px] text-surface-400 italic">
-                            Unassigned
+                            <span
+                                class="text-xs"
+                                :class="
+                                    getPriorityMeta(task.priority).textClass
+                                "
+                            >
+                                {{ getPriorityMeta(task.priority).label }}
+                            </span>
                         </div>
 
-                        <!-- Due Date Badge -->
-                        <div class="text-[11px]">
+                        <!-- Col 4: Assignee Avatar + Name -->
+                        <div class="flex min-w-0 items-center gap-2">
+                            <template v-if="task.assignee">
+                                <Avatar
+                                    :initials="task.assignee.initials"
+                                    :src="task.assignee.avatar"
+                                    :alt="task.assignee.name"
+                                    size="xs"
+                                    class="shrink-0"
+                                />
+                                <span
+                                    class="truncate text-xs font-medium text-surface-800 dark:text-surface-200"
+                                    :title="task.assignee.name"
+                                >
+                                    {{ task.assignee.name }}
+                                </span>
+                            </template>
+                            <span
+                                v-else
+                                class="inline-flex items-center gap-1.5 text-xs text-surface-400 dark:text-surface-500"
+                            >
+                                <User class="h-3.5 w-3.5" />
+                                <span>Belum diisi</span>
+                            </span>
+                        </div>
+
+                        <!-- Col 5: Clean Deadline Indicator -->
+                        <div class="flex items-center">
                             <DeadlineBadge
                                 :due-date="task.due_date"
                                 :status="task.status"
                                 :is-overdue="task.is_overdue"
+                                size="xs"
                             />
                         </div>
 
-                        <!-- Delete Action Button -->
-                        <button
-                            v-if="isPenugasan && task.can_delete"
-                            type="button"
-                            class="rounded-lg p-1 text-surface-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/20 dark:hover:text-rose-400"
-                            title="Hapus Tugas"
-                            @click.stop="confirmDelete(task)"
+                        <!-- Col 6: Understated Crisp Icon Actions -->
+                        <div
+                            class="flex items-center justify-end gap-1 sm:col-span-2 xl:col-span-1"
                         >
-                            <Trash2 class="h-4 w-4" />
-                        </button>
+                            <button
+                                v-if="isPenugasan && task.can_delete"
+                                type="button"
+                                class="grid h-7.5 w-7.5 place-items-center rounded-lg text-surface-400 transition hover:bg-surface-100 hover:text-[#9A6B00] dark:hover:bg-surface-800 dark:hover:text-[#FFD54F]"
+                                title="Hapus Tugas"
+                                aria-label="Hapus Tugas"
+                                @click.stop="confirmDelete(task)"
+                            >
+                                <Trash2 class="h-3.5 w-3.5" />
+                            </button>
 
-                        <!-- Quick Action Link -->
-                        <Link
-                            :href="tasksRoute.show.url({ task: task.id })"
-                            class="rounded-lg p-1 text-surface-400 transition hover:bg-surface-100 hover:text-surface-700 dark:hover:bg-surface-800 dark:hover:text-surface-200"
-                        >
-                            <ChevronRight class="h-4 w-4" />
-                        </Link>
+                            <Link
+                                :href="tasksRoute.show.url({ task: task.id })"
+                                class="grid h-7.5 w-7.5 place-items-center rounded-lg text-surface-400 transition hover:bg-surface-100 hover:text-[#2A6A58] dark:hover:bg-surface-800 dark:hover:text-[#7AD4BA]"
+                                title="Detail Tugas"
+                                aria-label="Detail Tugas"
+                            >
+                                <ChevronRight class="h-4 w-4" />
+                            </Link>
+                        </div>
                     </div>
-                </div>
+                </article>
             </div>
-        </div>
+        </section>
 
-        <!-- 2. KANBAN BOARD VIEW (4 Dynamic Columns) -->
-        <div
+        <!-- ============================================================== -->
+        <!-- 7. CLEAN EXECUTIVE 4-COLUMN KANBAN BOARD VIEW                   -->
+        <!-- ============================================================== -->
+        <section
             v-else-if="viewMode === 'board' && taskList.length > 0"
-            class="grid grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-4"
+            class="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-4"
+            :class="loading ? 'opacity-65' : ''"
+            :aria-busy="loading"
         >
             <div
                 v-for="col in boardColumns"
                 :key="col.status"
-                class="space-y-3 rounded-2xl border border-surface-200/80 bg-surface-50/50 p-3.5 dark:border-surface-800/60 dark:bg-surface-900/30"
+                class="overflow-hidden rounded-xl border border-surface-200/90 bg-surface-50/75 dark:border-surface-800 dark:bg-[#0D1117]/80"
             >
-                <!-- Column Header -->
-                <div class="flex items-center justify-between px-1">
+                <!-- Subtle 2px Top Status Accent Hairline -->
+                <div class="h-[2px] w-full" :class="col.topBarClass" />
+
+                <!-- Clean Neutral Column Header -->
+                <div
+                    class="flex items-center justify-between border-b border-surface-200/80 px-3.5 py-3 dark:border-surface-800"
+                >
                     <div class="flex items-center gap-2">
-                        <span class="h-2 w-2 rounded-full" :class="col.color" />
-                        <h3
-                            class="text-xs font-bold tracking-wider text-surface-900 uppercase dark:text-surface-100"
+                        <component
+                            :is="col.icon"
+                            class="h-4 w-4 shrink-0 stroke-[2.1]"
+                            :class="col.iconClass"
+                        />
+                        <h2
+                            class="text-xs font-bold tracking-wide text-surface-800 dark:text-surface-100"
                         >
                             {{ col.label }}
-                        </h3>
+                        </h2>
                     </div>
                     <span
-                        class="py-0.2 rounded bg-surface-200/70 px-1.5 text-[10px] font-bold text-surface-600 dark:bg-surface-800 dark:text-surface-400"
+                        class="min-w-[22px] rounded-md border border-surface-200/90 bg-white px-1.5 py-0.5 text-center font-mono text-[11px] font-semibold text-surface-600 tabular-nums dark:border-surface-800 dark:bg-[#11161C] dark:text-surface-300"
                     >
                         {{ col.tasks.length }}
                     </span>
                 </div>
 
                 <!-- Column Cards -->
-                <div class="space-y-2.5">
-                    <div
+                <div class="space-y-2.5 p-3">
+                    <article
                         v-for="task in col.tasks"
                         :key="task.id"
-                        class="group rounded-xl border border-surface-200/90 bg-white p-3.5 shadow-card transition-all duration-150 hover:-translate-y-0.5 hover:border-surface-300 hover:shadow-panel dark:border-surface-800 dark:bg-surface-900/90 dark:hover:border-surface-700"
+                        class="group rounded-xl border border-surface-200/90 bg-white p-3.5 shadow-card transition-all duration-150 hover:-translate-y-0.5 hover:border-[#47A389]/55 hover:shadow-panel dark:border-surface-800 dark:bg-[#11161C] dark:hover:border-[#47A389]/45"
                     >
-                        <div
-                            class="mb-2 flex items-center justify-between gap-1"
-                        >
+                        <!-- Card Top: Mono ID + Icon Priority + Delete -->
+                        <div class="flex items-center justify-between gap-2">
                             <span
-                                class="font-mono text-[10px] text-surface-400"
+                                class="font-mono text-[11px] font-medium text-surface-400 tabular-nums"
                             >
                                 #{{ task.id }}
                             </span>
 
-                            <div class="flex items-center gap-1">
+                            <div class="flex items-center gap-2">
                                 <span
-                                    class="py-0.2 rounded px-1.5 text-[9.5px] font-semibold"
+                                    class="inline-flex items-center gap-1 text-[11px]"
                                     :class="
-                                        getPriorityBadge(task.priority).class
+                                        getPriorityMeta(task.priority).textClass
                                     "
                                 >
-                                    {{ getPriorityBadge(task.priority).label }}
+                                    <component
+                                        :is="
+                                            getPriorityMeta(task.priority).icon
+                                        "
+                                        class="h-3 w-3 stroke-[2.2]"
+                                        :class="
+                                            getPriorityMeta(task.priority)
+                                                .iconClass
+                                        "
+                                    />
+                                    {{ getPriorityMeta(task.priority).label }}
                                 </span>
 
                                 <button
                                     v-if="isPenugasan && task.can_delete"
                                     type="button"
-                                    class="rounded p-0.5 text-surface-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/20 dark:hover:text-rose-400"
+                                    class="grid h-6 w-6 place-items-center rounded-md text-surface-400 transition hover:bg-surface-100 hover:text-[#9A6B00] dark:hover:bg-surface-800 dark:hover:text-[#FFD54F]"
                                     title="Hapus Tugas"
+                                    aria-label="Hapus Tugas"
                                     @click.stop="confirmDelete(task)"
                                 >
                                     <Trash2 class="h-3 w-3" />
@@ -685,65 +949,114 @@ watch(
                             </div>
                         </div>
 
+                        <!-- Card Title & Description -->
                         <Link
                             :href="tasksRoute.show.url({ task: task.id })"
-                            class="mb-2 line-clamp-2 block text-xs font-semibold text-surface-900 transition-colors hover:text-primary-600 dark:text-surface-100 dark:hover:text-primary-400"
+                            class="mt-2.5 line-clamp-2 block text-[13.5px] leading-snug font-semibold text-surface-950 transition-colors group-hover:text-[#2A6A58] dark:text-surface-50 dark:group-hover:text-[#7AD4BA]"
                         >
                             {{ task.title }}
                         </Link>
 
-                        <div
-                            v-if="task.project"
-                            class="mb-3 truncate text-[10px] text-surface-500 dark:text-surface-400"
+                        <p
+                            v-if="task.description"
+                            class="mt-1 line-clamp-2 text-xs leading-relaxed text-surface-500 dark:text-surface-400"
                         >
-                            {{ task.project.name }}
+                            {{ task.description }}
+                        </p>
+
+                        <!-- Project + Review Status -->
+                        <div
+                            v-if="task.project || task.review_status"
+                            class="mt-2.5 flex flex-wrap items-center justify-between gap-2"
+                        >
+                            <span
+                                v-if="task.project"
+                                class="inline-flex max-w-full items-center gap-1.5 truncate text-[11px] font-medium text-surface-600 dark:text-surface-400"
+                            >
+                                <FolderKanban
+                                    class="h-3.5 w-3.5 shrink-0 text-[#47A389]"
+                                />
+                                <span class="truncate">{{
+                                    task.project.name
+                                }}</span>
+                            </span>
+
+                            <span
+                                v-if="task.review_status"
+                                class="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold"
+                                :class="getReviewMeta(task.review_status).class"
+                            >
+                                <component
+                                    :is="getReviewMeta(task.review_status).icon"
+                                    class="h-3 w-3"
+                                />
+                                {{ getReviewMeta(task.review_status).label }}
+                            </span>
                         </div>
 
+                        <!-- Card Footer: Assignee + Due Date -->
                         <div
-                            class="flex items-center justify-between border-t border-surface-100 pt-2 dark:border-surface-800"
+                            class="mt-3 flex items-center justify-between gap-2 border-t border-surface-100 pt-2.5 dark:border-surface-800/80"
                         >
                             <div
                                 v-if="task.assignee"
+                                class="flex min-w-0 items-center gap-1.5"
                                 :title="task.assignee.name"
                             >
                                 <Avatar
                                     :initials="task.assignee.initials"
                                     :src="task.assignee.avatar"
                                     :alt="task.assignee.name"
-                                    size="sm"
+                                    size="xs"
+                                    class="shrink-0"
                                 />
+                                <span
+                                    class="truncate text-[11px] font-medium text-surface-700 dark:text-surface-300"
+                                >
+                                    {{ task.assignee.name }}
+                                </span>
                             </div>
-                            <div
+                            <span
                                 v-else
-                                class="text-[9.5px] text-surface-400 italic"
+                                class="inline-flex items-center gap-1 text-[11px] text-surface-400 dark:text-surface-500"
                             >
-                                Belum ditugaskan
-                            </div>
+                                <User class="h-3 w-3" />
+                                <span>Belum diisi</span>
+                            </span>
 
-                            <span class="text-[10px] text-surface-500">
+                            <span
+                                class="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-medium text-surface-500 tabular-nums dark:text-surface-400"
+                            >
+                                <Calendar class="h-3 w-3 text-surface-400" />
                                 {{ formatDate(task.due_date) }}
                             </span>
                         </div>
-                    </div>
+                    </article>
 
                     <div
                         v-if="col.tasks.length === 0"
-                        class="rounded-xl border border-dashed border-surface-200/80 p-6 text-center text-xs text-surface-400 dark:border-surface-800"
+                        class="rounded-xl border border-dashed border-surface-200/90 bg-white/60 px-4 py-8 text-center text-xs text-surface-400 dark:border-surface-800 dark:bg-[#11161C]/50 dark:text-surface-500"
                     >
-                        Tidak ada tugas
+                        Belum ada tugas
                     </div>
                 </div>
             </div>
-        </div>
+        </section>
 
-        <!-- Empty State -->
+        <!-- ============================================================== -->
+        <!-- 8. EMPTY STATE                                                  -->
+        <!-- ============================================================== -->
         <div
             v-else-if="!loading && !error"
-            class="rounded-2xl border border-dashed border-surface-300 bg-white px-6 py-16 text-center dark:border-surface-700 dark:bg-surface-900/40"
+            class="rounded-xl border border-dashed border-surface-300 bg-white px-6 py-16 text-center shadow-card dark:border-surface-800 dark:bg-[#11161C]"
         >
-            <CheckSquare class="mx-auto h-10 w-10 text-surface-400" />
+            <span
+                class="mx-auto grid h-12 w-12 place-items-center rounded-xl border border-surface-200/90 bg-surface-50 text-[#35836C] dark:border-surface-800 dark:bg-surface-900 dark:text-[#58B499]"
+            >
+                <CheckSquare class="h-6 w-6" />
+            </span>
             <h2
-                class="mt-3 text-base font-bold text-surface-900 dark:text-surface-100"
+                class="mt-4 text-base font-bold text-surface-950 dark:text-white"
             >
                 {{
                     hasActiveFilters
@@ -751,25 +1064,40 @@ watch(
                         : 'Belum ada tugas dibuat'
                 }}
             </h2>
-            <p class="mx-auto mt-1 max-w-sm text-xs text-surface-500">
+            <p
+                class="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-surface-500 dark:text-surface-400"
+            >
                 {{
                     hasActiveFilters
-                        ? 'Coba ubah filter pencarian untuk menemukan tugas yang dicari.'
-                        : 'Buat tugas baru untuk mulai mengorganisir alur pengerjaan tim.'
+                        ? 'Sesuaikan kata kunci atau filter status untuk menemukan tugas yang Anda cari.'
+                        : 'Buat tugas baru untuk mulai mengatur alur kerja dan delegasi tim.'
                 }}
             </p>
-            <button
-                v-if="hasActiveFilters"
-                type="button"
-                class="mt-4 rounded-lg bg-surface-100 px-3 py-1.5 text-xs font-semibold text-surface-700 dark:bg-surface-800 dark:text-surface-300"
-                @click="resetFilters"
-            >
-                Reset Filter
-            </button>
+            <div class="mt-5 flex items-center justify-center gap-2.5">
+                <button
+                    v-if="hasActiveFilters"
+                    type="button"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-surface-200/90 bg-white px-3.5 text-xs font-semibold text-surface-700 transition hover:bg-surface-50 dark:border-surface-800 dark:bg-surface-900 dark:text-surface-200"
+                    @click="resetFilters"
+                >
+                    <RotateCcw class="h-3.5 w-3.5" />
+                    <span>Reset Filter</span>
+                </button>
+                <Link
+                    v-else-if="isPenugasan"
+                    :href="penugasanRoute.create.url()"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#35836C] px-4 text-xs font-semibold text-white shadow-xs transition hover:bg-[#2A6A58] dark:bg-[#47A389] dark:text-[#071A14]"
+                >
+                    <Plus class="h-3.5 w-3.5 stroke-[2.5]" />
+                    <span>Penugasan Baru</span>
+                </Link>
+            </div>
         </div>
 
-        <!-- Pagination -->
-        <div v-if="meta.total > 0 && viewMode === 'list'" class="pt-2">
+        <!-- ============================================================== -->
+        <!-- 9. PAGINATION                                                   -->
+        <!-- ============================================================== -->
+        <div v-if="meta.total > 0 && viewMode === 'list'" class="pt-1">
             <Pagination
                 :current-page="meta.current_page"
                 :last-page="meta.last_page"
@@ -780,7 +1108,9 @@ watch(
             />
         </div>
 
-        <!-- Delete Confirmation Modal -->
+        <!-- ============================================================== -->
+        <!-- 10. DELETE CONFIRMATION MODAL                                   -->
+        <!-- ============================================================== -->
         <Modal
             v-if="isPenugasan"
             :open="deleteModalOpen"
@@ -790,9 +1120,9 @@ watch(
             <div class="space-y-3">
                 <p class="text-xs text-surface-600 dark:text-surface-300">
                     Apakah Anda yakin ingin menghapus tugas
-                    <strong class="font-bold text-surface-900 dark:text-white">
+                    <strong class="font-bold text-surface-950 dark:text-white">
                         "{{ taskToDelete?.title }}" </strong
-                    >? Tindakan ini tidak dapat dibatalkan.
+                    >? Tugas masih dapat dipulihkan dari halaman Sampah.
                 </p>
                 <div class="flex justify-end gap-2 pt-3">
                     <Button
@@ -808,7 +1138,7 @@ watch(
                         :loading="deletingTask"
                         @click="executeDelete"
                     >
-                        Hapus Tugas
+                        Hapus
                     </Button>
                 </div>
             </div>

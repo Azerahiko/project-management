@@ -5,7 +5,31 @@ import roles from '@/routes/roles';
 import AppLayout from '@/layouts/AppLayout.vue';
 import Button from '@/components/ui/Button.vue';
 import Modal from '@/components/ui/Modal.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
+import FilterTabs, { type FilterTabItem } from '@/components/ui/FilterTabs.vue';
 import { getIcon } from '@/components/sidebar/icons';
+import {
+    AlertCircle,
+    Check,
+    CheckCircle2,
+    CircleDashed,
+    Download,
+    Grid3X3,
+    Info,
+    KeyRound,
+    Layers,
+    ListChecks,
+    Lock,
+    Minus,
+    RotateCcw,
+    Save,
+    Search,
+    Shield,
+    ShieldCheck,
+    SlidersHorizontal,
+    Users,
+    X,
+} from '@lucide/vue';
 import { useToast } from '@/composables/useToast';
 import type {
     PageProps as InertiaPageProps,
@@ -61,7 +85,7 @@ const { success, error } = useToast();
 const roleLabels: Record<string, string> = {
     administrator: 'Administrator',
     project_manager: 'Manajer Proyek',
-    frontend: 'Frontend',
+    developer: 'Developer',
     reviewer: 'Reviewer',
     client: 'Klien',
 };
@@ -83,6 +107,12 @@ const permissionLabels: Record<string, string> = {
     'projects.delete': 'Hapus Proyek',
     'projects.manage_members': 'Kelola Anggota Proyek',
     'tasks.view': 'Lihat Tugas',
+    'tasks.create': 'Buat Tugas Baru',
+    'tasks.update': 'Ubah Detail & Status Tugas',
+    'tasks.delete': 'Hapus Tugas',
+    'task-comments.create': 'Tambah Komentar Tugas',
+    'task-comments.update': 'Ubah Komentar Tugas',
+    'task-comments.delete': 'Hapus Komentar Tugas',
     'chat.view': 'Global Chat',
     'teams.view': 'Lihat Anggota Tim',
     'calendar.view': 'Lihat Jadwal & Kalender',
@@ -112,6 +142,33 @@ const categoryMeta: Record<string, { icon: string }> = {
 };
 
 const viewMode = ref<ViewMode>('manage');
+
+const viewModeTabs: FilterTabItem[] = [
+    {
+        value: 'manage',
+        label: 'Kelola Role',
+        icon: SlidersHorizontal,
+        tone: 'teal',
+    },
+    {
+        value: 'matrix',
+        label: 'Matriks Izin',
+        icon: Grid3X3,
+        tone: 'teal',
+    },
+];
+
+const permissionFilterTabs: FilterTabItem[] = [
+    { value: 'all', label: 'Semua', icon: Layers, tone: 'teal' },
+    { value: 'active', label: 'Aktif', icon: CheckCircle2, tone: 'teal' },
+    {
+        value: 'inactive',
+        label: 'Nonaktif',
+        icon: CircleDashed,
+        tone: 'neutral',
+    },
+];
+
 const firstEditableRole =
     page.props.roles.find((role) => role.name !== 'administrator')?.name ??
     page.props.roles[0]?.name ??
@@ -151,7 +208,50 @@ const summary = computed<Summary>(() => ({
         page.props.roles.reduce((total, role) => total + role.users_count, 0),
 }));
 
+const systemRolesCount = computed(
+    () => page.props.roles.filter((role) => role.is_system).length,
+);
+
 const totalPermissionCount = computed(() => page.props.permissions.length);
+
+const matrixCategories = computed(() =>
+    Object.keys(page.props.grouped_permissions),
+);
+
+const statStrip = computed(() => [
+    {
+        label: 'Total Role',
+        value: summary.value.roles_count,
+        hint: `${systemRolesCount.value} role sistem dikunci`,
+        icon: ShieldCheck,
+        iconClass:
+            'border border-[#47A389]/25 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]',
+    },
+    {
+        label: 'Jenis Permission',
+        value: summary.value.permissions_count,
+        hint: `Dalam ${matrixCategories.value.length} kategori izin`,
+        icon: KeyRound,
+        iconClass:
+            'border border-[#2A6A58]/25 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/18 dark:text-[#86D9C0]',
+    },
+    {
+        label: 'Total Penugasan',
+        value: summary.value.assignments_count,
+        hint: 'Pasangan role & izin aktif',
+        icon: ListChecks,
+        iconClass:
+            'border border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]',
+    },
+    {
+        label: 'Anggota per Role',
+        value: summary.value.members_count,
+        hint: 'Akumulasi akun terdaftar',
+        icon: Users,
+        iconClass:
+            'border border-surface-200/90 bg-surface-50 text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200',
+    },
+]);
 
 const enabledPermissionNames = computed(() =>
     Object.entries(rolePermissions.value)
@@ -269,10 +369,6 @@ const permissionGroupEntries = computed(() =>
 
 const hasVisiblePermissions = computed(
     () => permissionGroupEntries.value.length > 0,
-);
-
-const matrixCategories = computed(() =>
-    Object.keys(page.props.grouped_permissions),
 );
 
 const matrixGroups = computed(() => {
@@ -614,244 +710,146 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="space-y-6 pb-20">
-        <!-- Header -->
-        <header
-            class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+    <div class="mx-auto max-w-7xl space-y-5 pb-20">
+        <!-- 1. Branded Page Header (Illustration preserved 100%, real action only) -->
+        <PageHeader
+            banner="workspace"
+            eyebrow="OTORISASI & PERAN"
+            title="Role & Hak Akses"
+            description="Tinjau dan atur permission setiap peran. Perubahan izin langsung berlaku untuk seluruh anggota pada peran terkait."
+            :icon="ShieldCheck"
+            tone="teal"
         >
-            <div>
-                <span
-                    class="inline-flex h-6 items-center gap-1.5 rounded-full border border-primary-200/80 bg-primary-50 px-2.5 text-[10px] font-bold tracking-wider text-primary-800 uppercase dark:border-primary-800/40 dark:bg-primary-950/40 dark:text-primary-300"
-                >
-                    <component :is="getIcon('Shield')" class="h-3 w-3" />
-                    Manajemen Hak Akses
-                </span>
-                <h1
-                    class="mt-2 text-2xl font-semibold tracking-tight text-surface-950 sm:text-3xl dark:text-surface-50"
-                >
-                    Role & Hak Akses
-                </h1>
-                <p
-                    class="mt-1 max-w-2xl text-sm leading-relaxed text-surface-600 dark:text-surface-300"
-                >
-                    Tinjau dan atur permission setiap peran. Jumlah anggota
-                    dihitung langsung dari data akun di ruang kerja.
-                </p>
-            </div>
-
-            <div class="flex items-center gap-2">
-                <span
-                    class="inline-flex items-center gap-2 rounded-xl border border-surface-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-surface-700 shadow-2xs dark:border-surface-800 dark:bg-surface-900 dark:text-surface-200"
-                >
-                    <component
-                        :is="getIcon('UsersRound')"
-                        class="h-3.5 w-3.5 text-surface-400"
-                    />
-                    {{ summary.roles_count }} Role
-                </span>
-                <span
-                    class="inline-flex items-center gap-2 rounded-xl border border-surface-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-surface-700 shadow-2xs dark:border-surface-800 dark:bg-surface-900 dark:text-surface-200"
-                >
-                    <component
-                        :is="getIcon('Shield')"
-                        class="h-3.5 w-3.5 text-surface-400"
-                    />
-                    {{ summary.permissions_count }} Permission
-                </span>
-            </div>
-        </header>
-
-        <!-- Summary stats -->
-        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <div
-                class="rounded-2xl border border-surface-200/80 bg-white p-4 shadow-xs dark:border-surface-800 dark:bg-surface-900"
-            >
-                <div class="flex items-center justify-between">
-                    <span
-                        class="text-[10px] font-bold tracking-wider text-surface-500 uppercase dark:text-surface-400"
-                    >
-                        Total Role
-                    </span>
-                    <span
-                        class="grid h-8 w-8 place-items-center rounded-lg bg-primary-50 text-primary-700 dark:bg-primary-950/40 dark:text-primary-300"
-                    >
-                        <component
-                            :is="getIcon('ShieldCheck')"
-                            class="h-4 w-4"
-                        />
-                    </span>
-                </div>
-                <p
-                    class="mt-2 font-serif text-3xl text-surface-950 dark:text-surface-50"
-                >
-                    {{ summary.roles_count }}
-                </p>
-                <p
-                    class="mt-0.5 text-[11px] text-surface-500 dark:text-surface-400"
-                >
-                    {{
-                        page.props.roles.filter((role) => role.is_system).length
-                    }}
-                    role sistem dikunci
-                </p>
-            </div>
-
-            <div
-                class="rounded-2xl border border-surface-200/80 bg-white p-4 shadow-xs dark:border-surface-800 dark:bg-surface-900"
-            >
-                <div class="flex items-center justify-between">
-                    <span
-                        class="text-[10px] font-bold tracking-wider text-surface-500 uppercase dark:text-surface-400"
-                    >
-                        Jenis Permission
-                    </span>
-                    <span
-                        class="grid h-8 w-8 place-items-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                    >
-                        <component :is="getIcon('KeyRound')" class="h-4 w-4" />
-                    </span>
-                </div>
-                <p
-                    class="mt-2 font-serif text-3xl text-surface-950 dark:text-surface-50"
-                >
-                    {{ summary.permissions_count }}
-                </p>
-                <p
-                    class="mt-0.5 text-[11px] text-surface-500 dark:text-surface-400"
-                >
-                    Tersebar dalam
-                    {{ matrixCategories.length }} kategori
-                </p>
-            </div>
-
-            <div
-                class="rounded-2xl border border-surface-200/80 bg-white p-4 shadow-xs dark:border-surface-800 dark:bg-surface-900"
-            >
-                <div class="flex items-center justify-between">
-                    <span
-                        class="text-[10px] font-bold tracking-wider text-surface-500 uppercase dark:text-surface-400"
-                    >
-                        Total Penugasan
-                    </span>
-                    <span
-                        class="grid h-8 w-8 place-items-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-                    >
-                        <component
-                            :is="getIcon('ListChecks')"
-                            class="h-4 w-4"
-                        />
-                    </span>
-                </div>
-                <p
-                    class="mt-2 font-serif text-3xl text-surface-950 dark:text-surface-50"
-                >
-                    {{ summary.assignments_count }}
-                </p>
-                <p
-                    class="mt-0.5 text-[11px] text-surface-500 dark:text-surface-400"
-                >
-                    Pasangan role dan permission aktif
-                </p>
-            </div>
-
-            <div
-                class="rounded-2xl border border-surface-200/80 bg-white p-4 shadow-xs dark:border-surface-800 dark:bg-surface-900"
-            >
-                <div class="flex items-center justify-between">
-                    <span
-                        class="text-[10px] font-bold tracking-wider text-surface-500 uppercase dark:text-surface-400"
-                    >
-                        Anggota (per role)
-                    </span>
-                    <span
-                        class="grid h-8 w-8 place-items-center rounded-lg bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-300"
-                    >
-                        <component :is="getIcon('Users')" class="h-4 w-4" />
-                    </span>
-                </div>
-                <p
-                    class="mt-2 font-serif text-3xl text-surface-950 dark:text-surface-50"
-                >
-                    {{ summary.members_count }}
-                </p>
-                <p
-                    class="mt-0.5 text-[11px] text-surface-500 dark:text-surface-400"
-                >
-                    Satu pengguna dapat memiliki lebih dari satu role
-                </p>
-            </div>
-        </div>
-
-        <!-- View mode switcher -->
-        <div
-            class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-        >
-            <div
-                class="inline-flex w-fit rounded-xl border border-surface-200 bg-white p-1 shadow-2xs dark:border-surface-800 dark:bg-surface-900"
-                role="tablist"
-                aria-label="Mode tampilan hak akses"
-            >
+            <template #actions>
                 <button
                     type="button"
-                    role="tab"
-                    :aria-selected="viewMode === 'manage'"
-                    class="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition"
-                    :class="
-                        viewMode === 'manage'
-                            ? 'bg-primary-600 text-white shadow-xs dark:bg-primary-600'
-                            : 'text-surface-600 hover:bg-surface-100 dark:text-surface-300 dark:hover:bg-surface-800'
-                    "
-                    @click="switchView('manage')"
-                >
-                    <component
-                        :is="getIcon('SlidersHorizontal')"
-                        class="h-3.5 w-3.5"
-                    />
-                    Kelola Role
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    :aria-selected="viewMode === 'matrix'"
-                    class="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition"
-                    :class="
-                        viewMode === 'matrix'
-                            ? 'bg-primary-600 text-white shadow-xs dark:bg-primary-600'
-                            : 'text-surface-600 hover:bg-surface-100 dark:text-surface-300 dark:hover:bg-surface-800'
-                    "
-                    @click="switchView('matrix')"
-                >
-                    <component :is="getIcon('Grid3X3')" class="h-3.5 w-3.5" />
-                    Matriks Izin
-                </button>
-            </div>
-
-            <div class="flex items-center gap-2">
-                <span
-                    v-if="viewMode === 'manage' && hasUnsavedChanges"
-                    class="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800 dark:border-amber-800/40 dark:bg-amber-950/30 dark:text-amber-300"
-                >
-                    <span
-                        class="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500"
-                    />
-                    Perubahan belum disimpan
-                </span>
-                <Button
-                    v-if="viewMode === 'matrix'"
-                    variant="secondary"
-                    size="sm"
-                    class="text-xs"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-surface-200/90 bg-white px-3.5 text-xs font-semibold text-surface-700 shadow-2xs transition hover:border-surface-300 hover:bg-surface-50 active:scale-[0.98] dark:border-surface-700 dark:bg-[#161D25] dark:text-surface-200 dark:hover:border-surface-600 dark:hover:bg-surface-800"
                     @click="exportMatrix"
                 >
-                    <component :is="getIcon('Download')" class="h-3.5 w-3.5" />
-                    Ekspor CSV
-                </Button>
-            </div>
-        </div>
+                    <Download class="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Ekspor Matriks CSV</span>
+                </button>
+            </template>
+        </PageHeader>
 
-        <!-- MANAGE VIEW -->
+        <!-- 2. Aligned 4-Metric Strip (Single source of truth) -->
+        <section
+            class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-surface-200/90 bg-surface-200/75 shadow-card sm:grid-cols-4 dark:border-surface-800 dark:bg-surface-800"
+            aria-label="Ringkasan peran dan hak akses"
+        >
+            <div
+                v-for="item in statStrip"
+                :key="item.label"
+                class="flex flex-col justify-between bg-white px-3.5 py-3.5 sm:px-5 sm:py-4 dark:bg-[#11161C]"
+            >
+                <p
+                    class="text-[10px] leading-tight font-bold tracking-[0.07em] text-surface-500 uppercase sm:text-[10.5px] sm:tracking-[0.09em] dark:text-surface-400"
+                >
+                    {{ item.label }}
+                </p>
+                <div class="mt-2.5 flex items-end justify-between gap-2">
+                    <p
+                        class="font-mono text-2xl leading-none font-bold text-surface-950 tabular-nums sm:text-[28px] dark:text-surface-50"
+                    >
+                        {{ item.value }}
+                    </p>
+                    <span
+                        class="grid h-8 w-8 shrink-0 place-items-center rounded-lg"
+                        :class="item.iconClass"
+                        aria-hidden="true"
+                    >
+                        <component :is="item.icon" class="h-4 w-4" />
+                    </span>
+                </div>
+                <p
+                    class="mt-2 truncate text-[11px] text-surface-500 dark:text-surface-400"
+                >
+                    {{ item.hint }}
+                </p>
+            </div>
+        </section>
+
+        <!-- 3. Single-Row Mode & Context Toolbar -->
+        <section
+            class="flex flex-col gap-3 rounded-xl border border-surface-200/90 bg-white p-3.5 shadow-card lg:flex-row lg:items-center lg:justify-between dark:border-surface-800 dark:bg-[#11161C]"
+        >
+            <FilterTabs
+                :model-value="viewMode"
+                :items="viewModeTabs"
+                aria-label="Mode tampilan hak akses"
+                @update:model-value="(val) => switchView(val as ViewMode)"
+            />
+
+            <!-- Manage mode status cue -->
+            <div
+                v-if="viewMode === 'manage'"
+                class="flex flex-wrap items-center gap-2"
+            >
+                <span
+                    v-if="hasUnsavedChanges"
+                    class="inline-flex items-center gap-1.5 rounded-md border border-[#FFC107]/50 bg-[#FFFDF2] px-2.5 py-1 text-[11px] font-semibold text-[#8A5D00] dark:border-[#FFC107]/35 dark:bg-[#1E1A0E] dark:text-[#FFD54F]"
+                >
+                    <AlertCircle
+                        class="h-3.5 w-3.5 text-[#C98E00] dark:text-[#FFD54F]"
+                        aria-hidden="true"
+                    />
+                    <span>Perubahan belum disimpan</span>
+                </span>
+                <span
+                    v-else-if="currentRole"
+                    class="font-mono text-[11px] text-surface-500 tabular-nums dark:text-surface-400"
+                >
+                    Aktif: {{ roleLabel(currentRole) }} ({{
+                        activePermissionCount
+                    }}/{{ totalPermissionCount }} izin)
+                </span>
+            </div>
+
+            <!-- Matrix mode inline search + category filter -->
+            <div v-else class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div class="relative w-full sm:w-56">
+                    <Search
+                        class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-surface-400"
+                        aria-hidden="true"
+                    />
+                    <input
+                        v-model="matrixSearch"
+                        type="search"
+                        placeholder="Cari nama atau kode izin..."
+                        aria-label="Cari permission pada matriks"
+                        class="h-9 w-full rounded-lg border border-surface-200/90 bg-[#F6F8FA] pr-8 pl-9 text-xs text-surface-900 placeholder-surface-400 transition focus:border-[#47A389] focus:bg-white focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-100 dark:placeholder-surface-500 dark:focus:border-[#47A389]"
+                    />
+                    <button
+                        v-if="matrixSearch.length > 0"
+                        type="button"
+                        aria-label="Hapus pencarian matriks"
+                        class="absolute top-1/2 right-2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-md text-surface-400 transition hover:bg-surface-100 hover:text-surface-700 dark:hover:bg-surface-800 dark:hover:text-surface-200"
+                        @click="matrixSearch = ''"
+                    >
+                        <X class="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                </div>
+
+                <select
+                    v-model="matrixCategoryFilter"
+                    aria-label="Filter kategori permission"
+                    class="h-9 rounded-lg border border-surface-200/90 bg-[#F6F8FA] px-3 text-xs font-medium text-surface-700 transition focus:border-[#47A389] focus:bg-white focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-200 dark:focus:border-[#47A389]"
+                >
+                    <option value="all">Semua Kategori</option>
+                    <option
+                        v-for="category in matrixCategories"
+                        :key="category"
+                        :value="category"
+                    >
+                        {{ categoryLabel(category) }}
+                    </option>
+                </select>
+            </div>
+        </section>
+
+        <!-- 4A. MANAGE VIEW -->
         <div v-if="viewMode === 'manage'" class="space-y-4">
-            <!-- Mobile role switcher -->
+            <!-- Mobile Role Switcher -->
             <div
                 class="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 lg:hidden"
             >
@@ -859,93 +857,91 @@ onBeforeUnmount(() => {
                     v-for="role in page.props.roles"
                     :key="`mobile-${role.id}`"
                     type="button"
-                    class="inline-flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition"
+                    class="inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition"
                     :class="
                         selectedRole === role.name
-                            ? 'border-primary-600 bg-primary-700 text-white shadow-xs dark:bg-primary-600'
-                            : 'border-surface-200 bg-white text-surface-700 hover:bg-surface-50 dark:border-surface-800 dark:bg-surface-900 dark:text-surface-300'
+                            ? 'border-[#35836C] bg-[#35836C] text-white shadow-2xs dark:border-[#47A389] dark:bg-[#47A389] dark:text-[#071A14]'
+                            : 'border-surface-200/90 bg-white text-surface-700 hover:border-surface-300 hover:bg-surface-50 dark:border-surface-800 dark:bg-[#11161C] dark:text-surface-300 dark:hover:bg-surface-800'
                     "
                     @click="selectRole(role.name)"
                 >
                     <span>{{ roleLabel(role) }}</span>
                     <span
-                        class="py-0.2 rounded-full px-1.5 text-[10px] font-bold"
+                        class="rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums"
                         :class="
                             selectedRole === role.name
-                                ? 'bg-white/20 text-white'
-                                : 'bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-400'
+                                ? 'bg-white/20 text-white dark:bg-[#071A14]/20 dark:text-[#071A14]'
+                                : 'bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-300'
                         "
                     >
-                        {{ role.permissions_count }}
-                    </span>
-                    <span
-                        class="text-[10px] opacity-75"
-                        :title="`${role.users_count} anggota`"
-                    >
-                        · {{ role.users_count }} anggota
+                        {{ role.permissions_count }}/{{ totalPermissionCount }}
                     </span>
                 </button>
             </div>
 
             <div
-                class="grid gap-4 lg:grid-cols-[310px_minmax(0,1fr)] lg:items-start"
+                class="grid gap-5 lg:grid-cols-[296px_minmax(0,1fr)] lg:items-start"
             >
-                <!-- Roles list -->
-                <aside class="space-y-4 lg:sticky lg:top-24">
+                <!-- Left Rail: Role Directory -->
+                <aside class="hidden space-y-4 lg:sticky lg:top-20 lg:block">
                     <div
-                        class="rounded-3xl border border-surface-200/80 bg-white p-4 shadow-xs sm:p-5 dark:border-surface-800 dark:bg-surface-900"
+                        class="rounded-xl border border-surface-200/90 bg-white p-4 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
                     >
-                        <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center justify-between gap-2">
                             <p
-                                class="text-[10px] font-bold tracking-[0.16em] text-surface-400 uppercase dark:text-surface-500"
+                                class="text-[10.5px] font-bold tracking-[0.09em] text-surface-500 uppercase dark:text-surface-400"
                             >
                                 Daftar Role
                             </p>
                             <span
-                                class="text-xs font-medium text-surface-500 dark:text-surface-400"
+                                class="font-mono text-[11px] font-semibold text-surface-500 tabular-nums dark:text-surface-400"
                             >
                                 {{ filteredRoles.length }} role
                             </span>
                         </div>
 
                         <div class="relative mt-3">
-                            <span
-                                class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-surface-400"
-                            >
-                                <component
-                                    :is="getIcon('Search')"
-                                    class="h-3.5 w-3.5"
-                                />
-                            </span>
+                            <Search
+                                class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-surface-400"
+                                aria-hidden="true"
+                            />
                             <input
                                 v-model="roleSearch"
                                 type="search"
                                 placeholder="Cari role..."
-                                class="input py-2 pl-9 text-xs"
+                                aria-label="Cari daftar role"
+                                class="h-9 w-full rounded-lg border border-surface-200/90 bg-[#F6F8FA] pr-8 pl-9 text-xs text-surface-900 placeholder-surface-400 transition focus:border-[#47A389] focus:bg-white focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-100 dark:placeholder-surface-500 dark:focus:border-[#47A389]"
                             />
+                            <button
+                                v-if="roleSearch.length > 0"
+                                type="button"
+                                aria-label="Hapus pencarian role"
+                                class="absolute top-1/2 right-2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-md text-surface-400 transition hover:bg-surface-100 hover:text-surface-700 dark:hover:bg-surface-800 dark:hover:text-surface-200"
+                                @click="roleSearch = ''"
+                            >
+                                <X class="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
                         </div>
 
-                        <div
-                            class="mt-3.5 max-h-[520px] space-y-1.5 overflow-y-auto pr-0.5"
-                        >
+                        <div class="mt-3 space-y-1">
                             <button
                                 v-for="role in filteredRoles"
                                 :key="role.id"
                                 type="button"
-                                class="flex w-full items-center gap-3 rounded-2xl border p-2.5 text-left transition-all"
+                                class="flex w-full items-center gap-3 rounded-lg border px-2.5 py-2.5 text-left transition"
                                 :class="
                                     selectedRole === role.name
-                                        ? 'border-primary-600 bg-primary-50/50 shadow-2xs ring-1 ring-primary-600/20 dark:border-primary-500 dark:bg-primary-950/30'
-                                        : 'border-transparent hover:border-surface-200 hover:bg-surface-50 dark:hover:border-surface-800 dark:hover:bg-surface-800/40'
+                                        ? 'border-[#47A389]/55 bg-[#F2FAF7] ring-1 ring-[#47A389]/15 dark:border-[#47A389]/55 dark:bg-[#47A389]/12'
+                                        : 'border-transparent hover:border-surface-200/90 hover:bg-surface-50 dark:hover:border-surface-800 dark:hover:bg-surface-800/40'
                                 "
                                 @click="selectRole(role.name)"
                             >
                                 <span
-                                    class="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-xs font-bold transition-colors"
+                                    class="grid h-8 w-8 shrink-0 place-items-center rounded-lg font-mono text-[11px] font-bold transition-colors"
                                     :class="
                                         selectedRole === role.name
-                                            ? 'bg-primary-600 text-white dark:bg-primary-600'
-                                            : 'bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-300'
+                                            ? 'bg-[#35836C] text-white dark:bg-[#47A389] dark:text-[#071A14]'
+                                            : 'border border-surface-200/80 bg-surface-50 text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200'
                                     "
                                 >
                                     {{ roleInitials(roleLabel(role)) }}
@@ -954,7 +950,7 @@ onBeforeUnmount(() => {
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-center gap-1.5">
                                         <p
-                                            class="truncate text-xs font-semibold sm:text-sm"
+                                            class="truncate text-xs font-semibold"
                                             :class="
                                                 selectedRole === role.name
                                                     ? 'text-surface-950 dark:text-surface-50'
@@ -963,35 +959,36 @@ onBeforeUnmount(() => {
                                         >
                                             {{ roleLabel(role) }}
                                         </p>
-                                        <component
+                                        <Lock
                                             v-if="role.is_system"
-                                            :is="getIcon('Lock')"
-                                            class="h-3 w-3 shrink-0 text-amber-500"
+                                            class="h-3 w-3 shrink-0 text-[#C98E00] dark:text-[#FFD54F]"
+                                            aria-hidden="true"
                                         />
                                     </div>
                                     <p
-                                        class="mt-0.5 truncate text-[11px] text-surface-500 dark:text-surface-400"
+                                        class="mt-0.5 truncate font-mono text-[10.5px] text-surface-500 tabular-nums dark:text-surface-400"
                                     >
-                                        {{ role.users_count }} anggota ·
-                                        {{ role.permissions_count }} permission
+                                        {{ role.users_count }} anggota
                                     </p>
                                 </div>
 
                                 <span
-                                    class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                    class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums"
                                     :class="
                                         selectedRole === role.name
-                                            ? 'bg-primary-100 text-primary-800 dark:bg-primary-900/60 dark:text-primary-200'
-                                            : 'bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-400'
+                                            ? 'border-[#47A389]/35 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/20 dark:text-[#7AD4BA]'
+                                            : 'border-surface-200/80 bg-surface-50 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-400'
                                     "
                                 >
-                                    {{ role.permissions_count }}
+                                    {{ role.permissions_count }}/{{
+                                        totalPermissionCount
+                                    }}
                                 </span>
                             </button>
 
                             <p
                                 v-if="filteredRoles.length === 0"
-                                class="py-6 text-center text-xs text-surface-400"
+                                class="py-6 text-center text-xs text-surface-500 dark:text-surface-400"
                             >
                                 Tidak ada role yang sesuai.
                             </p>
@@ -999,61 +996,58 @@ onBeforeUnmount(() => {
                     </div>
 
                     <div
-                        class="rounded-3xl border border-primary-200/70 bg-primary-50/50 p-4 text-xs text-primary-900 dark:border-primary-800/40 dark:bg-primary-950/20 dark:text-primary-200"
+                        class="flex items-start gap-2.5 rounded-xl border border-[#47A389]/25 bg-[#F2FAF7] px-4 py-3.5 dark:border-[#47A389]/30 dark:bg-[#47A389]/10"
                     >
-                        <div class="flex items-center gap-2 font-semibold">
-                            <component
-                                :is="getIcon('Info')"
-                                class="h-4 w-4 text-primary-700 dark:text-primary-300"
-                            />
-                            <span>Dampak Perubahan</span>
-                        </div>
+                        <Info
+                            class="mt-0.5 h-4 w-4 shrink-0 text-[#1D5E4C] dark:text-[#7AD4BA]"
+                            aria-hidden="true"
+                        />
                         <p
-                            class="mt-1 text-[11px] leading-relaxed text-primary-800/90 dark:text-primary-300/80"
+                            class="text-[11px] leading-relaxed text-[#2A6A58] dark:text-[#86D9C0]"
                         >
                             Perubahan permission langsung berlaku untuk seluruh
-                            anggota yang memiliki role tersebut. Perubahan belum
-                            disimpan akan dilindungi saat Anda berpindah
-                            halaman.
+                            anggota pada role tersebut setelah disimpan.
                         </p>
                     </div>
                 </aside>
 
-                <!-- Permission panel -->
-                <main class="min-w-0">
+                <!-- Right Panel: Permission Editor -->
+                <section class="min-w-0">
                     <div
                         v-if="!selectedRole"
-                        class="rounded-3xl border border-surface-200/80 bg-white p-12 text-center shadow-xs dark:border-surface-800 dark:bg-surface-900"
+                        class="rounded-xl border border-surface-200/90 bg-white p-12 text-center shadow-card dark:border-surface-800 dark:bg-[#11161C]"
                     >
-                        <component
-                            :is="getIcon('Shield')"
-                            class="mx-auto h-12 w-12 text-surface-300"
+                        <Shield
+                            class="mx-auto h-10 w-10 text-surface-300 dark:text-surface-600"
+                            aria-hidden="true"
                         />
                         <h3
-                            class="mt-3 text-base font-semibold text-surface-800 dark:text-surface-200"
+                            class="mt-3 text-sm font-semibold text-surface-900 dark:text-surface-100"
                         >
                             Pilih Role untuk Memulai
                         </h3>
-                        <p class="mt-1 text-xs text-surface-500">
-                            Pilih salah satu role di sebelah kiri untuk melihat
-                            dan menyesuaikan permission.
+                        <p
+                            class="mt-1 text-xs text-surface-500 dark:text-surface-400"
+                        >
+                            Pilih salah satu role di sebelah kiri untuk meninjau
+                            dan menyesuaikan hak akses.
                         </p>
                     </div>
 
                     <div
                         v-else
-                        class="overflow-hidden rounded-3xl border border-surface-200/80 bg-white shadow-xs dark:border-surface-800 dark:bg-surface-900"
+                        class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
                     >
-                        <!-- Role header -->
+                        <!-- Selected Role Header -->
                         <div
-                            class="border-b border-surface-200/80 p-5 sm:p-6 dark:border-surface-800"
+                            class="border-b border-surface-200/80 px-5 py-4 sm:px-6 sm:py-5 dark:border-surface-800"
                         >
                             <div
                                 class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between"
                             >
-                                <div class="flex items-start gap-4">
+                                <div class="flex items-start gap-3.5">
                                     <span
-                                        class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary-50 font-serif text-lg text-primary-800 shadow-2xs dark:bg-primary-950/50 dark:text-primary-300"
+                                        class="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-[#47A389]/30 bg-[#F2FAF7] font-mono text-sm font-bold text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
                                     >
                                         {{
                                             roleInitials(roleLabel(currentRole))
@@ -1065,41 +1059,32 @@ onBeforeUnmount(() => {
                                             class="flex flex-wrap items-center gap-2"
                                         >
                                             <h2
-                                                class="text-xl font-semibold tracking-tight text-surface-950 dark:text-surface-50"
+                                                class="text-base font-semibold tracking-tight text-surface-950 sm:text-lg dark:text-surface-50"
                                             >
                                                 {{ roleLabel(currentRole) }}
                                             </h2>
                                             <span
                                                 v-if="isAdministratorSelected"
-                                                class="inline-flex items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-800/40 dark:bg-amber-950/40 dark:text-amber-300"
+                                                class="inline-flex items-center gap-1 rounded-md border border-[#FFC107]/45 bg-[#FFFDF2] px-2 py-0.5 text-[10px] font-bold text-[#8A5D00] dark:border-[#FFC107]/35 dark:bg-[#1E1A0E] dark:text-[#FFD54F]"
                                             >
-                                                <component
-                                                    :is="getIcon('Lock')"
+                                                <Lock
                                                     class="h-3 w-3"
+                                                    aria-hidden="true"
                                                 />
                                                 Role Sistem
                                             </span>
                                             <span
-                                                class="inline-flex items-center gap-1 rounded-full bg-surface-100 px-2 py-0.5 text-[10px] font-semibold text-surface-600 dark:bg-surface-800 dark:text-surface-300"
+                                                class="inline-flex items-center gap-1 rounded-md border border-surface-200/90 bg-surface-50 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-surface-600 tabular-nums dark:border-surface-700 dark:bg-[#0D1117] dark:text-surface-300"
                                             >
-                                                <component
-                                                    :is="getIcon('Users')"
+                                                <Users
                                                     class="h-3 w-3"
+                                                    aria-hidden="true"
                                                 />
                                                 {{
                                                     currentRole?.users_count ??
                                                     0
                                                 }}
                                                 anggota
-                                            </span>
-                                            <span
-                                                v-if="hasUnsavedChanges"
-                                                class="inline-flex items-center gap-1.5 rounded-full border border-primary-200/80 bg-primary-50 px-2 py-0.5 text-[10px] font-bold text-primary-800 dark:border-primary-800/40 dark:bg-primary-950/40 dark:text-primary-300"
-                                            >
-                                                <span
-                                                    class="h-1.5 w-1.5 animate-pulse rounded-full bg-primary-600 dark:bg-primary-400"
-                                                />
-                                                Belum disimpan
                                             </span>
                                         </div>
 
@@ -1112,7 +1097,7 @@ onBeforeUnmount(() => {
                                                 >·</span
                                             >
                                             <code
-                                                class="font-mono text-[11px] text-surface-400"
+                                                class="font-mono text-[11px] text-surface-500 dark:text-surface-400"
                                                 >{{ selectedRole }}</code
                                             >
                                         </p>
@@ -1124,24 +1109,24 @@ onBeforeUnmount(() => {
                                                 class="h-1.5 w-36 overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
                                             >
                                                 <div
-                                                    class="h-full rounded-full bg-primary-600 transition-all duration-500 dark:bg-primary-400"
+                                                    class="h-full rounded-full bg-[#47A389] transition-all duration-300 dark:bg-[#58B499]"
                                                     :style="{
                                                         width: `${permissionProgress}%`,
                                                     }"
                                                 />
                                             </div>
                                             <span
-                                                class="text-xs text-surface-500 dark:text-surface-400"
+                                                class="font-mono text-[11px] text-surface-500 tabular-nums dark:text-surface-400"
                                             >
                                                 <strong
-                                                    class="font-semibold text-surface-800 dark:text-surface-200"
+                                                    class="font-semibold text-surface-900 dark:text-surface-100"
                                                     >{{
                                                         activePermissionCount
+                                                    }}/{{
+                                                        totalPermissionCount
                                                     }}</strong
                                                 >
-                                                dari
-                                                {{ totalPermissionCount }}
-                                                permission aktif ({{
+                                                izin aktif ({{
                                                     permissionProgress
                                                 }}%)
                                             </span>
@@ -1151,17 +1136,17 @@ onBeforeUnmount(() => {
 
                                 <div
                                     v-if="!isAdministratorSelected"
-                                    class="hidden shrink-0 items-center gap-2 sm:flex"
+                                    class="flex shrink-0 items-center gap-2"
                                 >
                                     <span
                                         v-if="!hasUnsavedChanges"
-                                        class="inline-flex items-center gap-1.5 rounded-xl border border-surface-200 bg-surface-50 px-3 py-1.5 text-xs font-semibold text-surface-500 dark:border-surface-800 dark:bg-surface-900 dark:text-surface-400"
+                                        class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-surface-200/90 bg-surface-50 px-3 text-xs font-semibold text-surface-600 dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-300"
                                     >
-                                        <component
-                                            :is="getIcon('Check')"
-                                            class="h-3.5 w-3.5 text-emerald-600"
+                                        <Check
+                                            class="h-3.5 w-3.5 text-[#35836C] dark:text-[#7AD4BA]"
+                                            aria-hidden="true"
                                         />
-                                        Tersimpan
+                                        <span>Tersimpan</span>
                                     </span>
                                     <template v-else>
                                         <Button
@@ -1169,9 +1154,9 @@ onBeforeUnmount(() => {
                                             size="sm"
                                             @click="resetChanges"
                                         >
-                                            <component
-                                                :is="getIcon('RotateCcw')"
+                                            <RotateCcw
                                                 class="h-3.5 w-3.5"
+                                                aria-hidden="true"
                                             />
                                             Reset
                                         </Button>
@@ -1181,9 +1166,9 @@ onBeforeUnmount(() => {
                                             :loading="saving"
                                             @click="openConfirmSave"
                                         >
-                                            <component
-                                                :is="getIcon('Save')"
+                                            <Save
                                                 class="h-3.5 w-3.5"
+                                                aria-hidden="true"
                                             />
                                             Simpan
                                         </Button>
@@ -1192,83 +1177,75 @@ onBeforeUnmount(() => {
                             </div>
                         </div>
 
-                        <!-- Toolbar -->
+                        <!-- Permission Search & Filter Bar -->
                         <div
-                            class="flex flex-col gap-3 border-b border-surface-200/80 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-surface-800"
+                            class="flex flex-col gap-3 border-b border-surface-200/80 bg-surface-50/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-surface-800 dark:bg-[#0D1117]/40"
                         >
                             <div class="relative w-full sm:max-w-xs">
-                                <span
-                                    class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-surface-400"
-                                >
-                                    <component
-                                        :is="getIcon('Search')"
-                                        class="h-3.5 w-3.5"
-                                    />
-                                </span>
+                                <Search
+                                    class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-surface-400"
+                                    aria-hidden="true"
+                                />
                                 <input
                                     v-model="permissionSearch"
                                     type="search"
-                                    placeholder="Cari permission..."
-                                    class="input py-2 pl-9 text-xs"
+                                    placeholder="Cari nama atau kode permission..."
+                                    aria-label="Cari permission"
+                                    class="h-9 w-full rounded-lg border border-surface-200/90 bg-white pr-8 pl-9 text-xs text-surface-900 placeholder-surface-400 transition focus:border-[#47A389] focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#11161C] dark:text-surface-100 dark:placeholder-surface-500 dark:focus:border-[#47A389]"
                                 />
-                            </div>
-
-                            <div class="flex items-center gap-1.5">
                                 <button
-                                    v-for="filter in [
-                                        { value: 'all', label: 'Semua' },
-                                        { value: 'active', label: 'Aktif' },
-                                        {
-                                            value: 'inactive',
-                                            label: 'Nonaktif',
-                                        },
-                                    ]"
-                                    :key="filter.value"
+                                    v-if="permissionSearch.length > 0"
                                     type="button"
-                                    class="rounded-xl px-2.5 py-1 text-xs font-semibold transition"
-                                    :class="
-                                        permissionStateFilter === filter.value
-                                            ? 'bg-primary-600 text-white dark:bg-primary-600'
-                                            : 'bg-surface-100 text-surface-600 hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300'
-                                    "
-                                    @click="
-                                        permissionStateFilter = filter.value as
-                                            'all' | 'active' | 'inactive'
-                                    "
+                                    aria-label="Hapus pencarian permission"
+                                    class="absolute top-1/2 right-2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-md text-surface-400 transition hover:bg-surface-100 hover:text-surface-700 dark:hover:bg-surface-800 dark:hover:text-surface-200"
+                                    @click="permissionSearch = ''"
                                 >
-                                    {{ filter.label }}
+                                    <X class="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
                             </div>
+
+                            <FilterTabs
+                                :model-value="permissionStateFilter"
+                                :items="permissionFilterTabs"
+                                aria-label="Filter status permission"
+                                @update:model-value="
+                                    (val) => {
+                                        permissionStateFilter = val as
+                                            'all' | 'active' | 'inactive';
+                                    }
+                                "
+                            />
                         </div>
 
+                        <!-- Locked System Role Notice -->
                         <div
                             v-if="isAdministratorSelected"
-                            class="m-4 flex items-start gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/60 p-4 sm:m-6 dark:border-amber-800/40 dark:bg-amber-950/20"
+                            class="mx-4 mt-4 flex items-start gap-3 rounded-xl border border-[#FFC107]/45 bg-[#FFFDF2] p-4 sm:mx-6 sm:mt-5 dark:border-[#FFC107]/30 dark:bg-[#1E1A0E]"
                         >
                             <span
-                                class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300"
+                                class="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#FFC107]/40 bg-[#FFF8DF] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/15 dark:text-[#FFD54F]"
+                                aria-hidden="true"
                             >
-                                <component
-                                    :is="getIcon('Lock')"
-                                    class="h-4 w-4"
-                                />
+                                <Lock class="h-4 w-4" />
                             </span>
                             <div>
                                 <p
-                                    class="text-xs font-bold text-amber-900 dark:text-amber-200"
+                                    class="text-xs font-bold text-[#7A5200] dark:text-[#FFE082]"
                                 >
                                     Role Administrator Dikunci
                                 </p>
                                 <p
-                                    class="mt-0.5 text-xs leading-relaxed text-amber-800/80 dark:text-amber-300/80"
+                                    class="mt-0.5 text-xs leading-relaxed text-[#8A5D00] dark:text-[#FFD54F]"
                                 >
                                     Hak akses Administrator dipertahankan penuh
-                                    pada level kode agar sistem selalu dapat
-                                    dikelola dan tidak kehilangan akses.
+                                    pada level sistem agar ruang kerja selalu
+                                    dapat dikelola tanpa risiko kehilangan
+                                    akses.
                                 </p>
                             </div>
                         </div>
 
+                        <!-- Category Cards Grid -->
                         <div
                             v-if="hasVisiblePermissions"
                             class="grid grid-cols-1 gap-4 p-4 sm:p-6 xl:grid-cols-2"
@@ -1279,14 +1256,15 @@ onBeforeUnmount(() => {
                                     group,
                                 ] in permissionGroupEntries"
                                 :key="category"
-                                class="flex flex-col overflow-hidden rounded-2xl border border-surface-200/80 bg-white transition hover:border-surface-300 dark:border-surface-800 dark:bg-surface-900 dark:hover:border-surface-700"
+                                class="flex flex-col overflow-hidden rounded-xl border border-surface-200/90 bg-white dark:border-surface-800 dark:bg-[#11161C]"
                             >
                                 <div
-                                    class="flex items-center justify-between gap-3 border-b border-surface-100 bg-surface-50/60 px-4 py-3 dark:border-surface-800/80 dark:bg-surface-950/30"
+                                    class="flex items-center justify-between gap-3 border-b border-surface-100 bg-surface-50/70 px-4 py-3 dark:border-surface-800/80 dark:bg-[#0D1117]/70"
                                 >
                                     <div class="flex items-center gap-2.5">
                                         <span
-                                            class="grid h-7 w-7 place-items-center rounded-lg bg-white text-surface-600 shadow-2xs dark:bg-surface-800 dark:text-surface-300"
+                                            class="grid h-7 w-7 place-items-center rounded-lg border border-surface-200/80 bg-white text-[#35836C] shadow-2xs dark:border-surface-700 dark:bg-surface-800 dark:text-[#7AD4BA]"
+                                            aria-hidden="true"
                                         >
                                             <component
                                                 :is="
@@ -1294,20 +1272,22 @@ onBeforeUnmount(() => {
                                                         categoryIcon(category),
                                                     )
                                                 "
-                                                class="h-3.5 w-3.5 text-primary-700 dark:text-primary-400"
+                                                class="h-3.5 w-3.5"
                                             />
                                         </span>
                                         <div>
                                             <h3
-                                                class="text-xs font-semibold text-surface-900 dark:text-surface-100"
+                                                class="text-xs font-semibold text-surface-950 dark:text-surface-50"
                                             >
                                                 {{ categoryLabel(category) }}
                                             </h3>
                                             <p
-                                                class="text-[10px] text-surface-500 dark:text-surface-400"
+                                                class="font-mono text-[10.5px] text-surface-500 tabular-nums dark:text-surface-400"
                                             >
-                                                {{ group.activeCount }} dari
-                                                {{ group.totalCount }} aktif
+                                                {{ group.activeCount }}/{{
+                                                    group.totalCount
+                                                }}
+                                                aktif
                                             </p>
                                         </div>
                                     </div>
@@ -1317,7 +1297,7 @@ onBeforeUnmount(() => {
                                         :disabled="
                                             isAdministratorSelected || saving
                                         "
-                                        class="rounded-lg border border-surface-200 bg-white px-2 py-1 text-[11px] font-semibold text-surface-700 transition hover:border-primary-300 hover:text-primary-800 disabled:cursor-not-allowed disabled:opacity-40 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300 dark:hover:border-primary-700"
+                                        class="rounded-md border border-surface-200/90 bg-white px-2.5 py-1 text-[11px] font-semibold text-surface-700 transition hover:border-[#47A389]/50 hover:text-[#1D5E4C] disabled:cursor-not-allowed disabled:opacity-40 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200 dark:hover:border-[#47A389]/50 dark:hover:text-[#7AD4BA]"
                                         @click="toggleCategory(category)"
                                     >
                                         {{
@@ -1340,7 +1320,7 @@ onBeforeUnmount(() => {
                                                 ? 'cursor-not-allowed opacity-80'
                                                 : 'cursor-pointer hover:bg-surface-50/70 dark:hover:bg-surface-800/30',
                                             permission.checked
-                                                ? 'bg-primary-50/20 dark:bg-primary-950/10'
+                                                ? 'bg-[#F2FAF7]/65 dark:bg-[#47A389]/8'
                                                 : '',
                                         ]"
                                     >
@@ -1351,7 +1331,7 @@ onBeforeUnmount(() => {
                                                 isAdministratorSelected ||
                                                 saving
                                             "
-                                            class="h-4 w-4 rounded border-surface-300 text-primary-600 focus:ring-2 focus:ring-primary-600/20 disabled:cursor-not-allowed dark:border-surface-600 dark:bg-surface-800"
+                                            class="h-4 w-4 rounded border-surface-300 accent-[#35836C] focus:ring-2 focus:ring-[#47A389]/25 disabled:cursor-not-allowed dark:border-surface-600 dark:bg-surface-800 dark:accent-[#47A389]"
                                             @change="
                                                 togglePermission(
                                                     permission.name,
@@ -1361,17 +1341,17 @@ onBeforeUnmount(() => {
 
                                         <div class="min-w-0 flex-1">
                                             <p
-                                                class="truncate text-xs font-medium"
+                                                class="truncate text-xs"
                                                 :class="
                                                     permission.checked
                                                         ? 'font-semibold text-surface-950 dark:text-surface-50'
-                                                        : 'text-surface-600 dark:text-surface-400'
+                                                        : 'font-medium text-surface-600 dark:text-surface-400'
                                                 "
                                             >
                                                 {{ permission.label }}
                                             </p>
                                             <p
-                                                class="font-mono text-[10px] text-surface-400 dark:text-surface-500"
+                                                class="font-mono text-[10px] text-surface-500 dark:text-surface-400"
                                             >
                                                 {{ permission.name }}
                                             </p>
@@ -1379,30 +1359,34 @@ onBeforeUnmount(() => {
 
                                         <span
                                             v-if="permission.checked"
-                                            class="h-2 w-2 rounded-full bg-primary-600 dark:bg-primary-400"
+                                            class="h-2 w-2 shrink-0 rounded-full bg-[#47A389]"
+                                            aria-hidden="true"
                                         />
                                     </label>
                                 </div>
                             </div>
                         </div>
 
-                        <div v-else class="p-12 text-center">
-                            <component
-                                :is="getIcon('Search')"
+                        <!-- Empty Filter Result -->
+                        <div v-else class="px-6 py-12 text-center">
+                            <Search
                                 class="mx-auto h-8 w-8 text-surface-300 dark:text-surface-600"
+                                aria-hidden="true"
                             />
                             <h4
-                                class="mt-2 text-sm font-semibold text-surface-800 dark:text-surface-200"
+                                class="mt-2.5 text-sm font-semibold text-surface-900 dark:text-surface-100"
                             >
                                 Tidak Ada Permission yang Sesuai
                             </h4>
-                            <p class="mt-1 text-xs text-surface-500">
-                                Coba bersihkan kolom pencarian atau ubah filter
+                            <p
+                                class="mt-1 text-xs text-surface-500 dark:text-surface-400"
+                            >
+                                Bersihkan kolom pencarian atau ubah filter
                                 status aktif/nonaktif.
                             </p>
                             <button
                                 type="button"
-                                class="btn btn-secondary mt-3 text-xs"
+                                class="mt-3.5 inline-flex h-8 items-center rounded-lg border border-surface-200/90 bg-white px-3.5 text-xs font-semibold text-surface-700 transition hover:bg-surface-50 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200"
                                 @click="
                                     permissionSearch = '';
                                     permissionStateFilter = 'all';
@@ -1412,280 +1396,228 @@ onBeforeUnmount(() => {
                             </button>
                         </div>
                     </div>
-                </main>
+                </section>
             </div>
         </div>
 
-        <!-- MATRIX VIEW -->
-        <section v-else class="space-y-4">
+        <!-- 4B. MATRIX VIEW -->
+        <section
+            v-else
+            class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+        >
             <div
-                class="rounded-3xl border border-surface-200/80 bg-white p-4 shadow-xs sm:p-5 dark:border-surface-800 dark:bg-surface-900"
+                class="flex flex-wrap items-center justify-between gap-2 border-b border-surface-200/80 px-5 py-4 dark:border-surface-800"
             >
-                <div
-                    class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                    <div>
-                        <h2
-                            class="text-sm font-semibold text-surface-950 dark:text-surface-50"
-                        >
-                            Matriks Permission per Role
-                        </h2>
-                        <p
-                            class="mt-0.5 text-[11px] text-surface-500 dark:text-surface-400"
-                        >
-                            {{ matrixCellCount }} permission ditampilkan pada
-                            {{ page.props.roles.length }} role. Klik nama role
-                            untuk mengubah izinnya.
-                        </p>
-                    </div>
-
-                    <div
-                        class="flex flex-col gap-2 sm:flex-row sm:items-center"
+                <div>
+                    <h2
+                        class="text-sm font-semibold text-surface-950 sm:text-[15px] dark:text-surface-50"
                     >
-                        <div class="relative">
-                            <span
-                                class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-surface-400"
-                            >
-                                <component
-                                    :is="getIcon('Search')"
-                                    class="h-3.5 w-3.5"
-                                />
-                            </span>
-                            <input
-                                v-model="matrixSearch"
-                                type="search"
-                                placeholder="Cari permission..."
-                                class="input py-2 pl-9 text-xs sm:w-56"
-                            />
-                        </div>
-
-                        <select
-                            v-model="matrixCategoryFilter"
-                            class="input py-2 text-xs sm:w-48"
-                            aria-label="Filter kategori permission"
-                        >
-                            <option value="all">Semua kategori</option>
-                            <option
-                                v-for="category in matrixCategories"
-                                :key="category"
-                                :value="category"
-                            >
-                                {{ categoryLabel(category) }}
-                            </option>
-                        </select>
-                    </div>
+                        Matriks Permission per Role
+                    </h2>
+                    <p
+                        class="mt-0.5 text-xs text-surface-500 tabular-nums dark:text-surface-400"
+                    >
+                        {{ matrixCellCount }} permission pada
+                        {{ page.props.roles.length }} role. Klik header role
+                        untuk mengelola izinnya.
+                    </p>
                 </div>
             </div>
 
-            <div
-                class="overflow-hidden rounded-3xl border border-surface-200/80 bg-white shadow-xs dark:border-surface-800 dark:bg-surface-900"
-            >
-                <div class="overflow-x-auto">
-                    <table
-                        class="w-full min-w-[880px] border-collapse text-left"
-                    >
-                        <thead>
-                            <tr
-                                class="border-b border-surface-200/80 bg-surface-50/70 dark:border-surface-800 dark:bg-surface-950/40"
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[820px] border-collapse text-left">
+                    <thead>
+                        <tr
+                            class="border-b border-surface-200/80 bg-surface-50/80 dark:border-surface-800 dark:bg-[#0D1117]/80"
+                        >
+                            <th
+                                class="sticky left-0 z-10 min-w-[260px] border-r border-surface-200/80 bg-surface-50/95 px-4 py-3 text-[10.5px] font-bold tracking-[0.08em] text-surface-500 uppercase backdrop-blur dark:border-surface-800 dark:bg-[#0D1117]/95 dark:text-surface-400"
                             >
-                                <th
-                                    class="sticky left-0 z-10 min-w-[260px] border-r border-surface-200/80 bg-surface-50/95 px-4 py-3 text-[10px] font-bold tracking-wider text-surface-500 uppercase backdrop-blur dark:border-surface-800 dark:bg-surface-950/95 dark:text-surface-400"
+                                Permission
+                            </th>
+                            <th
+                                v-for="role in page.props.roles"
+                                :key="role.id"
+                                class="min-w-[126px] px-3 py-3 text-center"
+                            >
+                                <button
+                                    type="button"
+                                    class="group mx-auto flex w-full flex-col items-center gap-1 rounded-lg px-2 py-1.5 transition hover:bg-white dark:hover:bg-surface-800"
+                                    :title="`Kelola role ${roleLabel(role)}`"
+                                    @click="openRoleFromMatrix(role.name)"
                                 >
-                                    Permission
-                                </th>
-                                <th
+                                    <span
+                                        class="grid h-7 w-7 place-items-center rounded-lg border font-mono text-[10px] font-bold"
+                                        :class="
+                                            role.is_system
+                                                ? 'border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]'
+                                                : 'border-[#47A389]/30 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]'
+                                        "
+                                    >
+                                        {{ roleInitials(roleLabel(role)) }}
+                                    </span>
+                                    <span
+                                        class="max-w-[116px] truncate text-[11px] font-semibold text-surface-900 group-hover:text-[#1D5E4C] dark:text-surface-100 dark:group-hover:text-[#7AD4BA]"
+                                    >
+                                        {{ roleLabel(role) }}
+                                    </span>
+                                    <span
+                                        class="font-mono text-[10px] text-surface-500 tabular-nums dark:text-surface-400"
+                                    >
+                                        {{ role.users_count }} org ·
+                                        {{ role.permissions_count }} izin
+                                    </span>
+                                </button>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template
+                            v-for="group in matrixGroups"
+                            :key="group.category"
+                        >
+                            <tr
+                                class="border-b border-surface-200/80 bg-surface-50/50 dark:border-surface-800 dark:bg-[#0D1117]/40"
+                            >
+                                <td
+                                    :colspan="page.props.roles.length + 1"
+                                    class="sticky left-0 px-4 py-2"
+                                >
+                                    <div
+                                        class="flex items-center gap-2 text-[10px] font-bold tracking-[0.09em] text-surface-500 uppercase dark:text-surface-400"
+                                    >
+                                        <component
+                                            :is="
+                                                getIcon(
+                                                    categoryIcon(
+                                                        group.category,
+                                                    ),
+                                                )
+                                            "
+                                            class="h-3.5 w-3.5 text-[#35836C] dark:text-[#7AD4BA]"
+                                            aria-hidden="true"
+                                        />
+                                        <span>{{
+                                            categoryLabel(group.category)
+                                        }}</span>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr
+                                v-for="permission in group.permissions"
+                                :key="permission.name"
+                                class="border-b border-surface-100 transition-colors hover:bg-surface-50/70 dark:border-surface-800/70 dark:hover:bg-surface-800/30"
+                            >
+                                <td
+                                    class="sticky left-0 border-r border-surface-200/70 bg-white px-4 py-2.5 dark:border-surface-800 dark:bg-[#11161C]"
+                                >
+                                    <p
+                                        class="text-xs font-medium text-surface-900 dark:text-surface-100"
+                                    >
+                                        {{ permission.label }}
+                                    </p>
+                                    <p
+                                        class="font-mono text-[10px] text-surface-500 dark:text-surface-400"
+                                    >
+                                        {{ permission.name }}
+                                    </p>
+                                </td>
+                                <td
                                     v-for="role in page.props.roles"
-                                    :key="role.id"
-                                    class="min-w-[130px] px-3 py-3 text-center"
+                                    :key="`${role.id}-${permission.name}`"
+                                    class="px-3 py-2.5 text-center"
                                 >
                                     <button
                                         type="button"
-                                        class="group mx-auto flex w-full flex-col items-center gap-1.5 rounded-xl px-2 py-1.5 transition hover:bg-white dark:hover:bg-surface-800"
-                                        :title="`Kelola role ${roleLabel(role)}`"
+                                        class="mx-auto grid h-7 w-7 place-items-center rounded-md border transition"
+                                        :class="
+                                            roleHasPermission(
+                                                role.name,
+                                                permission.name,
+                                            )
+                                                ? 'border-[#47A389]/35 bg-[#EAF6F2] text-[#1D5E4C] hover:border-[#47A389] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#7AD4BA]'
+                                                : 'border-surface-200/80 bg-surface-50 text-surface-400 hover:border-surface-300 dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-600'
+                                        "
+                                        :title="`${roleLabel(role)} — ${permission.label}: ${roleHasPermission(role.name, permission.name) ? 'Aktif' : 'Nonaktif'}`"
                                         @click="openRoleFromMatrix(role.name)"
                                     >
-                                        <span
-                                            class="grid h-8 w-8 place-items-center rounded-lg text-[10px] font-bold"
-                                            :class="
-                                                role.is_system
-                                                    ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
-                                                    : 'bg-primary-50 text-primary-700 dark:bg-primary-950/40 dark:text-primary-300'
-                                            "
-                                        >
-                                            {{ roleInitials(roleLabel(role)) }}
-                                        </span>
-                                        <span
-                                            class="max-w-[120px] truncate text-[11px] font-semibold text-surface-800 group-hover:text-primary-700 dark:text-surface-200 dark:group-hover:text-primary-300"
-                                        >
-                                            {{ roleLabel(role) }}
-                                        </span>
-                                        <span
-                                            class="text-[10px] text-surface-400 dark:text-surface-500"
-                                        >
-                                            {{ role.users_count }} anggota ·
-                                            {{ role.permissions_count }}
-                                        </span>
-                                    </button>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <template
-                                v-for="group in matrixGroups"
-                                :key="group.category"
-                            >
-                                <tr
-                                    class="border-b border-surface-200/80 bg-surface-50/40 dark:border-surface-800 dark:bg-surface-950/20"
-                                >
-                                    <td
-                                        :colspan="page.props.roles.length + 1"
-                                        class="sticky left-0 px-4 py-2"
-                                    >
-                                        <div
-                                            class="flex items-center gap-2 text-[10px] font-bold tracking-wider text-surface-500 uppercase dark:text-surface-400"
-                                        >
-                                            <component
-                                                :is="
-                                                    getIcon(
-                                                        categoryIcon(
-                                                            group.category,
-                                                        ),
-                                                    )
-                                                "
-                                                class="h-3.5 w-3.5 text-primary-600 dark:text-primary-400"
-                                            />
-                                            {{ categoryLabel(group.category) }}
-                                        </div>
-                                    </td>
-                                </tr>
-
-                                <tr
-                                    v-for="permission in group.permissions"
-                                    :key="permission.name"
-                                    class="border-b border-surface-100 transition-colors hover:bg-surface-50/50 dark:border-surface-800/70 dark:hover:bg-surface-800/20"
-                                >
-                                    <td
-                                        class="sticky left-0 z-10 border-r border-surface-200/80 bg-white px-4 py-2.5 dark:border-surface-800 dark:bg-surface-900"
-                                    >
-                                        <p
-                                            class="text-xs font-medium text-surface-800 dark:text-surface-200"
-                                        >
-                                            {{ permission.label }}
-                                        </p>
-                                        <p
-                                            class="font-mono text-[10px] text-surface-400 dark:text-surface-500"
-                                        >
-                                            {{ permission.name }}
-                                        </p>
-                                    </td>
-                                    <td
-                                        v-for="role in page.props.roles"
-                                        :key="`${role.id}-${permission.name}`"
-                                        class="px-3 py-2.5 text-center"
-                                    >
-                                        <button
-                                            type="button"
-                                            class="mx-auto grid h-7 w-7 place-items-center rounded-lg transition"
-                                            :class="
+                                        <Check
+                                            v-if="
                                                 roleHasPermission(
                                                     role.name,
                                                     permission.name,
                                                 )
-                                                    ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50'
-                                                    : 'bg-surface-100 text-surface-300 hover:bg-surface-200 dark:bg-surface-800/60 dark:text-surface-600 dark:hover:bg-surface-800'
                                             "
-                                            :aria-label="`${permission.label}: ${roleHasPermission(role.name, permission.name) ? 'aktif' : 'tidak aktif'} untuk ${roleLabel(role)}`"
-                                            @click="
-                                                openRoleFromMatrix(role.name)
-                                            "
-                                        >
-                                            <component
-                                                :is="
-                                                    getIcon(
-                                                        roleHasPermission(
-                                                            role.name,
-                                                            permission.name,
-                                                        )
-                                                            ? 'Check'
-                                                            : 'Minus',
-                                                    )
-                                                "
-                                                class="h-3.5 w-3.5"
-                                                :class="
-                                                    roleHasPermission(
-                                                        role.name,
-                                                        permission.name,
-                                                    )
-                                                        ? 'stroke-[3]'
-                                                        : ''
-                                                "
-                                            />
-                                        </button>
-                                    </td>
-                                </tr>
-                            </template>
-                        </tbody>
-                    </table>
-                </div>
+                                            class="h-3.5 w-3.5 stroke-[2.5]"
+                                            aria-hidden="true"
+                                        />
+                                        <Minus
+                                            v-else
+                                            class="h-3 w-3"
+                                            aria-hidden="true"
+                                        />
+                                    </button>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
 
-                <div v-if="matrixGroups.length === 0" class="p-12 text-center">
-                    <component
-                        :is="getIcon('Search')"
-                        class="mx-auto h-8 w-8 text-surface-300 dark:text-surface-600"
-                    />
-                    <h4
-                        class="mt-2 text-sm font-semibold text-surface-800 dark:text-surface-200"
-                    >
-                        Tidak Ada Permission yang Cocok
-                    </h4>
-                    <p class="mt-1 text-xs text-surface-500">
-                        Ubah kata kunci atau pilih kategori lain.
-                    </p>
-                    <button
-                        type="button"
-                        class="btn btn-secondary mt-3 text-xs"
-                        @click="
-                            matrixSearch = '';
-                            matrixCategoryFilter = 'all';
-                        "
-                    >
-                        Reset Filter
-                    </button>
-                </div>
-
-                <div
-                    class="flex flex-wrap items-center gap-4 border-t border-surface-200/80 px-4 py-3 text-[10px] text-surface-500 dark:border-surface-800 dark:text-surface-400"
+            <div
+                v-if="matrixGroups.length === 0"
+                class="px-6 py-12 text-center"
+            >
+                <Search
+                    class="mx-auto h-8 w-8 text-surface-300 dark:text-surface-600"
+                    aria-hidden="true"
+                />
+                <h4
+                    class="mt-2.5 text-sm font-semibold text-surface-900 dark:text-surface-100"
                 >
-                    <span class="inline-flex items-center gap-1.5">
-                        <span
-                            class="grid h-4 w-4 place-items-center rounded bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300"
-                        >
-                            <component
-                                :is="getIcon('Check')"
-                                class="h-2.5 w-2.5 stroke-[3]"
-                            />
-                        </span>
-                        Permission aktif
+                    Tidak Ada Permission yang Cocok
+                </h4>
+                <p class="mt-1 text-xs text-surface-500 dark:text-surface-400">
+                    Ubah kata kunci pencarian atau pilih kategori lain.
+                </p>
+                <button
+                    type="button"
+                    class="mt-3.5 inline-flex h-8 items-center rounded-lg border border-surface-200/90 bg-white px-3.5 text-xs font-semibold text-surface-700 transition hover:bg-surface-50 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200"
+                    @click="
+                        matrixSearch = '';
+                        matrixCategoryFilter = 'all';
+                    "
+                >
+                    Reset Filter
+                </button>
+            </div>
+
+            <div
+                class="flex flex-wrap items-center gap-4 border-t border-surface-200/80 px-5 py-3 text-[11px] text-surface-500 dark:border-surface-800 dark:text-surface-400"
+            >
+                <span class="inline-flex items-center gap-1.5">
+                    <span
+                        class="grid h-4 w-4 place-items-center rounded border border-[#47A389]/35 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#7AD4BA]"
+                    >
+                        <Check
+                            class="h-2.5 w-2.5 stroke-[3]"
+                            aria-hidden="true"
+                        />
                     </span>
-                    <span class="inline-flex items-center gap-1.5">
-                        <span
-                            class="grid h-4 w-4 place-items-center rounded bg-surface-100 text-surface-400 dark:bg-surface-800 dark:text-surface-500"
-                        >
-                            <component
-                                :is="getIcon('Minus')"
-                                class="h-2.5 w-2.5"
-                            />
-                        </span>
-                        Tidak diberikan
+                    Permission aktif
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                    <span
+                        class="grid h-4 w-4 place-items-center rounded border border-surface-200/80 bg-surface-50 text-surface-400 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-500"
+                    >
+                        <Minus class="h-2.5 w-2.5" aria-hidden="true" />
                     </span>
-                    <span class="ml-auto">
-                        Angka pada header: jumlah anggota · jumlah permission
-                    </span>
-                </div>
+                    Tidak diberikan
+                </span>
             </div>
         </section>
 
-        <!-- Sticky save bar -->
+        <!-- Sticky Unsaved Changes Bar -->
         <div
             v-if="
                 viewMode === 'manage' &&
@@ -1696,7 +1628,7 @@ onBeforeUnmount(() => {
             class="fixed inset-x-0 bottom-4 z-40 mx-auto max-w-lg px-4"
         >
             <div
-                class="flex items-center justify-between gap-3 rounded-2xl border border-surface-200 bg-white/95 p-3.5 shadow-xl backdrop-blur-md dark:border-surface-700 dark:bg-surface-900/95"
+                class="flex items-center justify-between gap-3 rounded-xl border border-surface-200/90 bg-white/95 p-3.5 shadow-floating backdrop-blur-md dark:border-surface-700 dark:bg-[#11161C]/95"
             >
                 <div class="min-w-0">
                     <p
@@ -1720,14 +1652,14 @@ onBeforeUnmount(() => {
                         :loading="saving"
                         @click="openConfirmSave"
                     >
-                        <component :is="getIcon('Save')" class="h-3.5 w-3.5" />
+                        <Save class="h-3.5 w-3.5" aria-hidden="true" />
                         Simpan
                     </Button>
                 </div>
             </div>
         </div>
 
-        <!-- Save confirmation -->
+        <!-- Save Confirmation Modal -->
         <Modal
             :open="confirmSaveModal"
             title="Konfirmasi Perubahan Hak Akses"
@@ -1744,14 +1676,14 @@ onBeforeUnmount(() => {
                 >?
             </p>
             <div
-                class="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-surface-200/80 bg-surface-50/60 p-3 text-xs dark:border-surface-800 dark:bg-surface-950/30"
+                class="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-surface-200/80 bg-surface-50/70 p-3 text-xs dark:border-surface-800 dark:bg-[#0D1117]"
             >
                 <div>
                     <p class="text-surface-500 dark:text-surface-400">
                         Sebelumnya
                     </p>
                     <p
-                        class="mt-0.5 font-semibold text-surface-800 dark:text-surface-200"
+                        class="mt-0.5 font-mono font-semibold text-surface-800 tabular-nums dark:text-surface-200"
                     >
                         {{ originalPermissionNames.length }} permission
                     </p>
@@ -1761,7 +1693,7 @@ onBeforeUnmount(() => {
                         Setelah disimpan
                     </p>
                     <p
-                        class="mt-0.5 font-semibold text-surface-800 dark:text-surface-200"
+                        class="mt-0.5 font-mono font-semibold text-surface-800 tabular-nums dark:text-surface-200"
                     >
                         {{ activePermissionCount }} permission
                     </p>
@@ -1791,7 +1723,7 @@ onBeforeUnmount(() => {
             </template>
         </Modal>
 
-        <!-- Unsaved role switch confirmation -->
+        <!-- Unsaved Role Switch Confirmation Modal -->
         <Modal
             :open="switchRoleModalOpen"
             title="Tinggalkan Perubahan?"
@@ -1833,7 +1765,7 @@ onBeforeUnmount(() => {
             </template>
         </Modal>
 
-        <!-- Unsaved navigation confirmation -->
+        <!-- Unsaved Navigation Confirmation Modal -->
         <Modal
             :open="leaveModalOpen"
             title="Perubahan Belum Disimpan"

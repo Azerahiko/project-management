@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { usePage } from '@inertiajs/vue3';
+import ToastContainer from '@/components/ui/ToastContainer.vue';
 
 defineOptions({
     layout: undefined,
@@ -29,11 +30,11 @@ const currentStepIndex = computed(() => {
         <div class="mx-auto max-w-2xl">
             <!-- Logo -->
             <div class="mb-8 text-center">
-                <div
-                    class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-primary-600 text-xl font-bold text-white"
-                >
-                    P
-                </div>
+                <img
+                    src="/images/logo.png"
+                    alt="Dijital Code"
+                    class="mx-auto h-8 w-auto object-contain dark:brightness-125"
+                />
                 <h1
                     class="mt-4 text-2xl font-bold text-surface-900 dark:text-surface-50"
                 >
@@ -108,5 +109,7 @@ const currentStepIndex = computed(() => {
                 <slot />
             </div>
         </div>
+
+        <ToastContainer />
     </div>
 </template>

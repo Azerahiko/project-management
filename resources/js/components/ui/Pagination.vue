@@ -48,7 +48,7 @@ function pages(): (number | string)[] {
         <nav class="flex items-center gap-1" aria-label="Navigasi halaman">
             <button
                 type="button"
-                class="btn-secondary btn-sm"
+                class="btn btn-secondary btn-sm"
                 :disabled="currentPage <= 1"
                 @click="emit('change', currentPage - 1)"
             >
@@ -75,7 +75,7 @@ function pages(): (number | string)[] {
 
             <button
                 type="button"
-                class="btn-secondary btn-sm"
+                class="btn btn-secondary btn-sm"
                 :disabled="currentPage >= lastPage"
                 @click="emit('change', currentPage + 1)"
             >

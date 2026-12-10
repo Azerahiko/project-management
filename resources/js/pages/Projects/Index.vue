@@ -11,7 +11,6 @@ import { usePage, Link } from '@inertiajs/vue3';
 import projectsRoute from '@/routes/projects';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { useProjects } from '@/composables/useProjects';
-import { getIcon } from '@/components/sidebar/icons';
 import { useToast } from '@/composables/useToast';
 import Button from '@/components/ui/Button.vue';
 import Select from '@/components/ui/Select.vue';
@@ -19,11 +18,18 @@ import Pagination from '@/components/ui/Pagination.vue';
 import Modal from '@/components/ui/Modal.vue';
 import Dropdown from '@/components/ui/Dropdown.vue';
 import Avatar from '@/components/ui/Avatar.vue';
+import FrostedFolderCard from '@/components/ui/FrostedFolderCard.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
+import FilterTabs, { type FilterTabItem } from '@/components/ui/FilterTabs.vue';
 import {
+    Archive,
+    BadgeCheck,
+    FileText,
     FolderKanban,
+    Layers,
+    PauseCircle,
     Plus,
     Search,
-    SlidersHorizontal,
     LayoutGrid,
     List,
     MoreHorizontal,
@@ -32,9 +38,9 @@ import {
     Pencil,
     Trash2,
     Calendar,
-    CheckSquare,
     AlertTriangle,
     RefreshCw,
+    RotateCcw,
 } from '@lucide/vue';
 import type { Project, ProjectFilters } from '@/types';
 
@@ -109,13 +115,13 @@ const sortOptions = [
     { value: 'start_date:desc', label: 'Mulai Terbaru' },
 ];
 
-const statusTabs = [
-    { value: '', label: 'Semua' },
-    { value: 'active', label: 'Aktif', dot: 'bg-primary-500' },
-    { value: 'draft', label: 'Draft', dot: 'bg-surface-400' },
-    { value: 'on_hold', label: 'Ditahan', dot: 'bg-amber-500' },
-    { value: 'completed', label: 'Selesai', dot: 'bg-emerald-600' },
-    { value: 'archived', label: 'Arsip', dot: 'bg-surface-300' },
+const statusTabs: FilterTabItem[] = [
+    { value: '', label: 'Semua', icon: Layers, tone: 'teal' },
+    { value: 'active', label: 'Aktif', icon: FolderOpen, tone: 'teal' },
+    { value: 'draft', label: 'Draft', icon: FileText, tone: 'neutral' },
+    { value: 'on_hold', label: 'Ditahan', icon: PauseCircle, tone: 'gold' },
+    { value: 'completed', label: 'Selesai', icon: BadgeCheck, tone: 'teal' },
+    { value: 'archived', label: 'Arsip', icon: Archive, tone: 'neutral' },
 ];
 
 const hasActiveFilters = computed(
@@ -166,26 +172,36 @@ function getDeadlineMeta(
     return { label: formatDate(project.end_date), isOverdue: false };
 }
 
+function getProjectProgress(project: Project): number {
+    const raw = (project as any).progress_percent;
+    if (typeof raw === 'number') return raw;
+    if (!project.tasks_count) return 0;
+    return Math.round(
+        (((project as any).completed_tasks_count || 0) / project.tasks_count) *
+            100,
+    );
+}
+
 function getPriorityBadgeClass(priority: string | null): string {
     if (priority === 'critical')
-        return 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300';
+        return 'border-[#FFC107]/55 bg-[#FFFDF2] text-[#7A5200] dark:border-[#FFC107]/35 dark:bg-[#FFC107]/15 dark:text-[#FFE082]';
     if (priority === 'high')
-        return 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300';
+        return 'border-[#FFC107]/40 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/25 dark:bg-[#FFC107]/10 dark:text-[#FFD54F]';
     if (priority === 'medium')
-        return 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300';
-    return 'bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-400';
+        return 'border-[#47A389]/35 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/14 dark:text-[#7AD4BA]';
+    return 'border-surface-200 bg-surface-50 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-400';
 }
 
 function getStatusBadgeClass(status: string | null): string {
     if (status === 'active')
-        return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300';
+        return 'border-[#47A389]/35 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]';
     if (status === 'completed')
-        return 'bg-primary-100 text-primary-800 dark:bg-primary-950/40 dark:text-primary-300';
+        return 'border-[#2A6A58]/30 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#86D9C0]';
     if (status === 'on_hold')
-        return 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300';
+        return 'border-[#FFC107]/45 bg-[#FFFDF2] text-[#7A5200] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]';
     if (status === 'archived')
-        return 'bg-surface-200 text-surface-700 dark:bg-surface-800 dark:text-surface-300';
-    return 'bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-400';
+        return 'border-surface-200 bg-surface-100 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300';
+    return 'border-surface-200 bg-surface-50 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-400';
 }
 
 function canUpdateProject(project: Project): boolean {
@@ -292,36 +308,17 @@ watch(
 <template>
     <div class="mx-auto max-w-7xl space-y-6">
         <!-- Header -->
-        <div
-            class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+        <PageHeader
+            :icon="FolderKanban"
+            eyebrow="Portofolio Proyek"
+            title="Proyek Tim"
+            description="Kelola inisiatif strategis, pantau progres pencapaian, dan alokasikan anggota tim secara terstruktur."
         >
-            <div class="space-y-1">
-                <div class="flex items-center gap-2">
-                    <span
-                        class="inline-flex h-2 w-2 rounded-full bg-primary-600"
-                    />
-                    <span
-                        class="text-xs font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400"
-                    >
-                        Portofolio Kerja
-                    </span>
-                </div>
-                <h1
-                    class="text-xl font-bold tracking-tight text-surface-900 sm:text-2xl dark:text-surface-50"
-                >
-                    Proyek Tim
-                </h1>
-                <p class="text-xs text-surface-500 dark:text-surface-400">
-                    Kelola inisiatif strategis, pantau progres pencapaian, dan
-                    alokasikan anggota tim.
-                </p>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2.5">
+            <template #actions>
                 <Link
                     v-if="canViewTrashed"
                     href="/projects/trashed"
-                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-surface-200 bg-white px-3 text-xs font-medium text-surface-700 shadow-2xs transition hover:bg-surface-50 dark:border-surface-800 dark:bg-surface-900 dark:text-surface-300 dark:hover:bg-surface-800"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-surface-200 bg-white px-3 text-xs font-semibold text-surface-700 shadow-2xs transition hover:bg-surface-50 dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-300 dark:hover:bg-surface-800"
                 >
                     <Trash2 class="h-3.5 w-3.5 text-surface-400" />
                     <span>Sampah</span>
@@ -330,35 +327,67 @@ watch(
                 <Link
                     v-if="canCreate"
                     :href="projectsRoute.create.url()"
-                    class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary-600 px-3.5 text-xs font-medium text-white shadow-xs transition hover:bg-primary-700 active:scale-98 dark:bg-primary-500 dark:text-surface-950 dark:hover:bg-primary-400"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#35836C] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#2A6A58] active:scale-98 dark:bg-[#47A389] dark:text-[#071A14] dark:hover:bg-[#58B499]"
                 >
                     <Plus class="h-3.5 w-3.5 stroke-[2.5]" />
                     <span>Tambah Proyek</span>
                 </Link>
-            </div>
-        </div>
+            </template>
+        </PageHeader>
 
-        <!-- Filter & View Toolbar -->
+        <!-- Filter & View Toolbar (Tactile Architectural Segmented Icon Tabs) -->
         <div
-            class="space-y-3 rounded-xl border border-surface-200 bg-white p-4 shadow-xs dark:border-surface-800 dark:bg-surface-900"
+            class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
         >
+            <!-- Top Row: Segmented Status Tabs + Result Counter -->
             <div
-                class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
+                class="flex flex-col justify-between gap-2.5 border-b border-surface-200/80 px-3.5 py-2.5 sm:flex-row sm:items-center dark:border-surface-800"
             >
-                <!-- Search input -->
-                <div class="relative max-w-md flex-1">
+                <FilterTabs
+                    :model-value="filters.status"
+                    :items="statusTabs"
+                    aria-label="Filter status proyek"
+                    @update:model-value="setStatus"
+                />
+
+                <div
+                    v-if="!error && (projectList.length > 0 || loading)"
+                    class="flex shrink-0 items-center gap-3 text-xs text-surface-500 dark:text-surface-400"
+                >
+                    <span
+                        v-if="loading"
+                        class="inline-flex items-center gap-1.5 font-medium text-[#35836C] dark:text-[#58B499]"
+                    >
+                        <RefreshCw class="h-3.5 w-3.5 animate-spin" />
+                        <span>Memperbarui...</span>
+                    </span>
+                    <span class="font-mono text-[11px] tabular-nums">
+                        <strong
+                            class="font-semibold text-surface-900 dark:text-surface-100"
+                        >
+                            {{ projectList.length }}
+                        </strong>
+                        dari {{ meta.total }} proyek
+                    </span>
+                </div>
+            </div>
+
+            <!-- Bottom Row: Search, Priority, Sort, View Switcher -->
+            <div
+                class="flex flex-col gap-3 p-3.5 lg:flex-row lg:items-center lg:justify-between"
+            >
+                <div class="relative w-full lg:max-w-md lg:flex-1">
                     <Search
-                        class="pointer-events-none absolute top-2.5 left-3 h-3.5 w-3.5 text-surface-400"
+                        class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-surface-400"
                     />
                     <input
                         v-model="search"
                         type="search"
                         placeholder="Cari berdasarkan nama atau deskripsi proyek..."
-                        class="h-9 w-full rounded-lg border border-surface-200/90 bg-surface-50/80 pr-4 pl-8.5 text-xs text-surface-900 placeholder-surface-400 shadow-2xs transition focus:border-primary-500 focus:bg-white focus:ring-1 focus:ring-primary-500 focus:outline-hidden dark:border-surface-800 dark:bg-surface-900/60 dark:text-surface-100 dark:placeholder-surface-400"
+                        class="h-9 w-full rounded-lg border border-surface-200/90 bg-surface-50/70 pr-4 pl-9 text-xs text-surface-900 placeholder-surface-400 transition focus:border-[#47A389] focus:bg-white focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-100 dark:placeholder-surface-500 dark:focus:border-[#47A389]"
                     />
                 </div>
 
-                <!-- Right controls: Priority, Sort, View Toggle -->
                 <div class="flex flex-wrap items-center gap-2">
                     <div class="w-36">
                         <Select
@@ -376,158 +405,292 @@ watch(
                         />
                     </div>
 
-                    <!-- View Switcher (Grid vs List) -->
+                    <!-- Segmented View Switcher (Folder Grid vs List) -->
                     <div
-                        class="flex items-center rounded-lg border border-surface-200 bg-surface-50/80 p-0.5 dark:border-surface-800 dark:bg-surface-900/60"
+                        class="inline-flex h-9 items-center rounded-lg border border-surface-200/90 bg-surface-100/80 p-0.5 dark:border-surface-800 dark:bg-[#0D1117]"
                     >
                         <button
                             type="button"
-                            class="flex h-7 w-7 items-center justify-center rounded-md transition-colors"
+                            class="inline-flex h-full items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-all"
                             :class="
                                 viewMode === 'grid'
-                                    ? 'bg-white text-surface-900 shadow-2xs dark:bg-surface-800 dark:text-white'
-                                    : 'text-surface-400 hover:text-surface-700 dark:hover:text-surface-200'
+                                    ? 'bg-white text-surface-950 shadow-2xs ring-1 ring-surface-200/80 dark:bg-surface-800 dark:text-white dark:ring-surface-700'
+                                    : 'text-surface-500 hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-100'
                             "
-                            title="Tampilan Grid"
+                            title="Tampilan Folder Grid"
                             @click="viewMode = 'grid'"
                         >
-                            <LayoutGrid class="h-3.5 w-3.5" />
+                            <LayoutGrid
+                                class="h-3.5 w-3.5"
+                                :class="
+                                    viewMode === 'grid' ? 'text-[#47A389]' : ''
+                                "
+                            />
+                            <span>Folder</span>
                         </button>
                         <button
                             type="button"
-                            class="flex h-7 w-7 items-center justify-center rounded-md transition-colors"
+                            class="inline-flex h-full items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-all"
                             :class="
                                 viewMode === 'list'
-                                    ? 'bg-white text-surface-900 shadow-2xs dark:bg-surface-800 dark:text-white'
-                                    : 'text-surface-400 hover:text-surface-700 dark:hover:text-surface-200'
+                                    ? 'bg-white text-surface-950 shadow-2xs ring-1 ring-surface-200/80 dark:bg-surface-800 dark:text-white dark:ring-surface-700'
+                                    : 'text-surface-500 hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-100'
                             "
-                            title="Tampilan Tabel List"
+                            title="Tampilan Tabel Daftar"
                             @click="viewMode = 'list'"
                         >
-                            <List class="h-3.5 w-3.5" />
+                            <List
+                                class="h-3.5 w-3.5"
+                                :class="
+                                    viewMode === 'list' ? 'text-[#47A389]' : ''
+                                "
+                            />
+                            <span>Daftar</span>
                         </button>
                     </div>
 
                     <button
                         v-if="hasActiveFilters"
                         type="button"
-                        class="rounded-lg px-2.5 py-1 text-xs font-medium text-surface-500 transition hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-100"
+                        class="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-[#2A6A58] transition hover:bg-surface-100 dark:text-[#7AD4BA] dark:hover:bg-surface-800"
                         @click="resetFilters"
                     >
-                        Reset
+                        <RotateCcw class="h-3.5 w-3.5" />
+                        <span>Reset</span>
                     </button>
                 </div>
             </div>
-
-            <!-- Status Tabs Ribbon -->
-            <div
-                class="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-surface-100 pt-3 dark:border-surface-800/60"
-            >
-                <button
-                    v-for="tab in statusTabs"
-                    :key="tab.value"
-                    type="button"
-                    class="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition"
-                    :class="
-                        filters.status === tab.value
-                            ? 'bg-primary-600 font-semibold text-white shadow-2xs dark:bg-primary-500 dark:text-surface-950'
-                            : 'bg-surface-100/70 text-surface-600 hover:bg-surface-200/70 dark:bg-surface-800/50 dark:text-surface-300 dark:hover:bg-surface-800'
-                    "
-                    @click="setStatus(tab.value)"
-                >
-                    <span
-                        v-if="tab.dot"
-                        class="h-1.5 w-1.5 rounded-full"
-                        :class="
-                            filters.status === tab.value
-                                ? 'bg-white dark:bg-surface-950'
-                                : tab.dot
-                        "
-                    />
-                    {{ tab.label }}
-                </button>
-            </div>
         </div>
 
-        <!-- Result count & loading indicator -->
-        <div
-            v-if="!error && (projectList.length > 0 || loading)"
-            class="flex items-center justify-between text-xs text-surface-500 dark:text-surface-400"
-        >
-            <span>
-                Menampilkan
-                <strong class="text-surface-900 dark:text-surface-100">{{
-                    projectList.length
-                }}</strong>
-                dari
-                <strong class="text-surface-900 dark:text-surface-100">{{
-                    meta.total
-                }}</strong>
-                proyek
-            </span>
-            <span
-                v-if="loading"
-                class="flex items-center gap-1.5 text-primary-600 dark:text-primary-400"
-            >
-                <RefreshCw class="h-3 w-3 animate-spin" />
-                <span>Memperbarui...</span>
-            </span>
-        </div>
-
-        <!-- Error Alert -->
+        <!-- Error Alert (Brand Gold — No Red) -->
         <div
             v-if="error"
-            class="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300"
+            class="flex items-center justify-between rounded-xl border border-[#FFC107]/50 bg-[#FFFDF2] p-4 text-xs text-[#6E4A00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFE082]"
         >
             <div class="flex items-center gap-2">
-                <AlertTriangle class="h-4 w-4 text-rose-600" />
+                <AlertTriangle
+                    class="h-4 w-4 text-[#C98E00] dark:text-[#FFC107]"
+                />
                 <span>{{ error }}</span>
             </div>
             <button
                 type="button"
-                class="rounded-lg bg-white px-2.5 py-1 text-xs font-semibold shadow-2xs dark:bg-surface-900"
+                class="rounded-lg border border-surface-200 bg-white px-2.5 py-1 text-xs font-semibold text-surface-800 shadow-2xs dark:border-surface-700 dark:bg-surface-900 dark:text-surface-100"
                 @click="fetchProjects"
             >
                 Coba lagi
             </button>
         </div>
 
-        <!-- GRID VIEW (Redesigned Project Cards) -->
+        <!-- GRID VIEW (Sculpted Frosted Folder Cards) -->
         <div
             v-if="viewMode === 'grid' && projectList.length > 0"
-            class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
+            class="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"
         >
             <article
-                v-for="project in projectList"
+                v-for="(project, idx) in projectList"
                 :key="project.id"
-                class="group flex flex-col justify-between rounded-xl border border-surface-200/90 bg-white p-5 shadow-card transition-all duration-180 hover:-translate-y-0.5 hover:border-surface-300 hover:shadow-panel dark:border-surface-800 dark:bg-surface-900/90 dark:hover:border-surface-700"
+                class="relative focus-within:z-30 hover:z-20"
             >
-                <!-- Top Card Bar: Tags, Status, Action Dropdown -->
-                <div class="space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-1.5">
+                <FrostedFolderCard
+                    :variant="
+                        project.status === 'completed' ||
+                        project.status === 'archived'
+                            ? 'archive'
+                            : 'files'
+                    "
+                    :tone-index="idx"
+                    min-height-class="min-h-[282px]"
+                >
+                    <!-- Tucked Sheet Preview -->
+                    <template #sheet>
+                        <div
+                            class="flex items-center justify-between gap-2 text-[10px]"
+                        >
                             <span
-                                class="rounded px-2 py-0.5 text-[10px] font-semibold"
-                                :class="getStatusBadgeClass(project.status)"
+                                class="truncate font-semibold text-surface-500 dark:text-surface-400"
                             >
-                                {{ project.status_label }}
+                                {{
+                                    (project as any).completed_tasks_count ?? 0
+                                }}/{{ project.tasks_count ?? 0 }} tugas
                             </span>
                             <span
-                                class="rounded px-2 py-0.5 text-[10px] font-semibold"
-                                :class="getPriorityBadgeClass(project.priority)"
+                                class="shrink-0 font-mono font-bold text-[#2A6A58] tabular-nums dark:text-[#7AD4BA]"
                             >
-                                {{ project.priority_label }}
+                                {{ getProjectProgress(project) }}%
                             </span>
                         </div>
+                        <div class="mt-1.5 space-y-1">
+                            <span
+                                class="block h-1 w-4/5 rounded-full bg-surface-200/80 dark:bg-surface-700"
+                            />
+                            <span
+                                class="block h-1 w-2/3 rounded-full bg-surface-100 dark:bg-surface-800"
+                            />
+                        </div>
+                    </template>
 
-                        <!-- 3-dot dropdown menu -->
+                    <!-- Left Curved Folder Tab Label -->
+                    <template #tab>
+                        <span
+                            class="inline-flex items-center gap-1.5 truncate text-[11px] font-bold tracking-tight text-surface-800 dark:text-surface-100"
+                        >
+                            <span
+                                class="h-1.5 w-1.5 shrink-0 rounded-[2px]"
+                                :class="
+                                    project.status === 'on_hold'
+                                        ? 'bg-[#FFC107]'
+                                        : project.status === 'archived' ||
+                                            project.status === 'draft'
+                                          ? 'bg-surface-400'
+                                          : 'bg-[#47A389]'
+                                "
+                            />
+                            <span class="truncate">{{
+                                project.status_label
+                            }}</span>
+                        </span>
+                    </template>
+
+                    <!-- Top Right Priority Tag -->
+                    <template #top-right>
+                        <span
+                            class="inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold"
+                            :class="getPriorityBadgeClass(project.priority)"
+                        >
+                            {{ project.priority_label }}
+                        </span>
+                    </template>
+
+                    <!-- Main Pocket Body -->
+                    <div>
+                        <Link
+                            :href="
+                                projectsRoute.show.url({ project: project.id })
+                            "
+                            class="line-clamp-1 block text-[15px] font-bold tracking-tight text-surface-950 transition-colors hover:text-[#2A6A58] dark:text-white dark:hover:text-[#7AD4BA]"
+                        >
+                            {{ project.name }}
+                        </Link>
+                        <p
+                            class="mt-1 line-clamp-2 min-h-[2.3rem] text-xs leading-relaxed text-surface-600 dark:text-surface-300"
+                        >
+                            {{
+                                project.description ||
+                                'Tidak ada ringkasan deskripsi untuk proyek ini.'
+                            }}
+                        </p>
+
+                        <!-- Progress Bar -->
+                        <div class="mt-3.5 space-y-1.5">
+                            <div
+                                class="flex items-center justify-between text-[10.5px] text-surface-500 dark:text-surface-400"
+                            >
+                                <span>Progres Tugas</span>
+                                <span
+                                    class="font-mono font-bold text-surface-900 tabular-nums dark:text-surface-100"
+                                >
+                                    {{ getProjectProgress(project) }}%
+                                </span>
+                            </div>
+                            <div
+                                class="h-1.5 w-full overflow-hidden rounded-full bg-surface-900/10 dark:bg-white/10"
+                            >
+                                <div
+                                    class="h-full rounded-full bg-[#47A389] transition-all duration-300"
+                                    :style="{
+                                        width: `${getProjectProgress(project)}%`,
+                                    }"
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Footer Left: Avatars + Deadline -->
+                    <template #footer-left>
+                        <div class="flex items-center gap-2.5">
+                            <div
+                                class="flex shrink-0 items-center -space-x-1.5"
+                            >
+                                <template
+                                    v-if="
+                                        project.members &&
+                                        project.members.length > 0
+                                    "
+                                >
+                                    <div
+                                        v-for="developer in project.members.slice(
+                                            0,
+                                            3,
+                                        )"
+                                        :key="developer.id"
+                                        class="relative inline-block rounded-full ring-2 ring-white dark:ring-[#0D1319]"
+                                        :title="developer.user?.name"
+                                    >
+                                        <Avatar
+                                            :initials="developer.user?.initials"
+                                            :src="developer.user?.avatar"
+                                            :alt="developer.user?.name"
+                                            size="xs"
+                                        />
+                                    </div>
+                                    <span
+                                        v-if="project.members.length > 3"
+                                        class="pl-2 font-mono text-[10px] font-semibold text-surface-500 dark:text-surface-400"
+                                    >
+                                        +{{ project.members.length - 3 }}
+                                    </span>
+                                </template>
+                                <div
+                                    v-else-if="project.owner"
+                                    class="relative inline-block rounded-full ring-2 ring-white dark:ring-[#0D1319]"
+                                    :title="project.owner.name"
+                                >
+                                    <Avatar
+                                        :initials="project.owner.initials"
+                                        :src="project.owner.avatar"
+                                        :alt="project.owner.name"
+                                        size="xs"
+                                    />
+                                </div>
+                            </div>
+
+                            <div
+                                v-if="getDeadlineMeta(project)"
+                                class="flex min-w-0 items-center gap-1 text-[10.5px]"
+                            >
+                                <Calendar
+                                    class="h-3 w-3 shrink-0"
+                                    :class="
+                                        getDeadlineMeta(project)!.isOverdue
+                                            ? 'text-[#C98E00] dark:text-[#FFC107]'
+                                            : 'text-surface-400'
+                                    "
+                                />
+                                <span
+                                    class="truncate"
+                                    :class="
+                                        getDeadlineMeta(project)!.isOverdue
+                                            ? 'font-bold text-[#8A5D00] dark:text-[#FFD54F]'
+                                            : 'font-medium text-surface-500 dark:text-surface-400'
+                                    "
+                                >
+                                    {{ getDeadlineMeta(project)!.label }}
+                                </span>
+                            </div>
+                        </div>
+                    </template>
+
+                    <!-- Footer Right: Sculpted Action Dropdown Tile (Unclipped Layer) -->
+                    <template #footer-right>
                         <Dropdown align="right" bare>
                             <template #trigger="{ open }">
                                 <button
                                     type="button"
-                                    class="rounded-lg p-1 text-surface-400 transition hover:bg-surface-100 hover:text-surface-700 dark:hover:bg-surface-800 dark:hover:text-surface-200"
+                                    class="grid h-8.5 w-8.5 place-items-center rounded-xl bg-[#122620] text-white shadow-xs transition hover:bg-[#47A389] dark:bg-white/12 dark:text-white dark:hover:bg-[#47A389] dark:hover:text-[#071A14]"
                                     :aria-expanded="open"
                                     title="Menu Proyek"
+                                    aria-label="Menu Proyek"
                                 >
                                     <MoreHorizontal class="h-4 w-4" />
                                 </button>
@@ -542,7 +705,7 @@ watch(
                                     class="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-surface-700 hover:bg-surface-100 dark:text-surface-300 dark:hover:bg-surface-800"
                                 >
                                     <FolderOpen
-                                        class="h-3.5 w-3.5 text-primary-600"
+                                        class="h-3.5 w-3.5 text-[#35836C] dark:text-[#58B499]"
                                     />
                                     <span>Buka Proyek</span>
                                 </Link>
@@ -552,7 +715,7 @@ watch(
                                     class="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-surface-700 hover:bg-surface-100 dark:text-surface-300 dark:hover:bg-surface-800"
                                 >
                                     <PlusCircle
-                                        class="h-3.5 w-3.5 text-emerald-600"
+                                        class="h-3.5 w-3.5 text-[#47A389]"
                                     />
                                     <span>Tambah Tugas</span>
                                 </Link>
@@ -576,7 +739,7 @@ watch(
                                 <button
                                     v-if="canDeleteProject(project)"
                                     type="button"
-                                    class="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/20"
+                                    class="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-surface-700 hover:bg-[#FFFDF2] hover:text-[#7A5200] dark:text-surface-300 dark:hover:bg-[#FFC107]/12 dark:hover:text-[#FFD54F]"
                                     @click="confirmDelete(project)"
                                 >
                                     <Trash2 class="h-3.5 w-3.5" />
@@ -584,133 +747,15 @@ watch(
                                 </button>
                             </div>
                         </Dropdown>
-                    </div>
-
-                    <!-- Project Title & Excerpt -->
-                    <div class="space-y-1">
-                        <Link
-                            :href="
-                                projectsRoute.show.url({ project: project.id })
-                            "
-                            class="line-clamp-1 block text-base font-bold text-surface-900 transition-colors hover:text-primary-600 dark:text-surface-100 dark:hover:text-primary-400"
-                        >
-                            {{ project.name }}
-                        </Link>
-                        <p
-                            class="line-clamp-2 text-xs leading-relaxed text-surface-500 dark:text-surface-400"
-                        >
-                            {{
-                                project.description ||
-                                'Tidak ada ringkasan deskripsi untuk proyek ini.'
-                            }}
-                        </p>
-                    </div>
-
-                    <!-- Progress Bar -->
-                    <div class="space-y-1.5 pt-2">
-                        <div
-                            class="flex items-center justify-between text-[11px] text-surface-500 dark:text-surface-400"
-                        >
-                            <span>Progres Tugas</span>
-                            <span
-                                class="font-bold text-surface-900 dark:text-surface-100"
-                            >
-                                {{
-                                    (project as any).progress_percent ??
-                                    (project.tasks_count
-                                        ? Math.round(
-                                              (((project as any)
-                                                  .completed_tasks_count || 0) /
-                                                  project.tasks_count) *
-                                                  100,
-                                          )
-                                        : 0)
-                                }}%
-                            </span>
-                        </div>
-                        <div
-                            class="h-1.5 w-full overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
-                        >
-                            <div
-                                class="h-full bg-primary-600 transition-all duration-300 dark:bg-primary-400"
-                                :style="{
-                                    width: `${(project as any).progress_percent ?? (project.tasks_count ? Math.round((((project as any).completed_tasks_count || 0) / project.tasks_count) * 100) : 0)}%`,
-                                }"
-                            />
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Bottom Row: Team Avatars & Deadline -->
-                <div
-                    class="mt-5 flex items-center justify-between border-t border-surface-100 pt-3 dark:border-surface-800/80"
-                >
-                    <!-- Overlapping Avatar Stack -->
-                    <div class="flex items-center -space-x-1.5">
-                        <template
-                            v-if="project.members && project.members.length > 0"
-                        >
-                            <div
-                                v-for="developer in project.members.slice(0, 3)"
-                                :key="developer.id"
-                                class="relative inline-block rounded-full ring-2 ring-white dark:ring-surface-900"
-                                :title="developer.user?.name"
-                            >
-                                <Avatar
-                                    :initials="developer.user?.initials"
-                                    :src="developer.user?.avatar"
-                                    :alt="developer.user?.name"
-                                    size="sm"
-                                />
-                            </div>
-                            <span
-                                v-if="project.members.length > 3"
-                                class="pl-2 text-[10px] font-semibold text-surface-400"
-                            >
-                                +{{ project.members.length - 3 }}
-                            </span>
-                        </template>
-                        <div
-                            v-else-if="project.owner"
-                            class="relative inline-block rounded-full ring-2 ring-white dark:ring-surface-900"
-                            :title="project.owner.name"
-                        >
-                            <Avatar
-                                :initials="project.owner.initials"
-                                :src="project.owner.avatar"
-                                :alt="project.owner.name"
-                                size="sm"
-                            />
-                        </div>
-                    </div>
-
-                    <!-- Deadline Badge -->
-                    <div
-                        v-if="getDeadlineMeta(project)"
-                        class="flex items-center gap-1 text-[11px]"
-                    >
-                        <Calendar class="h-3 w-3 text-surface-400" />
-                        <span
-                            :class="
-                                getDeadlineMeta(project)!.isOverdue
-                                    ? 'font-bold text-rose-600 dark:text-rose-400'
-                                    : 'text-surface-500 dark:text-surface-400'
-                            "
-                        >
-                            {{ getDeadlineMeta(project)!.label }}
-                        </span>
-                    </div>
-                    <div v-else class="text-[11px] text-surface-400">
-                        Tanpa tenggat
-                    </div>
-                </div>
+                    </template>
+                </FrostedFolderCard>
             </article>
         </div>
 
         <!-- LIST / TABLE VIEW (Linear High-Density Mode) -->
         <div
             v-else-if="viewMode === 'list' && projectList.length > 0"
-            class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-surface-900/90"
+            class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
         >
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs">
@@ -761,7 +806,7 @@ watch(
                             </td>
                             <td class="px-3 py-3 whitespace-nowrap">
                                 <span
-                                    class="rounded px-2 py-0.5 text-[10px] font-semibold"
+                                    class="inline-flex rounded-md border px-2 py-0.5 text-[10px] font-semibold"
                                     :class="getStatusBadgeClass(project.status)"
                                 >
                                     {{ project.status_label }}
@@ -769,7 +814,7 @@ watch(
                             </td>
                             <td class="px-3 py-3 whitespace-nowrap">
                                 <span
-                                    class="rounded px-2 py-0.5 text-[10px] font-semibold"
+                                    class="inline-flex rounded-md border px-2 py-0.5 text-[10px] font-semibold"
                                     :class="
                                         getPriorityBadgeClass(project.priority)
                                     "
@@ -783,27 +828,16 @@ watch(
                                         class="h-1.5 w-16 overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
                                     >
                                         <div
-                                            class="h-full bg-primary-600 dark:bg-primary-400"
+                                            class="h-full bg-[#47A389]"
                                             :style="{
-                                                width: `${(project as any).progress_percent ?? (project.tasks_count ? Math.round((((project as any).completed_tasks_count || 0) / project.tasks_count) * 100) : 0)}%`,
+                                                width: `${getProjectProgress(project)}%`,
                                             }"
                                         />
                                     </div>
                                     <span
-                                        class="text-[11px] font-medium text-surface-500"
+                                        class="font-mono text-[11px] font-semibold text-surface-600 tabular-nums dark:text-surface-300"
                                     >
-                                        {{
-                                            (project as any).progress_percent ??
-                                            (project.tasks_count
-                                                ? Math.round(
-                                                      (((project as any)
-                                                          .completed_tasks_count ||
-                                                          0) /
-                                                          project.tasks_count) *
-                                                          100,
-                                                  )
-                                                : 0)
-                                        }}%
+                                        {{ getProjectProgress(project) }}%
                                     </span>
                                 </div>
                             </td>
@@ -864,7 +898,7 @@ watch(
         <!-- Empty State -->
         <div
             v-else-if="!loading && !error"
-            class="rounded-2xl border border-dashed border-surface-300 bg-white px-6 py-16 text-center dark:border-surface-700 dark:bg-surface-900/40"
+            class="rounded-xl border border-dashed border-surface-300 bg-white px-6 py-16 text-center dark:border-surface-700 dark:bg-[#11161C]/60"
         >
             <FolderKanban class="mx-auto h-10 w-10 text-surface-400" />
             <h2

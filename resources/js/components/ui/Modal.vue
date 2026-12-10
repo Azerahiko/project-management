@@ -96,7 +96,7 @@ onUnmounted(() => {
                 :class="sizes[size]"
             >
                 <div
-                    class="flex items-start justify-between border-b border-white/20 p-5 dark:border-surface-700/30"
+                    class="flex items-start justify-between border-b border-surface-200 p-5 dark:border-surface-800"
                 >
                     <h2 class="text-lg font-semibold text-surface-900 dark:text-surface-100">
                         {{ title }}
@@ -115,7 +115,7 @@ onUnmounted(() => {
                 </div>
                 <div
                     v-if="$slots.footer"
-                    class="flex flex-col sm:flex-row justify-end gap-2 border-t border-white/20 p-5 dark:border-surface-700/30"
+                    class="flex flex-col sm:flex-row justify-end gap-2 border-t border-surface-200 p-5 dark:border-surface-800"
                 >
                     <slot name="footer" />
                 </div>

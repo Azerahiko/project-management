@@ -1,22 +1,36 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue';
-import { router } from '@inertiajs/vue3';
-import { usePage, Link } from '@inertiajs/vue3';
+import { router, usePage, Link } from '@inertiajs/vue3';
 import tasks from '@/routes/tasks';
-
 import api from '@/lib/api';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { useTasks, startWork, submitForReview } from '@/composables/useTasks';
 import { useToast } from '@/composables/useToast';
 import { getIcon } from '@/components/sidebar/icons';
 import Button from '@/components/ui/Button.vue';
-import Dropdown from '@/components/ui/Dropdown.vue';
 import Select from '@/components/ui/Select.vue';
 import Avatar from '@/components/ui/Avatar.vue';
 import Modal from '@/components/ui/Modal.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
 import TaskComments from '@/components/tasks/TaskComments.vue';
 import TaskActivity from '@/components/tasks/TaskActivity.vue';
 import DeadlineBadge from '@/components/tasks/DeadlineBadge.vue';
+import {
+    Activity,
+    Calendar,
+    CheckSquare,
+    Clock,
+    FileText,
+    FolderKanban,
+    MessageSquare,
+    Pencil,
+    Play,
+    Send,
+    ShieldCheck,
+    Trash2,
+    UserCheck,
+    UserPlus,
+} from '@lucide/vue';
 import type {
     Task,
     TaskFilters,
@@ -29,13 +43,14 @@ defineOptions({
 });
 
 const page = usePage();
-const { success, error: toastError, warning } = useToast();
+const { success, error: toastError } = useToast();
 const { fetchAssignees } = useTasks({} as TaskFilters);
 
 const task = ref<Task>({ ...(page.props.task as Task) });
 const taskId = (page.props.task as Task).id;
 const user = page.props.auth?.user as User | null;
 
+const activeTab = ref<'comments' | 'activities'>('comments');
 const reviewNote = ref('');
 const reviewSubmitting = ref(false);
 const commentsKey = ref(0);
@@ -55,6 +70,14 @@ const activitiesLoading = ref(false);
 const activitiesError = ref<string | null>(null);
 
 const isReviewer = computed(() => user?.roles?.includes('reviewer') ?? false);
+const canViewProject = computed(
+    () => page.props.auth.user?.permissions.includes('projects.view') ?? false,
+);
+const canReassign = computed(
+    () =>
+        task.value.can_update &&
+        ['todo', 'in_progress'].includes(task.value.status),
+);
 
 const deleteModalOpen = ref(false);
 const deleteLoading = ref(false);
@@ -78,6 +101,12 @@ const loadingAssignees = ref(false);
 const newAssigneeId = ref('');
 const assigningMember = ref(false);
 
+function resolveAvatar(
+    person?: { avatar_url?: string | null; avatar?: string | null } | null,
+): string | null {
+    return person?.avatar_url ?? person?.avatar ?? null;
+}
+
 async function loadAssignees(): Promise<void> {
     loadingAssignees.value = true;
     try {
@@ -91,9 +120,9 @@ async function loadAssignees(): Promise<void> {
 
 onMounted(() => {
     if (task.value.can_update) {
-        loadAssignees();
+        void loadAssignees();
     }
-    fetchActivities();
+    void fetchActivities();
 });
 
 async function fetchActivities(): Promise<void> {
@@ -119,6 +148,9 @@ function openAssigneeModal(): void {
         ? String(task.value.assignee_id)
         : '';
     assigneeModalOpen.value = true;
+    if (assigneeOptions.value.length === 0 && !loadingAssignees.value) {
+        void loadAssignees();
+    }
 }
 
 async function executeAssign(): Promise<void> {
@@ -140,7 +172,7 @@ async function executeAssign(): Promise<void> {
 
         success('Penugasan diperbarui', 'Penugasan tugas telah diubah.');
         assigneeModalOpen.value = false;
-        fetchActivities();
+        void fetchActivities();
         router.reload({ only: ['task'] });
     } catch (err: any) {
         if (err.response?.data?.message) {
@@ -167,7 +199,7 @@ async function startWorkTask(): Promise<void> {
             'Pekerjaan dimulai',
             'Status tugas diubah menjadi Sedang Dikerjakan.',
         );
-        fetchActivities();
+        void fetchActivities();
         router.reload({ only: ['task'] });
     } catch (err: any) {
         if (err.response?.data?.message) {
@@ -194,7 +226,7 @@ async function submitForReviewTask(): Promise<void> {
             'Dikirim ke Review',
             'Tugas telah dikirim untuk keputusan reviewer.',
         );
-        fetchActivities();
+        void fetchActivities();
         router.reload({ only: ['task'] });
     } catch (err: any) {
         if (err.response?.data?.message) {
@@ -215,14 +247,13 @@ async function submitReview(
 ): Promise<void> {
     if (reviewSubmitting.value) return;
 
-    // Catatan wajib untuk revision/ditolak
     if (
         (decision === 'revision' || decision === 'rejected') &&
         !reviewNote.value.trim()
     ) {
         toastError(
             'Catatan wajib',
-            'Harap masukkan catatan reviewer sebelum menyetujui tindakan.',
+            'Harap masukkan catatan reviewer sebelum mengirim keputusan.',
         );
         return;
     }
@@ -245,11 +276,11 @@ async function submitReview(
             task.value = { ...task.value, ...response.data };
         }
 
-        success('Keputusan disimpan', 'Status tugas telah diupdate.');
+        success('Keputusan disimpan', 'Status tugas telah diperbarui.');
         reviewSubmitting.value = false;
         reviewNote.value = '';
         commentsKey.value++;
-        fetchActivities();
+        void fetchActivities();
         router.reload({ only: ['task'] });
     } catch (err: any) {
         reviewSubmitting.value = false;
@@ -276,7 +307,7 @@ async function executeDeleteTask(): Promise<void> {
         success('Tugas dihapus', 'Tugas telah berhasil dihapus.');
         router.visit(tasks.index.url());
     } catch {
-        // Error handled by api interceptor
+        // Handled by api interceptor
     } finally {
         deleteLoading.value = false;
     }
@@ -291,431 +322,622 @@ function formatDate(dateString: string | null): string {
     });
 }
 
-function formatDateShort(dateString: string | null): string {
-    if (!dateString) return '—';
-    return new Date(dateString).toLocaleDateString('id-ID', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-    });
+function getTaskStatusBadgeClass(status: string | null | undefined): string {
+    if (status === 'done') {
+        return 'border-[#2A6A58]/35 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#86D9C0]';
+    }
+    if (status === 'in_progress') {
+        return 'border-[#47A389]/35 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]';
+    }
+    if (status === 'review') {
+        return 'border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]';
+    }
+    return 'border-surface-200/90 bg-surface-50 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300';
+}
+
+function getTaskStatusDotClass(status: string | null | undefined): string {
+    if (status === 'done') return 'bg-[#2A6A58] dark:bg-[#58B499]';
+    if (status === 'in_progress') return 'bg-[#47A389]';
+    if (status === 'review') return 'bg-[#FFC107]';
+    return 'bg-surface-400 dark:bg-surface-500';
+}
+
+function getTaskPriorityBadgeClass(
+    priority: string | null | undefined,
+): string {
+    if (priority === 'urgent' || priority === 'critical') {
+        return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/12 dark:text-rose-300';
+    }
+    if (priority === 'high') {
+        return 'border-[#FFC107]/50 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]';
+    }
+    if (priority === 'medium') {
+        return 'border-[#47A389]/35 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/14 dark:text-[#7AD4BA]';
+    }
+    return 'border-surface-200/90 bg-surface-50 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300';
+}
+
+function getReviewBadgeClass(reviewStatus: string | null | undefined): string {
+    if (reviewStatus === 'approved') {
+        return 'border-[#2A6A58]/35 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#86D9C0]';
+    }
+    if (reviewStatus === 'revision') {
+        return 'border-[#FFC107]/50 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]';
+    }
+    return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/12 dark:text-rose-300';
 }
 </script>
 
 <template>
-    <div class="space-y-6">
-        <!-- Header -->
-        <div
-            class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+    <div class="mx-auto max-w-6xl space-y-6">
+        <!-- Header with Dijital Code Illustration & Direct Visible Actions -->
+        <PageHeader
+            eyebrow="DETAIL TUGAS"
+            :title="task.title"
+            :description="
+                task.project
+                    ? `Bagian dari proyek ${task.project.name}`
+                    : 'Rincian pelaksanaan, diskusi, dan riwayat tugas.'
+            "
+            :icon="CheckSquare"
+            tone="teal"
+            banner="workspace"
+            :back-href="tasks.index.url()"
+            back-label="Kembali ke Daftar Tugas"
         >
-            <div class="flex-1">
-                <Link :href="tasks.index.url()" class="btn-ghost btn-sm mb-2">
-                    <component
-                        :is="getIcon('ArrowLeft')"
-                        class="mr-1 h-4 w-4"
-                    />
-                    Kembali ke Daftar
-                </Link>
-                <h1
-                    class="text-2xl font-semibold tracking-tight text-surface-950 dark:text-surface-50"
-                >
-                    {{ task.title }}
-                </h1>
-                <p
-                    class="mt-1 text-sm leading-6 text-surface-700 dark:text-surface-200"
-                >
-                    {{ task.description || 'Tidak ada deskripsi' }}
-                </p>
-            </div>
-
-            <!-- Clean Calm System status & priority indicators (NO pill badges) -->
-            <div
-                class="flex flex-wrap items-center gap-2.5 text-xs font-medium text-surface-600 dark:text-surface-300"
-            >
-                <div
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-surface-200/80 bg-surface-50 px-2.5 py-1 dark:border-surface-700 dark:bg-surface-800/60"
+            <template #title-extra>
+                <span
+                    class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-semibold"
+                    :class="getTaskStatusBadgeClass(task.status)"
                 >
                     <span
-                        class="h-1.5 w-1.5 rounded-full bg-primary-700 dark:bg-primary-300"
+                        class="h-1.5 w-1.5 rounded-full"
+                        :class="getTaskStatusDotClass(task.status)"
                     />
                     <span>{{ task.status_label }}</span>
-                </div>
-                <div
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-surface-200/80 bg-surface-50 px-2.5 py-1 text-surface-500 dark:border-surface-700 dark:bg-surface-800/60 dark:text-surface-400"
+                </span>
+                <span
+                    class="inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold"
+                    :class="getTaskPriorityBadgeClass(task.priority)"
                 >
-                    <span>Prioritas: {{ task.priority_label }}</span>
-                </div>
-                <div
+                    Prioritas: {{ task.priority_label }}
+                </span>
+                <span
                     v-if="task.review_status"
-                    class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold"
-                    :class="{
-                        'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-400':
-                            task.review_status === 'approved',
-                        'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-400':
-                            task.review_status === 'revision',
-                        'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-400':
-                            task.review_status === 'rejected',
-                    }"
+                    class="inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold"
+                    :class="getReviewBadgeClass(task.review_status)"
                 >
-                    <span
-                        >Review:
-                        {{
-                            task.review_status === 'approved'
-                                ? 'Disetujui'
-                                : task.review_status === 'revision'
-                                  ? 'Perlu Revisi'
-                                  : 'Ditolak'
-                        }}</span
-                    >
-                </div>
-            </div>
+                    Review:
+                    {{
+                        task.review_status === 'approved'
+                            ? 'Disetujui'
+                            : task.review_status === 'revision'
+                              ? 'Perlu Revisi'
+                              : 'Ditolak'
+                    }}
+                </span>
+            </template>
 
-            <Dropdown
-                v-if="task.can_update || task.can_delete"
-                triggerClass="btn-ghost"
+            <template
+                v-if="
+                    (task.can_update && !isReviewer) ||
+                    canReassign ||
+                    task.can_delete
+                "
+                #actions
             >
-                <template #trigger>
-                    <Button variant="ghost" size="sm">
-                        <component
-                            :is="getIcon('MoreHorizontal')"
-                            class="h-4 w-4"
-                        />
-                    </Button>
-                </template>
-
-                <template #content>
-                    <div v-if="!isReviewer" class="dropdown-item">
-                        <component
-                            :is="getIcon('Pencil')"
-                            class="mr-2 h-4 w-4"
-                        />
-                        <Link
-                            :href="tasks.edit.url({ task: taskId })"
-                            class="flex-1"
-                        >
-                            Edit Tugas
-                        </Link>
-                    </div>
-
-                    <div
-                        v-if="
-                            task.can_update &&
-                            task.assignee_id === null &&
-                            ['todo', 'in_progress'].includes(task.status)
-                        "
-                        class="dropdown-item"
-                        @click="openAssigneeModal"
-                    >
-                        <component
-                            :is="getIcon('UserPlus')"
-                            class="mr-2 h-4 w-4"
-                        />
-                        Tugaskan Anggota
-                    </div>
-
-                    <div
-                        v-if="
-                            task.can_update &&
-                            task.assignee_id !== null &&
-                            ['todo', 'in_progress'].includes(task.status)
-                        "
-                        class="dropdown-item"
-                        @click="openAssigneeModal"
-                    >
-                        <component
-                            :is="getIcon('UserCheck')"
-                            class="mr-2 h-4 w-4"
-                        />
-                        Ubah Penugasan
-                    </div>
-
-                    <button
-                        v-if="task.can_delete"
-                        class="dropdown-item text-accent-700 dark:text-accent-300"
-                        @click="confirmDeleteTask"
-                    >
-                        <component
-                            :is="getIcon('Trash2')"
-                            class="mr-2 h-4 w-4"
-                        />
-                        Hapus Tugas
-                    </button>
-                </template>
-            </Dropdown>
-        </div>
-
-        <!-- Info Grid -->
-        <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="card">
-                <h3
-                    class="text-sm font-medium text-surface-500 dark:text-surface-400"
+                <Link
+                    v-if="task.can_update && !isReviewer"
+                    :href="tasks.edit.url({ task: taskId })"
+                    class="btn btn-secondary btn-sm"
                 >
-                    Proyek
-                </h3>
-                <div v-if="task.project" class="mt-2">
-                    <Link
-                        :href="
-                            page.props.auth.user?.permissions.includes(
-                                'projects.view',
-                            )
-                                ? '/projects/' + task.project.id
-                                : '#'
-                        "
-                        class="font-medium text-primary-600 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-300"
-                    >
-                        {{ task.project.name }}
-                    </Link>
-                </div>
-                <p v-else class="mt-2 text-surface-500 dark:text-surface-400">
-                    —
-                </p>
-            </div>
+                    <Pencil class="h-3.5 w-3.5" />
+                    Edit Tugas
+                </Link>
 
-            <div class="card">
-                <h3
-                    class="text-sm font-medium text-surface-500 dark:text-surface-400"
-                >
-                    Penugasan
-                </h3>
-                <div v-if="task.assignee" class="mt-2 flex items-center gap-3">
-                    <Avatar
-                        :initials="task.assignee.initials"
-                        :src="task.assignee.avatar"
-                        size="md"
-                    />
-                    <div>
-                        <p
-                            class="font-medium text-surface-900 dark:text-surface-100"
-                        >
-                            {{ task.assignee.name }}
-                        </p>
-                        <p
-                            class="text-sm text-surface-500 dark:text-surface-400"
-                        >
-                            {{ task.assignee.email }}
-                        </p>
-                    </div>
-                </div>
-                <p v-else class="mt-2 text-surface-500 dark:text-surface-400">
-                    Belum ditugaskan
-                </p>
-            </div>
-
-            <div class="card">
-                <h3
-                    class="text-sm font-medium text-surface-500 dark:text-surface-400"
-                >
-                    Tanggal Mulai
-                </h3>
-                <p
-                    class="mt-2 font-medium text-surface-900 dark:text-surface-100"
-                >
-                    {{ formatDate(task.start_date) }}
-                </p>
-            </div>
-
-            <div class="card">
-                <h3
-                    class="text-sm font-medium text-surface-500 dark:text-surface-400"
-                >
-                    Deadline
-                </h3>
-                <p class="mt-2">
-                    <DeadlineBadge
-                        :due-date="task.due_date"
-                        :status="task.status"
-                        :is-overdue="task.is_overdue"
-                        size="md"
-                    />
-                </p>
-            </div>
-        </div>
-
-        <!-- Detail -->
-        <div class="card">
-            <h3
-                class="mb-4 text-lg font-semibold text-surface-900 dark:text-surface-100"
-            >
-                Detail
-            </h3>
-            <dl class="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-                <dt class="text-surface-500 dark:text-surface-400">
-                    Dibuat oleh
-                </dt>
-                <dd
-                    v-if="task.creator"
-                    class="flex items-center gap-2 font-medium text-surface-900 dark:text-surface-100"
-                >
-                    <Avatar
-                        :initials="task.creator.initials"
-                        :src="task.creator.avatar"
-                        size="sm"
-                    />
-                    {{ task.creator.name }}
-                </dd>
-                <dd
-                    v-else
-                    class="font-medium text-surface-900 dark:text-surface-100"
-                >
-                    —
-                </dd>
-
-                <dt class="text-surface-500 dark:text-surface-400">Dibuat</dt>
-                <dd class="font-medium text-surface-900 dark:text-surface-100">
-                    {{ formatDate(task.created_at) }}
-                </dd>
-
-                <dt class="text-surface-500 dark:text-surface-400">
-                    Diperbarui
-                </dt>
-                <dd class="font-medium text-surface-900 dark:text-surface-100">
-                    {{ formatDate(task.updated_at) }}
-                </dd>
-
-                <dt
-                    v-if="task.completed_at"
-                    class="text-surface-500 dark:text-surface-400"
-                >
-                    Diselesaikan
-                </dt>
-                <dd
-                    v-if="task.completed_at"
-                    class="font-medium text-primary-600 text-surface-900 dark:text-surface-100"
-                >
-                    {{ formatDate(task.completed_at) }}
-                </dd>
-
-                <dt
-                    v-if="task.deleted_at"
-                    class="text-surface-500 dark:text-surface-400"
-                >
-                    Dihapus
-                </dt>
-                <dd
-                    v-if="task.deleted_at"
-                    class="text-accent-700 font-medium text-surface-900 dark:text-surface-100"
-                >
-                    {{ formatDate(task.deleted_at) }}
-                </dd>
-            </dl>
-        </div>
-
-        <!-- Aksi Cepat (hanya assignee aktif, berdasarkan flag backend) -->
-        <div
-            v-if="
-                task.can_start_work ||
-                task.can_submit_review ||
-                task.is_review_locked
-            "
-            class="card"
-        >
-            <div class="mb-4 flex items-center justify-between">
-                <h3
-                    class="text-lg font-semibold text-surface-900 dark:text-surface-100"
-                >
-                    Aksi Cepat
-                </h3>
-            </div>
-            <div class="flex flex-wrap gap-2">
                 <Button
-                    v-if="task.can_start_work"
-                    variant="primary"
-                    size="sm"
-                    :loading="workflowSubmitting"
-                    @click="startWorkTask"
-                >
-                    Mulai Kerja
-                </Button>
-                <Button
-                    v-else-if="task.can_submit_review"
-                    variant="primary"
-                    size="sm"
-                    :loading="workflowSubmitting"
-                    @click="submitForReviewTask"
-                >
-                    Kirim ke Review
-                </Button>
-                <div
-                    v-else-if="task.is_review_locked"
-                    class="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-400"
-                >
-                    <component :is="getIcon('Lock')" class="h-3.5 w-3.5" />
-                    <span
-                        >Tugas sedang ditinjau Reviewer. Aksi dikunci sampai
-                        keputusan diberikan.</span
-                    >
-                </div>
-            </div>
-        </div>
-
-        <!-- Panel Keputusan Reviewer -->
-        <div
-            v-if="task.can_decide_review"
-            class="card space-y-4 border-amber-200 bg-amber-50/30 dark:border-amber-900/40 dark:bg-amber-950/10"
-        >
-            <h3
-                class="mb-4 text-lg font-semibold text-surface-900 dark:text-surface-100"
-            >
-                Panel Keputusan Reviewer
-            </h3>
-
-            <div>
-                <label
-                    class="mb-1 block text-xs font-medium text-surface-700 dark:text-surface-300"
-                >
-                    Catatan Reviewer (Wajib untuk Revisi/Ditolak):
-                </label>
-                <textarea
-                    v-model="reviewNote"
-                    rows="3"
-                    placeholder="Masukkan masukan/catatan revisi..."
-                    class="w-full rounded-lg border border-surface-200 bg-white p-2.5 text-xs text-surface-900 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-100"
-                ></textarea>
-            </div>
-
-            <div class="flex flex-wrap gap-2">
-                <Button
-                    variant="primary"
-                    size="sm"
-                    :loading="reviewSubmitting"
-                    @click="submitReview('approved')"
-                >
-                    Setujui & Selesaikan
-                </Button>
-                <Button
+                    v-if="canReassign"
                     variant="secondary"
                     size="sm"
-                    class="!bg-amber-600 !text-white hover:!bg-amber-700"
-                    :loading="reviewSubmitting"
-                    @click="submitReview('revision')"
+                    @click="openAssigneeModal"
                 >
-                    Minta Revisi
+                    <component
+                        :is="task.assignee_id ? UserCheck : UserPlus"
+                        class="h-3.5 w-3.5"
+                    />
+                    {{
+                        task.assignee_id ? 'Ubah Penugasan' : 'Tugaskan Anggota'
+                    }}
                 </Button>
+
                 <Button
-                    variant="destructive"
+                    v-if="task.can_delete"
+                    variant="ghost"
                     size="sm"
-                    :loading="reviewSubmitting"
-                    @click="submitReview('rejected')"
+                    class="!border !border-rose-200/90 !text-rose-600 hover:!border-rose-300 hover:!bg-rose-50 hover:!text-rose-700 dark:!border-rose-500/30 dark:!text-rose-400 dark:hover:!bg-rose-500/12 dark:hover:!text-rose-300"
+                    @click="confirmDeleteTask"
                 >
-                    Tolak Tugas
+                    <Trash2 class="h-3.5 w-3.5" />
+                    Hapus Tugas
                 </Button>
+            </template>
+        </PageHeader>
+
+        <!-- Main 2-Column Workspace Layout -->
+        <div
+            class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_332px]"
+        >
+            <!-- Left Column: Workflow, Description, Discussion & Activity -->
+            <div class="min-w-0 space-y-6">
+                <!-- Aksi Cepat Alur Kerja (Assignee Aktif) -->
+                <section
+                    v-if="
+                        task.can_start_work ||
+                        task.can_submit_review ||
+                        task.is_review_locked
+                    "
+                    class="rounded-xl border border-[#47A389]/30 bg-white p-5 shadow-card dark:border-[#47A389]/25 dark:bg-[#11161C]"
+                >
+                    <div
+                        class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                        <div class="min-w-0">
+                            <p
+                                class="font-mono text-[10.5px] font-bold tracking-[0.12em] text-[#35836C] uppercase dark:text-[#7AD4BA]"
+                            >
+                                Alur Kerja Tugas
+                            </p>
+                            <p
+                                class="mt-0.5 text-sm font-semibold text-surface-950 dark:text-surface-50"
+                            >
+                                <template v-if="task.can_start_work">
+                                    Siap memulai pengerjaan tugas ini?
+                                </template>
+                                <template v-else-if="task.can_submit_review">
+                                    Pekerjaan selesai? Kirim ke Reviewer untuk
+                                    tinjauan.
+                                </template>
+                                <template v-else>
+                                    Menunggu Keputusan Reviewer
+                                </template>
+                            </p>
+                        </div>
+
+                        <div class="flex shrink-0 flex-wrap gap-2">
+                            <Button
+                                v-if="task.can_start_work"
+                                variant="primary"
+                                size="sm"
+                                :loading="workflowSubmitting"
+                                @click="startWorkTask"
+                            >
+                                <Play class="h-3.5 w-3.5" />
+                                Mulai Kerja
+                            </Button>
+
+                            <Button
+                                v-else-if="task.can_submit_review"
+                                variant="primary"
+                                size="sm"
+                                :loading="workflowSubmitting"
+                                @click="submitForReviewTask"
+                            >
+                                <Send class="h-3.5 w-3.5" />
+                                Kirim ke Review
+                            </Button>
+                        </div>
+                    </div>
+
+                    <div
+                        v-if="task.is_review_locked"
+                        class="mt-3 flex items-start gap-2.5 rounded-lg border border-[#FFC107]/45 bg-[#FFFDF2] px-3.5 py-2.5 text-xs font-medium text-[#7A5200] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFE082]"
+                    >
+                        <component
+                            :is="getIcon('Lock')"
+                            class="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#8A5D00] dark:text-[#FFC107]"
+                        />
+                        <span>
+                            Tugas sedang ditinjau Reviewer. Perubahan status
+                            dikunci sampai keputusan diberikan.
+                        </span>
+                    </div>
+                </section>
+
+                <!-- Panel Keputusan Reviewer -->
+                <section
+                    v-if="task.can_decide_review"
+                    class="space-y-4 rounded-xl border border-[#FFC107]/50 bg-[#FFFDF2] p-5 shadow-card dark:border-[#FFC107]/30 dark:bg-[#1E1A0E]"
+                >
+                    <div class="flex items-center gap-2.5">
+                        <span
+                            class="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#FFC107]/45 bg-[#FFF8DF] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/15 dark:text-[#FFD54F]"
+                        >
+                            <ShieldCheck class="h-4 w-4" />
+                        </span>
+                        <div>
+                            <h3
+                                class="text-sm font-bold text-[#6E4A00] sm:text-base dark:text-[#FFE082]"
+                            >
+                                Panel Keputusan Reviewer
+                            </h3>
+                            <p
+                                class="text-xs text-[#8A5D00]/90 dark:text-[#FFD54F]/80"
+                            >
+                                Berikan persetujuan atau masukan revisi untuk
+                                hasil pekerjaan ini.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label
+                            for="reviewer-decision-note"
+                            class="mb-1.5 block text-xs font-semibold text-[#7A5200] dark:text-[#FFD54F]"
+                        >
+                            Catatan Reviewer (Wajib untuk Revisi atau Ditolak)
+                        </label>
+                        <textarea
+                            id="reviewer-decision-note"
+                            v-model="reviewNote"
+                            rows="3"
+                            placeholder="Masukkan masukan atau poin revisi yang jelas..."
+                            class="w-full rounded-xl border border-[#FFC107]/40 bg-white p-3 text-sm text-surface-900 placeholder-surface-400 transition focus:border-[#47A389] focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-700 dark:bg-[#0D1117] dark:text-surface-100 dark:placeholder-surface-500"
+                        />
+                    </div>
+
+                    <div class="flex flex-wrap gap-2">
+                        <Button
+                            variant="primary"
+                            size="sm"
+                            :loading="reviewSubmitting"
+                            @click="submitReview('approved')"
+                        >
+                            Setujui & Selesaikan
+                        </Button>
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            class="!border-[#FFC107]/65 !bg-[#FFF8DF] !text-[#7A5200] hover:!border-[#FFC107] hover:!bg-[#FFC107]/25 dark:!border-[#FFC107]/40 dark:!bg-[#FFC107]/15 dark:!text-[#FFE082] dark:hover:!bg-[#FFC107]/25"
+                            :loading="reviewSubmitting"
+                            @click="submitReview('revision')"
+                        >
+                            Minta Revisi
+                        </Button>
+                        <Button
+                            variant="destructive"
+                            size="sm"
+                            :loading="reviewSubmitting"
+                            @click="submitReview('rejected')"
+                        >
+                            Tolak Tugas
+                        </Button>
+                    </div>
+                </section>
+
+                <!-- Deskripsi Tugas -->
+                <section
+                    class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+                >
+                    <div
+                        class="flex items-center gap-2.5 border-b border-surface-100 px-5 py-4 dark:border-surface-800/90"
+                    >
+                        <span
+                            class="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-surface-200/90 bg-surface-50 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
+                        >
+                            <FileText class="h-4 w-4" />
+                        </span>
+                        <h2
+                            class="text-sm font-bold tracking-tight text-surface-950 sm:text-base dark:text-surface-50"
+                        >
+                            Deskripsi Tugas
+                        </h2>
+                    </div>
+
+                    <div class="p-5">
+                        <p
+                            v-if="task.description"
+                            class="text-sm leading-relaxed break-words whitespace-pre-wrap text-surface-700 dark:text-surface-300"
+                        >
+                            {{ task.description }}
+                        </p>
+                        <p
+                            v-else
+                            class="text-sm text-surface-400 italic dark:text-surface-500"
+                        >
+                            Belum ada deskripsi rincian untuk tugas ini.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- Segmented Switcher: Diskusi vs Riwayat Aktivitas -->
+                <div class="space-y-4">
+                    <div
+                        class="inline-flex w-full rounded-xl border border-surface-200/90 bg-white p-1 shadow-2xs sm:w-auto dark:border-surface-800 dark:bg-[#11161C]"
+                        role="tablist"
+                        aria-label="Diskusi dan riwayat tugas"
+                    >
+                        <button
+                            type="button"
+                            role="tab"
+                            :aria-selected="activeTab === 'comments'"
+                            class="inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition sm:flex-initial sm:text-sm"
+                            :class="
+                                activeTab === 'comments'
+                                    ? 'bg-[#F2FAF7] text-[#1D5E4C] ring-1 ring-[#47A389]/30 dark:bg-[#47A389]/18 dark:text-[#7AD4BA] dark:ring-[#47A389]/35'
+                                    : 'text-surface-600 hover:bg-surface-50 hover:text-surface-900 dark:text-surface-400 dark:hover:bg-surface-800/60 dark:hover:text-surface-200'
+                            "
+                            @click="activeTab = 'comments'"
+                        >
+                            <MessageSquare class="h-4 w-4 shrink-0" />
+                            <span>Komentar</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            role="tab"
+                            :aria-selected="activeTab === 'activities'"
+                            class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition sm:flex-initial sm:gap-2 sm:px-3.5 sm:text-sm"
+                            :class="
+                                activeTab === 'activities'
+                                    ? 'bg-[#F2FAF7] text-[#1D5E4C] ring-1 ring-[#47A389]/30 dark:bg-[#47A389]/18 dark:text-[#7AD4BA] dark:ring-[#47A389]/35'
+                                    : 'text-surface-600 hover:bg-surface-50 hover:text-surface-900 dark:text-surface-400 dark:hover:bg-surface-800/60 dark:hover:text-surface-200'
+                            "
+                            @click="activeTab = 'activities'"
+                        >
+                            <Activity class="h-4 w-4 shrink-0" />
+                            <span>
+                                <span class="hidden sm:inline">Riwayat </span
+                                >Aktivitas
+                            </span>
+                            <span
+                                class="rounded-md bg-surface-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-surface-600 tabular-nums dark:bg-surface-800 dark:text-surface-300"
+                            >
+                                {{ activities.length }}
+                            </span>
+                        </button>
+                    </div>
+
+                    <div v-show="activeTab === 'comments'">
+                        <TaskComments :key="commentsKey" :task="task" />
+                    </div>
+
+                    <div v-show="activeTab === 'activities'">
+                        <TaskActivity
+                            :task="task"
+                            :activities="activities"
+                            :loading="activitiesLoading"
+                        />
+                    </div>
+                </div>
             </div>
+
+            <!-- Right Column: Sticky Metadata Sidebar -->
+            <aside class="space-y-4 lg:sticky lg:top-20">
+                <!-- Primary Details Card -->
+                <div
+                    class="divide-y divide-surface-100 rounded-xl border border-surface-200/90 bg-white shadow-card dark:divide-surface-800/90 dark:border-surface-800 dark:bg-[#11161C]"
+                >
+                    <!-- Proyek -->
+                    <div class="p-4">
+                        <p
+                            class="text-[11px] font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400"
+                        >
+                            Proyek
+                        </p>
+                        <div
+                            v-if="task.project"
+                            class="mt-2 flex items-center gap-2.5"
+                        >
+                            <span
+                                class="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#47A389]/25 bg-[#F2FAF7] text-[#2A6A58] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
+                            >
+                                <FolderKanban class="h-4 w-4" />
+                            </span>
+                            <Link
+                                v-if="canViewProject"
+                                :href="`/projects/${task.project.id}`"
+                                class="truncate text-sm font-semibold text-[#2A6A58] transition hover:text-[#1D5E4C] hover:underline dark:text-[#7AD4BA] dark:hover:text-[#9BE3CD]"
+                            >
+                                {{ task.project.name }}
+                            </Link>
+                            <span
+                                v-else
+                                class="truncate text-sm font-semibold text-surface-900 dark:text-surface-100"
+                            >
+                                {{ task.project.name }}
+                            </span>
+                        </div>
+                        <p
+                            v-else
+                            class="mt-2 text-sm text-surface-500 dark:text-surface-400"
+                        >
+                            —
+                        </p>
+                    </div>
+
+                    <!-- Penugasan -->
+                    <div class="p-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <p
+                                class="text-[11px] font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400"
+                            >
+                                Penugasan
+                            </p>
+                            <button
+                                v-if="canReassign"
+                                type="button"
+                                class="text-xs font-semibold text-[#2A6A58] transition hover:underline dark:text-[#7AD4BA]"
+                                @click="openAssigneeModal"
+                            >
+                                {{ task.assignee ? 'Ubah' : 'Tugaskan' }}
+                            </button>
+                        </div>
+
+                        <div
+                            v-if="task.assignee"
+                            class="mt-2.5 flex items-center gap-3"
+                        >
+                            <Avatar
+                                :initials="task.assignee.initials"
+                                :src="resolveAvatar(task.assignee)"
+                                :alt="task.assignee.name"
+                                size="md"
+                            />
+                            <div class="min-w-0">
+                                <p
+                                    class="truncate text-sm font-semibold text-surface-950 dark:text-surface-50"
+                                >
+                                    {{ task.assignee.name }}
+                                </p>
+                                <p
+                                    class="truncate text-xs text-surface-500 dark:text-surface-400"
+                                >
+                                    {{ task.assignee.email }}
+                                </p>
+                            </div>
+                        </div>
+                        <p
+                            v-else
+                            class="mt-2 text-sm text-surface-500 dark:text-surface-400"
+                        >
+                            Belum ditugaskan
+                        </p>
+                    </div>
+
+                    <!-- Jadwal -->
+                    <div class="space-y-3.5 p-4">
+                        <p
+                            class="text-[11px] font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400"
+                        >
+                            Jadwal & Tenggat
+                        </p>
+
+                        <div class="flex items-center justify-between gap-3">
+                            <span
+                                class="inline-flex items-center gap-1.5 text-xs text-surface-500 dark:text-surface-400"
+                            >
+                                <Calendar class="h-3.5 w-3.5" />
+                                Mulai
+                            </span>
+                            <span
+                                class="text-xs font-semibold text-surface-900 tabular-nums dark:text-surface-100"
+                            >
+                                {{ formatDate(task.start_date) }}
+                            </span>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3">
+                            <span
+                                class="inline-flex items-center gap-1.5 text-xs text-surface-500 dark:text-surface-400"
+                            >
+                                <Clock class="h-3.5 w-3.5" />
+                                Deadline
+                            </span>
+                            <DeadlineBadge
+                                :due-date="task.due_date"
+                                :status="task.status"
+                                :is-overdue="task.is_overdue"
+                                size="sm"
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Record Metadata Card -->
+                <div
+                    class="rounded-xl border border-surface-200/90 bg-white p-4 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+                >
+                    <p
+                        class="mb-3 text-[11px] font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400"
+                    >
+                        Informasi Pencatatan
+                    </p>
+                    <dl class="space-y-3 text-xs">
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="text-surface-500 dark:text-surface-400">
+                                Dibuat oleh
+                            </dt>
+                            <dd
+                                v-if="task.creator"
+                                class="flex min-w-0 items-center gap-1.5 font-semibold text-surface-900 dark:text-surface-100"
+                            >
+                                <Avatar
+                                    :initials="task.creator.initials"
+                                    :src="resolveAvatar(task.creator)"
+                                    :alt="task.creator.name"
+                                    size="xs"
+                                />
+                                <span class="truncate">{{
+                                    task.creator.name
+                                }}</span>
+                            </dd>
+                            <dd
+                                v-else
+                                class="font-medium text-surface-900 dark:text-surface-100"
+                            >
+                                —
+                            </dd>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="text-surface-500 dark:text-surface-400">
+                                Dibuat
+                            </dt>
+                            <dd
+                                class="font-medium text-surface-800 tabular-nums dark:text-surface-200"
+                            >
+                                {{ formatDate(task.created_at) }}
+                            </dd>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="text-surface-500 dark:text-surface-400">
+                                Diperbarui
+                            </dt>
+                            <dd
+                                class="font-medium text-surface-800 tabular-nums dark:text-surface-200"
+                            >
+                                {{ formatDate(task.updated_at) }}
+                            </dd>
+                        </div>
+
+                        <div
+                            v-if="task.completed_at"
+                            class="flex items-center justify-between gap-3"
+                        >
+                            <dt class="text-surface-500 dark:text-surface-400">
+                                Diselesaikan
+                            </dt>
+                            <dd
+                                class="font-semibold text-[#1D5E4C] tabular-nums dark:text-[#7AD4BA]"
+                            >
+                                {{ formatDate(task.completed_at) }}
+                            </dd>
+                        </div>
+
+                        <div
+                            v-if="task.deleted_at"
+                            class="flex items-center justify-between gap-3"
+                        >
+                            <dt class="text-surface-500 dark:text-surface-400">
+                                Dihapus
+                            </dt>
+                            <dd
+                                class="font-semibold text-rose-600 tabular-nums dark:text-rose-400"
+                            >
+                                {{ formatDate(task.deleted_at) }}
+                            </dd>
+                        </div>
+                    </dl>
+                </div>
+            </aside>
         </div>
-
-        <!-- Comments Section -->
-        <TaskComments :task="task" :key="commentsKey" />
-
-        <!-- Activity Section -->
-        <TaskActivity
-            :task="task"
-            :activities="activities"
-            :loading="activitiesLoading"
-        />
     </div>
 
     <!-- Assignee Modal -->
     <Modal
         :open="assigneeModalOpen"
-        title="Tugaskan Anggota"
+        :title="task.assignee_id ? 'Ubah Penugasan' : 'Tugaskan Anggota'"
         @close="assigneeModalOpen = false"
     >
         <div class="space-y-4">
@@ -743,10 +965,10 @@ function formatDateShort(dateString: string | null): string {
             </Button>
             <Button
                 variant="primary"
-                @click="executeAssign"
                 :loading="assigningMember"
+                @click="executeAssign"
             >
-                Simpan
+                Simpan Penugasan
             </Button>
         </template>
     </Modal>
@@ -757,15 +979,16 @@ function formatDateShort(dateString: string | null): string {
         title="Hapus Tugas"
         @close="deleteModalOpen = false"
     >
-        <p class="text-surface-600 dark:text-surface-300">
+        <p class="text-sm text-surface-600 dark:text-surface-300">
             Apakah Anda yakin ingin menghapus tugas
             <strong class="text-surface-900 dark:text-surface-100">{{
                 task.title
             }}</strong>
             ?
         </p>
-        <p class="mt-2 text-sm text-surface-500 dark:text-surface-400">
-            Tindakan ini tidak dapat dibatalkan.
+        <p class="mt-2 text-xs text-surface-500 dark:text-surface-400">
+            Tugas yang dihapus dapat dipulihkan kembali melalui halaman Tugas
+            yang Dihapus.
         </p>
 
         <template #footer>
@@ -774,8 +997,8 @@ function formatDateShort(dateString: string | null): string {
             </Button>
             <Button
                 variant="destructive"
-                @click="executeDeleteTask"
                 :loading="deleteLoading"
+                @click="executeDeleteTask"
             >
                 Hapus Tugas
             </Button>

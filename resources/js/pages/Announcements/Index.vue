@@ -6,8 +6,10 @@ import Avatar from '@/components/ui/Avatar.vue';
 import Button from '@/components/ui/Button.vue';
 import Dropdown from '@/components/ui/Dropdown.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
+import FilterTabs, { type FilterTabItem } from '@/components/ui/FilterTabs.vue';
 import Input from '@/components/ui/Input.vue';
 import Modal from '@/components/ui/Modal.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
 import Pagination from '@/components/ui/Pagination.vue';
 import { useToast } from '@/composables/useToast';
 import announcements from '@/routes/announcements';
@@ -107,10 +109,10 @@ const summary = computed<AnnouncementSummary>(() => {
 const searchQuery = ref(filters.value.search ?? '');
 const activeFilter = ref(filters.value.filter ?? 'all');
 
-const filterOptions = computed(() => [
+const filterOptions = computed<FilterTabItem[]>(() => [
     {
         value: 'all',
-        label: 'Semua pengumuman',
+        label: 'Semua',
         icon: Inbox,
         count: summary.value.total,
     },
@@ -119,16 +121,17 @@ const filterOptions = computed(() => [
         label: 'Disematkan',
         icon: Pin,
         count: summary.value.pinned,
+        tone: 'gold',
     },
     {
         value: 'recent',
-        label: '7 hari terakhir',
+        label: '7 Hari',
         icon: Clock,
         count: summary.value.recent,
     },
     {
         value: 'month',
-        label: 'Bulan ini',
+        label: 'Bulan Ini',
         icon: CalendarDays,
         count: summary.value.this_month,
     },
@@ -138,37 +141,37 @@ const activeFilterLabel = computed(
     () =>
         filterOptions.value.find(
             (option) => option.value === activeFilter.value,
-        )?.label ?? 'Semua pengumuman',
+        )?.label ?? 'Semua',
 );
 
 const highlights = computed(() => [
     {
-        label: 'Total',
+        label: 'Total Pengumuman',
         value: summary.value.total,
         icon: Megaphone,
         iconClass:
-            'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300',
+            'border border-[#47A389]/25 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]',
     },
     {
         label: 'Disematkan',
         value: summary.value.pinned,
         icon: Pin,
         iconClass:
-            'bg-accent-50 text-accent-700 dark:bg-accent-900/30 dark:text-accent-300',
+            'border border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]',
     },
     {
-        label: '7 hari',
+        label: '7 Hari Terakhir',
         value: summary.value.recent,
         icon: Clock,
         iconClass:
-            'bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300',
+            'border border-[#2A6A58]/25 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/18 dark:text-[#86D9C0]',
     },
     {
         label: 'Kontributor',
         value: summary.value.contributors,
         icon: UsersRound,
         iconClass:
-            'bg-sky-50 text-sky-700 dark:bg-sky-400/10 dark:text-sky-300',
+            'border border-surface-200/90 bg-surface-50 text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200',
     },
 ]);
 
@@ -365,7 +368,10 @@ function formatDate(value: string, long = false): string {
 
 function relativeTime(value: string): string {
     const date = new Date(value);
-    const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
+    const seconds = Math.max(
+        0,
+        Math.floor((Date.now() - date.getTime()) / 1000),
+    );
 
     if (seconds < 60) return 'Baru saja';
     if (seconds < 3600) return `${Math.floor(seconds / 60)} menit lalu`;
@@ -377,224 +383,204 @@ function relativeTime(value: string): string {
 </script>
 
 <template>
-    <div class="space-y-6">
-        <!-- Page header -->
-        <header
-            class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"
+    <div class="mx-auto max-w-7xl space-y-5 pb-10">
+        <!-- 1. Branded Page Header (Illustration preserved 100%) -->
+        <PageHeader
+            banner="announce"
+            eyebrow="INFORMASI TIM"
+            title="Pengumuman Tim"
+            description="Kabar penting, pengingat sprint, dan keputusan tim dalam satu direktori yang rapi dan mudah dipindai."
+            :icon="Megaphone"
         >
-            <div>
-                <span
-                    class="inline-flex h-6 items-center gap-1.5 rounded-full border border-primary-200 bg-primary-50 px-2.5 text-[10px] font-bold tracking-wider text-primary-700 uppercase dark:border-primary-700/40 dark:bg-primary-900/25 dark:text-primary-200"
+            <template v-if="canManage" #actions>
+                <button
+                    type="button"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#35836C] px-4 text-xs font-semibold text-white shadow-xs transition hover:bg-[#2A6A58] active:scale-[0.98] dark:bg-[#47A389] dark:text-[#071A14] dark:hover:bg-[#58B499]"
+                    @click="openCreate"
                 >
-                    <Megaphone class="h-3 w-3" />
-                    Komunikasi Tim
-                </span>
-                <h1
-                    class="mt-2 text-2xl font-semibold tracking-tight text-surface-950 sm:text-3xl dark:text-surface-50"
-                >
-                    Pengumuman
-                </h1>
-                <p
-                    class="mt-1 max-w-2xl text-sm leading-6 text-surface-600 dark:text-surface-300"
-                >
-                    Kabar penting, pengingat sprint, dan keputusan tim dalam
-                    satu direktori yang mudah dipindai.
-                </p>
-            </div>
+                    <Plus class="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                    <span>Buat Pengumuman</span>
+                </button>
+            </template>
+        </PageHeader>
 
-            <button
-                v-if="canManage"
-                type="button"
-                class="btn btn-primary w-full sm:w-auto"
-                @click="openCreate"
-            >
-                <Plus class="h-4 w-4" />
-                Buat Pengumuman
-            </button>
-        </header>
-
-        <!-- Summary -->
+        <!-- 2. Aligned 4-Metric Strip -->
         <section
-            class="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-surface-200/80 bg-surface-200/70 shadow-xs sm:grid-cols-4 dark:border-surface-800 dark:bg-surface-800"
+            class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-surface-200/90 bg-surface-200/75 shadow-card sm:grid-cols-4 dark:border-surface-800 dark:bg-surface-800"
+            aria-label="Ringkasan pengumuman"
         >
             <div
                 v-for="item in highlights"
                 :key="item.label"
-                class="flex items-center gap-3 bg-white px-4 py-4 sm:px-5 dark:bg-surface-900"
+                class="flex flex-col justify-between bg-white px-3.5 py-3 sm:px-5 sm:py-3.5 dark:bg-[#11161C]"
             >
-                <span
-                    class="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
-                    :class="item.iconClass"
+                <p
+                    class="text-[10px] leading-tight font-bold tracking-[0.07em] text-surface-500 uppercase sm:text-[10.5px] sm:tracking-[0.09em] dark:text-surface-400"
                 >
-                    <component :is="item.icon" class="h-4.5 w-4.5" />
-                </span>
-                <div class="min-w-0">
+                    {{ item.label }}
+                </p>
+                <div class="mt-2 flex items-end justify-between gap-2">
                     <p
-                        class="font-serif text-2xl leading-none text-surface-950 dark:text-surface-50"
+                        class="font-mono text-2xl leading-none font-bold text-surface-950 tabular-nums dark:text-surface-50"
                     >
                         {{ item.value }}
                     </p>
-                    <p
-                        class="mt-1.5 truncate text-[11px] font-semibold tracking-[0.1em] text-surface-500 uppercase dark:text-surface-400"
+                    <span
+                        class="grid h-8 w-8 shrink-0 place-items-center rounded-lg"
+                        :class="item.iconClass"
+                        aria-hidden="true"
                     >
-                        {{ item.label }}
-                    </p>
+                        <component :is="item.icon" class="h-4 w-4" />
+                    </span>
                 </div>
             </div>
         </section>
 
-        <!-- Search and filters -->
+        <!-- 3. Single-Row Unified Filter + Search Toolbar -->
         <section
-            class="rounded-2xl border border-surface-200/80 bg-white p-3 shadow-xs sm:p-4 dark:border-surface-800 dark:bg-surface-900"
+            class="flex flex-col gap-3 rounded-xl border border-surface-200/90 bg-white p-3.5 shadow-card lg:flex-row lg:items-center lg:justify-between dark:border-surface-800 dark:bg-[#11161C]"
         >
-            <div class="flex flex-col gap-3 xl:flex-row xl:items-center">
-                <div class="relative min-w-0 flex-1">
-                    <Search
-                        class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-surface-400"
-                    />
-                    <input
-                        v-model="searchQuery"
-                        type="search"
-                        placeholder="Cari pengumuman, penulis, atau isi kabar tim..."
-                        class="input h-11 pl-10"
-                        aria-label="Cari pengumuman"
-                    />
-                    <button
-                        v-if="searchQuery"
-                        type="button"
-                        class="absolute top-1/2 right-2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-surface-400 transition hover:bg-surface-100 hover:text-surface-700 dark:hover:bg-surface-800 dark:hover:text-surface-200"
-                        aria-label="Hapus pencarian"
-                        @click="searchQuery = ''"
-                    >
-                        <X class="h-3.5 w-3.5" />
-                    </button>
-                </div>
+            <FilterTabs
+                :model-value="activeFilter"
+                :items="filterOptions"
+                aria-label="Filter pengumuman"
+                @change="setFilter"
+            />
 
-                <div
-                    class="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 xl:justify-end xl:pb-0"
+            <div class="relative w-full lg:max-w-sm">
+                <Search
+                    class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-surface-400"
+                    aria-hidden="true"
+                />
+                <input
+                    v-model="searchQuery"
+                    type="search"
+                    placeholder="Cari judul, penulis, atau isi..."
+                    aria-label="Cari pengumuman"
+                    class="h-9 w-full rounded-lg border border-surface-200/90 bg-[#F6F8FA] pr-8 pl-8.5 text-xs text-surface-900 placeholder-surface-400 transition focus:border-[#47A389] focus:bg-white focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-100 dark:placeholder-surface-500 dark:focus:border-[#47A389]"
+                />
+                <button
+                    v-if="searchQuery"
+                    type="button"
+                    class="absolute top-1/2 right-2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-surface-400 transition hover:bg-surface-200/70 hover:text-surface-700 dark:hover:bg-surface-800 dark:hover:text-surface-200"
+                    aria-label="Hapus pencarian"
+                    @click="searchQuery = ''"
                 >
-                    <button
-                        v-for="option in filterOptions"
-                        :key="option.value"
-                        type="button"
-                        class="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold transition"
-                        :class="
-                            activeFilter === option.value
-                                ? 'border-primary-600 bg-primary-600 text-white shadow-sm shadow-primary-600/20'
-                                : 'border-surface-200 bg-white text-surface-600 hover:border-primary-300 hover:text-primary-700 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-300 dark:hover:border-primary-500/50 dark:hover:text-primary-200'
-                        "
-                        :aria-pressed="activeFilter === option.value"
-                        @click="setFilter(option.value)"
-                    >
-                        <component :is="option.icon" class="h-3.5 w-3.5" />
-                        {{ option.label }}
-                        <span
-                            class="rounded-full px-1.5 py-0.5 text-[10px] font-bold"
-                            :class="
-                                activeFilter === option.value
-                                    ? 'bg-white/20 text-white'
-                                    : 'bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-400'
-                            "
-                        >
-                            {{ option.count }}
-                        </span>
-                    </button>
-                </div>
+                    <X class="h-3 w-3" />
+                </button>
             </div>
         </section>
 
-        <!-- Result meta -->
+        <!-- Active Filter & Result Meta Strip -->
         <div
-            class="flex flex-col gap-2 px-1 sm:flex-row sm:items-center sm:justify-between"
+            class="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs"
         >
-            <p
-                class="text-xs font-medium text-surface-500 dark:text-surface-400"
-            >
+            <p class="font-medium text-surface-500 dark:text-surface-400">
                 <template v-if="meta.total > 0">
                     Menampilkan
                     <span
-                        class="font-semibold text-surface-800 dark:text-surface-200"
+                        class="font-mono font-semibold text-surface-800 tabular-nums dark:text-surface-200"
                     >
                         {{ meta.from ?? 0 }}–{{ meta.to ?? 0 }}
                     </span>
                     dari
                     <span
-                        class="font-semibold text-surface-800 dark:text-surface-200"
+                        class="font-mono font-semibold text-surface-800 tabular-nums dark:text-surface-200"
                     >
                         {{ meta.total }}
                     </span>
                     pengumuman
                 </template>
-                <template v-else> Tidak ada pengumuman yang cocok </template>
+                <template v-else>Tidak ada pengumuman yang cocok</template>
             </p>
 
-            <div class="flex flex-wrap items-center gap-1.5">
+            <div
+                v-if="hasActiveFilters"
+                class="flex flex-wrap items-center gap-1.5"
+            >
                 <span
                     v-if="activeFilter !== 'all'"
-                    class="inline-flex items-center gap-1 rounded-full bg-primary-50 px-2.5 py-1 text-[10px] font-semibold text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
+                    class="inline-flex items-center gap-1 rounded-md border border-[#47A389]/35 bg-[#EAF6F2] px-2 py-0.5 text-[11px] font-semibold text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
                 >
                     {{ activeFilterLabel }}
                     <button
                         type="button"
-                        class="rounded-full p-0.5 transition hover:bg-primary-100 dark:hover:bg-primary-900/50"
+                        class="rounded p-0.5 hover:bg-[#47A389]/15"
                         aria-label="Hapus filter"
                         @click="setFilter('all')"
                     >
                         <X class="h-2.5 w-2.5" />
                     </button>
                 </span>
+
                 <span
                     v-if="searchQuery.trim()"
-                    class="inline-flex items-center gap-1 rounded-full bg-surface-100 px-2.5 py-1 text-[10px] font-semibold text-surface-600 dark:bg-surface-800 dark:text-surface-300"
+                    class="inline-flex items-center gap-1 rounded-md border border-surface-200/90 bg-surface-100 px-2 py-0.5 text-[11px] font-semibold text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200"
                 >
                     “{{ searchQuery.trim() }}”
                     <button
                         type="button"
-                        class="rounded-full p-0.5 transition hover:bg-surface-200 dark:hover:bg-surface-700"
+                        class="rounded p-0.5 hover:bg-surface-200 dark:hover:bg-surface-700"
                         aria-label="Hapus pencarian"
                         @click="searchQuery = ''"
                     >
                         <X class="h-2.5 w-2.5" />
                     </button>
                 </span>
+
+                <button
+                    type="button"
+                    class="ml-1 text-[11px] font-semibold text-[#2A6A58] hover:underline dark:text-[#7AD4BA]"
+                    @click="resetFilters"
+                >
+                    Reset
+                </button>
             </div>
         </div>
 
-        <!-- Announcement grid -->
+        <!-- 4. Aligned Equal-Height Announcement Grid -->
         <div
             v-if="announcementList.length > 0"
-            class="grid gap-4 md:grid-cols-2"
+            class="grid items-stretch gap-4 md:grid-cols-2"
         >
             <article
                 v-for="announcement in announcementList"
                 :id="`pengumuman-${announcement.id}`"
                 :key="announcement.id"
-                class="group relative flex cursor-pointer flex-col rounded-2xl border p-5 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary-600/40 focus-visible:outline-hidden sm:p-6"
-                :class="
-                    announcement.is_pinned
-                        ? 'border-accent-300/80 from-accent-50/80 hover:border-accent-400 dark:border-accent-700/50 dark:from-accent-900/20 dark:hover:border-accent-600/60 bg-gradient-to-br via-white to-white dark:via-surface-900 dark:to-surface-900'
-                        : 'border-surface-200/80 bg-white hover:border-surface-300 dark:border-surface-800 dark:bg-surface-900 dark:hover:border-surface-700'
-                "
                 role="button"
                 tabindex="0"
                 :aria-label="`Baca pengumuman: ${announcement.title}`"
+                class="group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-white p-5 shadow-card transition-all duration-180 hover:-translate-y-0.5 hover:shadow-panel focus-visible:ring-2 focus-visible:ring-[#47A389]/45 focus-visible:outline-hidden dark:bg-[#11161C]"
+                :class="
+                    announcement.is_pinned
+                        ? 'border-[#FFC107]/50 hover:border-[#FFC107]/80 dark:border-[#FFC107]/35 dark:hover:border-[#FFC107]/55'
+                        : 'border-surface-200/90 hover:border-[#47A389]/45 dark:border-surface-800 dark:hover:border-[#47A389]/45'
+                "
                 @click="openDetail(announcement)"
                 @keydown.enter="openDetail(announcement)"
                 @keydown.space.prevent="openDetail(announcement)"
             >
+                <!-- Signature 3px Gold Left Accent Bar for Pinned Items -->
+                <span
+                    v-if="announcement.is_pinned"
+                    class="absolute inset-y-0 left-0 w-[3px] bg-[#FFC107]"
+                    aria-hidden="true"
+                />
+
+                <!-- Top Meta & Actions -->
                 <div class="flex items-start justify-between gap-3">
                     <div class="flex min-w-0 flex-wrap items-center gap-2">
                         <span
                             v-if="announcement.is_pinned"
-                            class="bg-accent-100 text-accent-800 dark:bg-accent-900/40 dark:text-accent-200 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold"
+                            class="inline-flex items-center gap-1 rounded-md border border-[#FFC107]/45 bg-[#FFF8DF] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#8A5D00] uppercase dark:border-[#FFC107]/35 dark:bg-[#FFC107]/15 dark:text-[#FFD54F]"
                         >
-                            <Pin class="h-3 w-3" />
+                            <Pin class="h-3 w-3" aria-hidden="true" />
                             Disematkan
                         </span>
                         <span
-                            class="inline-flex items-center gap-1 text-[11px] font-medium text-surface-400 dark:text-surface-500"
+                            class="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-surface-500 tabular-nums dark:text-surface-400"
                         >
-                            <Clock class="h-3 w-3" />
+                            <Clock class="h-3 w-3" aria-hidden="true" />
                             {{ relativeTime(announcement.published_at) }}
                         </span>
                     </div>
@@ -645,7 +631,7 @@ function relativeTime(value: string): string {
                                 </button>
                                 <button
                                     type="button"
-                                    class="dropdown-item w-full text-rose-600 dark:text-rose-300"
+                                    class="dropdown-item w-full text-[#8A5D00] hover:bg-[#FFFDF2] hover:text-[#7A5200] dark:text-[#FFD54F] dark:hover:bg-[#1E1A0E] dark:hover:text-[#FFE082]"
                                     @click="askDelete(announcement)"
                                 >
                                     <Trash2 class="h-3.5 w-3.5" />
@@ -656,21 +642,23 @@ function relativeTime(value: string): string {
                     </div>
                 </div>
 
+                <!-- Title & Excerpt -->
                 <div class="mt-3 flex-1">
                     <h2
-                        class="line-clamp-2 text-lg leading-snug font-semibold tracking-tight text-surface-950 transition group-hover:text-primary-700 dark:text-surface-50 dark:group-hover:text-primary-300"
+                        class="line-clamp-2 text-[16px] leading-snug font-bold tracking-tight text-surface-950 transition-colors group-hover:text-[#1D5E4C] dark:text-surface-50 dark:group-hover:text-[#7AD4BA]"
                     >
                         {{ announcement.title }}
                     </h2>
                     <p
-                        class="mt-2 line-clamp-3 text-sm leading-6 whitespace-pre-line text-surface-500 dark:text-surface-400"
+                        class="mt-2 line-clamp-3 text-[13px] leading-relaxed whitespace-pre-line text-surface-600 dark:text-surface-400"
                     >
                         {{ announcement.body }}
                     </p>
                 </div>
 
+                <!-- Pinned Bottom Author & CTA Footer -->
                 <div
-                    class="mt-5 flex items-center justify-between gap-3 border-t border-surface-200/70 pt-4 dark:border-surface-800"
+                    class="mt-5 flex items-center justify-between gap-3 border-t border-surface-100 pt-3.5 dark:border-surface-800/90"
                 >
                     <div class="flex min-w-0 items-center gap-2.5">
                         <Avatar
@@ -678,34 +666,39 @@ function relativeTime(value: string): string {
                             :initials="announcement.author.initials"
                             :alt="announcement.author.name"
                             size="sm"
+                            class="!rounded-full"
                         />
-                        <div class="min-w-0">
+                        <div class="min-w-0 leading-tight">
                             <p
-                                class="truncate text-xs font-semibold text-surface-800 dark:text-surface-100"
+                                class="truncate text-xs font-semibold text-surface-900 dark:text-surface-100"
                             >
                                 {{ announcement.author.name }}
                             </p>
                             <p
-                                class="mt-0.5 flex items-center gap-1 text-[10px] text-surface-400 dark:text-surface-500"
+                                class="mt-0.5 flex items-center gap-1 font-mono text-[10.5px] text-surface-500 tabular-nums dark:text-surface-400"
                             >
-                                <CalendarDays class="h-3 w-3" />
+                                <CalendarDays
+                                    class="h-3 w-3"
+                                    aria-hidden="true"
+                                />
                                 {{ formatDate(announcement.published_at) }}
                             </p>
                         </div>
                     </div>
 
                     <span
-                        class="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-primary-700 dark:text-primary-300"
+                        class="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#2A6A58] dark:text-[#7AD4BA]"
                     >
-                        Baca
+                        <span>Baca</span>
                         <ArrowRight
-                            class="h-3.5 w-3.5 transition group-hover:translate-x-0.5"
+                            class="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                            aria-hidden="true"
                         />
                     </span>
                 </div>
             </article>
 
-            <!-- Create prompt fills the last grid slot on odd counts -->
+            <!-- Balanced Create Card when odd count -->
             <button
                 v-if="
                     canManage &&
@@ -713,45 +706,44 @@ function relativeTime(value: string): string {
                     announcementList.length % 2 === 1
                 "
                 type="button"
-                class="group flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-surface-300 bg-surface-50/50 p-6 text-center transition hover:border-primary-400 hover:bg-primary-50/40 dark:border-surface-700 dark:bg-surface-900/30 dark:hover:border-primary-500/60 dark:hover:bg-primary-900/10"
+                class="group flex min-h-[220px] flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-surface-300 bg-white/70 p-6 text-center transition hover:border-[#47A389] hover:bg-[#F2FAF7]/60 dark:border-surface-700 dark:bg-[#11161C]/60 dark:hover:border-[#47A389]/60 dark:hover:bg-[#47A389]/10"
                 @click="openCreate"
             >
                 <span
-                    class="grid h-12 w-12 place-items-center rounded-2xl bg-primary-100 text-primary-700 transition group-hover:scale-105 dark:bg-primary-900/40 dark:text-primary-300"
+                    class="grid h-10 w-10 place-items-center rounded-lg border border-[#47A389]/25 bg-[#EAF6F2] text-[#2A6A58] transition group-hover:scale-105 dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
                 >
-                    <Plus class="h-5 w-5" />
+                    <Plus class="h-5 w-5" aria-hidden="true" />
                 </span>
                 <span
-                    class="text-sm font-semibold text-surface-800 dark:text-surface-100"
+                    class="text-sm font-semibold text-surface-900 dark:text-surface-100"
                 >
                     Bagikan kabar baru
                 </span>
                 <span
-                    class="max-w-[17rem] text-xs leading-5 text-surface-500 dark:text-surface-400"
+                    class="max-w-[16rem] text-xs leading-relaxed text-surface-500 dark:text-surface-400"
                 >
-                    Tulis pengumuman singkat agar tim tetap selaras tanpa rapat
-                    tambahan.
+                    Tulis pengumuman singkat agar seluruh tim tetap selaras.
                 </span>
             </button>
         </div>
 
-        <!-- Search empty state -->
+        <!-- Search Empty State -->
         <div
             v-else-if="summary.total > 0"
-            class="rounded-2xl border border-surface-200/80 bg-white py-14 text-center shadow-xs dark:border-surface-800 dark:bg-surface-900"
+            class="rounded-xl border border-surface-200/90 bg-white py-14 text-center shadow-card dark:border-surface-800 dark:bg-[#11161C]"
         >
             <span
-                class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-surface-100 text-surface-400 dark:bg-surface-800 dark:text-surface-500"
+                class="mx-auto grid h-11 w-11 place-items-center rounded-xl border border-surface-200/80 bg-surface-50 text-surface-500 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-400"
             >
-                <Search class="h-5 w-5" />
+                <Search class="h-5 w-5" aria-hidden="true" />
             </span>
             <p
-                class="mt-3 text-lg font-bold text-surface-950 dark:text-surface-50"
+                class="mt-3.5 text-base font-bold text-surface-950 dark:text-surface-50"
             >
                 Pengumuman tidak ditemukan
             </p>
             <p
-                class="mx-auto mt-1 max-w-sm text-xs leading-5 text-surface-500 dark:text-surface-400"
+                class="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-surface-500 dark:text-surface-400"
             >
                 Coba kata kunci lain, ubah filter, atau tampilkan semua
                 pengumuman.
@@ -759,14 +751,14 @@ function relativeTime(value: string): string {
             <button
                 v-if="hasActiveFilters"
                 type="button"
-                class="mt-4 rounded-full border border-surface-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-surface-700 transition hover:bg-surface-50 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-200 dark:hover:bg-surface-800"
+                class="btn btn-secondary btn-sm mt-4"
                 @click="resetFilters"
             >
                 Reset filter
             </button>
         </div>
 
-        <!-- First empty state -->
+        <!-- First Empty State -->
         <EmptyState
             v-else
             icon="Radio"
@@ -780,7 +772,7 @@ function relativeTime(value: string): string {
         </EmptyState>
 
         <Pagination
-            v-if="meta.total > 0"
+            v-if="meta.last_page > 1"
             :current-page="meta.current_page"
             :last-page="meta.last_page"
             :from="meta.from"
@@ -789,7 +781,7 @@ function relativeTime(value: string): string {
             @change="changePage"
         />
 
-        <!-- Detail modal -->
+        <!-- Detail Modal -->
         <Modal
             :open="detailAnnouncement !== null"
             title="Detail Pengumuman"
@@ -800,13 +792,13 @@ function relativeTime(value: string): string {
                 <div class="flex flex-wrap items-center gap-2">
                     <span
                         v-if="detailAnnouncement.is_pinned"
-                        class="bg-accent-50 text-accent-700 dark:bg-accent-900/30 dark:text-accent-300 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold"
+                        class="inline-flex items-center gap-1 rounded-md border border-[#FFC107]/45 bg-[#FFFDF2] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#8A5D00] uppercase dark:border-[#FFC107]/35 dark:bg-[#1E1A0E] dark:text-[#FFD54F]"
                     >
                         <Pin class="h-3 w-3" />
                         Disematkan
                     </span>
                     <span
-                        class="inline-flex items-center gap-1 text-[11px] text-surface-500 dark:text-surface-400"
+                        class="inline-flex items-center gap-1 font-mono text-[11px] text-surface-500 tabular-nums dark:text-surface-400"
                     >
                         <CalendarDays class="h-3.5 w-3.5" />
                         {{ formatDate(detailAnnouncement.published_at, true) }}
@@ -825,6 +817,7 @@ function relativeTime(value: string): string {
                         :initials="detailAnnouncement.author.initials"
                         :alt="detailAnnouncement.author.name"
                         size="sm"
+                        class="!rounded-full"
                     />
                     <div class="leading-tight">
                         <p
@@ -833,7 +826,7 @@ function relativeTime(value: string): string {
                             {{ detailAnnouncement.author.name }}
                         </p>
                         <p
-                            class="text-[10px] text-surface-400 dark:text-surface-500"
+                            class="text-[11px] text-surface-500 dark:text-surface-400"
                         >
                             {{ relativeTime(detailAnnouncement.published_at) }}
                         </p>
@@ -841,7 +834,7 @@ function relativeTime(value: string): string {
                 </div>
 
                 <div
-                    class="max-h-[45vh] overflow-y-auto rounded-2xl border border-surface-100 bg-surface-50/70 p-4 dark:border-surface-800 dark:bg-surface-800/40"
+                    class="max-h-[45vh] overflow-y-auto rounded-xl border border-surface-200/80 bg-[#F8FAFC] p-4 dark:border-surface-800 dark:bg-[#0D1117]"
                 >
                     <p
                         class="text-sm leading-7 whitespace-pre-line text-surface-700 dark:text-surface-200"
@@ -855,7 +848,7 @@ function relativeTime(value: string): string {
                 >
                     <button
                         type="button"
-                        class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-surface-500 transition hover:text-primary-700 dark:text-surface-400 dark:hover:text-primary-300"
+                        class="inline-flex items-center gap-1.5 text-xs font-semibold text-surface-600 transition hover:text-[#2A6A58] dark:text-surface-400 dark:hover:text-[#7AD4BA]"
                         @click="copyAnnouncementLink(detailAnnouncement)"
                     >
                         <Copy class="h-3.5 w-3.5" />
@@ -895,7 +888,7 @@ function relativeTime(value: string): string {
             </div>
         </Modal>
 
-        <!-- Create modal -->
+        <!-- Create Modal -->
         <Modal
             :open="createOpen"
             title="Buat Pengumuman"
@@ -920,12 +913,12 @@ function relativeTime(value: string): string {
                     required
                 />
                 <label
-                    class="flex cursor-pointer items-start gap-3 rounded-xl border border-surface-200 bg-surface-50/70 p-3 dark:border-surface-700 dark:bg-surface-800/40"
+                    class="flex cursor-pointer items-start gap-3 rounded-lg border border-surface-200/90 bg-surface-50/70 p-3 dark:border-surface-800 dark:bg-[#0D1117]"
                 >
                     <input
                         v-model="form.is_pinned"
                         type="checkbox"
-                        class="mt-0.5 h-4 w-4 rounded border-surface-300 text-primary-600 focus:ring-primary-500"
+                        class="mt-0.5 h-4 w-4 rounded border-surface-300 text-[#35836C] focus:ring-[#47A389]"
                     />
                     <span>
                         <span
@@ -947,16 +940,17 @@ function relativeTime(value: string): string {
                         type="button"
                         variant="secondary"
                         @click="closeCreate"
-                        >Batal</Button
                     >
-                    <Button type="submit" :loading="form.processing"
-                        >Bagikan Pengumuman</Button
-                    >
+                        Batal
+                    </Button>
+                    <Button type="submit" :loading="form.processing">
+                        Bagikan Pengumuman
+                    </Button>
                 </div>
             </form>
         </Modal>
 
-        <!-- Delete confirmation -->
+        <!-- Delete Confirmation -->
         <Modal
             :open="deleteTarget !== null"
             title="Hapus Pengumuman"

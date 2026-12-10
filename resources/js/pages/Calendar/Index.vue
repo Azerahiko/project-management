@@ -6,7 +6,26 @@ import taskRoutes from '@/routes/tasks';
 import penugasan from '@/routes/penugasan';
 import AppLayout from '@/layouts/AppLayout.vue';
 import Avatar from '@/components/ui/Avatar.vue';
-import { getIcon } from '@/components/sidebar/icons';
+import PageHeader from '@/components/ui/PageHeader.vue';
+import FilterTabs, { type FilterTabItem } from '@/components/ui/FilterTabs.vue';
+import {
+    AlertTriangle,
+    ArrowDownCircle,
+    ArrowUpCircle,
+    ArrowUpRight,
+    Calendar,
+    Check,
+    ChevronLeft,
+    ChevronRight,
+    Clock,
+    Flame,
+    FolderKanban,
+    LayoutGrid,
+    List,
+    Minus,
+    Plus,
+    SlidersHorizontal,
+} from '@lucide/vue';
 
 defineOptions({
     layout: AppLayout,
@@ -42,6 +61,7 @@ interface DayCell {
 
 interface WeekDay {
     label: string;
+    short: string;
     isWeekend: boolean;
 }
 
@@ -77,21 +97,20 @@ function pad(value: number): string {
 }
 
 function toDateKey(date: Date): string {
-    // date is in UTC representing user's timezone date
     return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 }
 
 const todayKey = toDateKey(today);
 
-const monthLabel = computed(() =>
-    // firstOfMonth is in UTC, format for display
+const monthNameOnly = computed(() =>
     new Date(
         Date.UTC(firstOfMonth.getUTCFullYear(), firstOfMonth.getUTCMonth(), 1),
     ).toLocaleDateString('id-ID', {
         month: 'long',
-        year: 'numeric',
     }),
 );
+
+const monthYearNumber = computed(() => firstOfMonth.getUTCFullYear());
 
 const isCurrentMonth = computed(() => month === todayKey.slice(0, 7));
 
@@ -144,31 +163,40 @@ const selectedDateLabel = computed(() => {
     });
 });
 
-// If selected date has no tasks, find nearest tasks in the month to avoid blank wasted space!
+const selectedWeekdayIndex = computed(() => {
+    const [y, m, d] = selectedDate.value.split('-').map(Number);
+    const utcDate = new Date(Date.UTC(y, m - 1, d));
+    return (utcDate.getUTCDay() + 6) % 7;
+});
+
+// Nearest tasks fallback when selected date has no scheduled tasks
 const nearestTasks = computed(() => {
-    // Parse selectedDate as UTC (YYYY-MM-DD format)
     const [sy, sm, sd] = selectedDate.value.split('-').map(Number);
     const target = Date.UTC(sy, sm - 1, sd);
-    return allTasks.value
+    return filteredTasks.value
         .slice()
         .sort((a, b) => {
             const dateA = taskDate(a);
             const dateB = taskDate(b);
+            if (!dateA || !dateB) return 0;
             const [ay, am, ad] = dateA.split('-').map(Number);
             const [by, bm, bd] = dateB.split('-').map(Number);
             const timeA = Date.UTC(ay, am - 1, ad);
             const timeB = Date.UTC(by, bm - 1, bd);
-            const diffA = Math.abs(timeA - target);
-            const diffB = Math.abs(timeB - target);
-            return diffA - diffB;
+            return Math.abs(timeA - target) - Math.abs(timeB - target);
         })
-        .slice(0, 4);
+        .slice(0, 5);
 });
+
+const displayedEventTasks = computed(() =>
+    selectedDateTasks.value.length > 0
+        ? selectedDateTasks.value
+        : nearestTasks.value,
+);
 
 const days = computed<DayCell[]>(() => {
     const cells: DayCell[] = [];
-    // firstOfMonth and lastOfMonth are UTC dates representing user's timezone dates
-    const leading = (firstOfMonth.getUTCDay() + 6) % 7; // Start Monday (0=Sun, 1=Mon, etc.)
+    const leading = (firstOfMonth.getUTCDay() + 6) % 7;
     const daysInMonth = lastOfMonth.getUTCDate();
     const prevMonthLastDay = new Date(Date.UTC(year, monthNum - 1, 0));
     const prevMonthDays = prevMonthLastDay.getUTCDate();
@@ -217,24 +245,18 @@ const days = computed<DayCell[]>(() => {
 });
 
 const weekDays: WeekDay[] = [
-    { label: 'Senin', isWeekend: false },
-    { label: 'Selasa', isWeekend: false },
-    { label: 'Rabu', isWeekend: false },
-    { label: 'Kamis', isWeekend: false },
-    { label: 'Jumat', isWeekend: false },
-    { label: 'Sabtu', isWeekend: true },
-    { label: 'Minggu', isWeekend: true },
+    { label: 'Senin', short: 'SEN', isWeekend: false },
+    { label: 'Selasa', short: 'SEL', isWeekend: false },
+    { label: 'Rabu', short: 'RAB', isWeekend: false },
+    { label: 'Kamis', short: 'KAM', isWeekend: false },
+    { label: 'Jumat', short: 'JUM', isWeekend: false },
+    { label: 'Sabtu', short: 'SAB', isWeekend: true },
+    { label: 'Minggu', short: 'MIN', isWeekend: true },
 ];
 
 const totalTasks = computed(() => allTasks.value.length);
 const completedTasks = computed(
     () => allTasks.value.filter((task) => task.status === 'done').length,
-);
-const highPriorityTasks = computed(
-    () =>
-        allTasks.value.filter(
-            (task) => task.priority === 'urgent' || task.priority === 'high',
-        ).length,
 );
 const overdueTasks = computed(
     () =>
@@ -303,7 +325,7 @@ const projectDeadlinesSummary = computed<ProjectDeadlineSummary[]>(() => {
 
 // Upcoming agenda tasks sorted chronologically
 const agendaTasks = computed(() => {
-    const sorted = allTasks.value
+    const sorted = filteredTasks.value
         .slice()
         .sort((a, b) => taskDate(a).localeCompare(taskDate(b)));
 
@@ -319,7 +341,6 @@ const agendaTasks = computed(() => {
 const agendaDays = computed(() => {
     const dates = Object.keys(tasksByDate.value).sort();
     return dates.map((date) => {
-        // Parse date as UTC for consistent formatting
         const [y, m, d] = date.split('-').map(Number);
         const utcDate = new Date(Date.UTC(y, m - 1, d));
         return {
@@ -337,27 +358,64 @@ const agendaDays = computed(() => {
     });
 });
 
-const priorityPills = [
-    { val: 'all', label: 'Semua' },
-    { val: 'urgent', label: 'Mendesak', dot: 'bg-rose-500' },
-    { val: 'high', label: 'Tinggi', dot: 'bg-amber-500' },
-    { val: 'medium', label: 'Sedang', dot: 'bg-primary-600' },
-    { val: 'low', label: 'Rendah', dot: 'bg-surface-400' },
+const priorityFilters: FilterTabItem[] = [
+    { value: 'all', label: 'Semua', icon: SlidersHorizontal, tone: 'teal' },
+    { value: 'urgent', label: 'Mendesak', icon: Flame, tone: 'gold' },
+    { value: 'high', label: 'Tinggi', icon: ArrowUpCircle, tone: 'gold' },
+    { value: 'medium', label: 'Sedang', icon: Minus, tone: 'teal' },
+    {
+        value: 'low',
+        label: 'Rendah',
+        icon: ArrowDownCircle,
+        tone: 'neutral',
+    },
 ];
 
-const priorityDot: Record<string, string> = {
-    low: 'bg-surface-400',
-    medium: 'bg-primary-600',
-    high: 'bg-amber-500',
-    urgent: 'bg-rose-500',
-};
+// Brand-harmonized status & priority square badges (zero red, zero pills)
+function getTaskStatusTagClass(task: CalendarTask): string {
+    const isOverdue =
+        task.status !== 'done' &&
+        task.due_date !== null &&
+        task.due_date < todayKey;
 
-const priorityBadges: Record<string, string> = {
-    low: 'bg-surface-100 text-surface-600 border-surface-200 dark:bg-surface-800 dark:text-surface-300 dark:border-surface-700',
-    medium: 'bg-primary-50 text-primary-800 border-primary-200/80 dark:bg-primary-950/40 dark:text-primary-300 dark:border-primary-800/40',
-    high: 'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40',
-    urgent: 'bg-rose-50 text-rose-800 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40',
-};
+    if (task.status === 'done') {
+        return 'border-[#47A389]/35 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/16 dark:text-[#7AD4BA]';
+    }
+    if (isOverdue || task.priority === 'urgent') {
+        return 'border-[#FFC107]/60 bg-[#FFFDF2] text-[#7A5200] dark:border-[#FFC107]/40 dark:bg-[#FFC107]/14 dark:text-[#FFE082]';
+    }
+    if (task.status === 'in_progress') {
+        return 'border-[#47A389]/30 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/16 dark:text-[#86D9C0]';
+    }
+    if (task.status === 'in_review' || task.priority === 'high') {
+        return 'border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]';
+    }
+    return 'border-surface-200 bg-surface-50 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300';
+}
+
+function getDateStampClass(task: CalendarTask): string {
+    const isOverdue =
+        task.status !== 'done' &&
+        task.due_date !== null &&
+        task.due_date < todayKey;
+    if (isOverdue || task.priority === 'urgent' || task.priority === 'high') {
+        return 'border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]';
+    }
+    if (task.status === 'done') {
+        return 'border-[#47A389]/30 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/14 dark:text-[#7AD4BA]';
+    }
+    return 'border-surface-200/90 bg-surface-50 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300';
+}
+
+function cellHasPriorityAlert(cell: DayCell): boolean {
+    return cell.tasks.some(
+        (t) =>
+            t.priority === 'urgent' ||
+            (t.status !== 'done' &&
+                t.due_date !== null &&
+                t.due_date < todayKey),
+    );
+}
 
 function selectDate(cell: DayCell): void {
     if (!cell.isCurrentMonth) return;
@@ -365,6 +423,7 @@ function selectDate(cell: DayCell): void {
 }
 
 function formatDate(value: string): string {
+    if (!value) return '—';
     const [y, m, d] = value.split('-').map(Number);
     const utcDate = new Date(Date.UTC(y, m - 1, d));
     return utcDate.toLocaleDateString('id-ID', {
@@ -374,13 +433,34 @@ function formatDate(value: string): string {
     });
 }
 
-function dateParts(value: string): { day: string; month: string } {
+function dateParts(value: string): {
+    day: string;
+    month: string;
+    weekday: string;
+} {
+    if (!value) return { day: '—', month: '', weekday: '' };
     const [y, m, d] = value.split('-').map(Number);
     const utcDate = new Date(Date.UTC(y, m - 1, d));
     return {
-        day: String(d),
-        month: utcDate.toLocaleDateString('id-ID', { month: 'short' }),
+        day: String(d).padStart(2, '0'),
+        month: utcDate
+            .toLocaleDateString('id-ID', { month: 'short' })
+            .replace('.', '')
+            .toUpperCase(),
+        weekday: utcDate
+            .toLocaleDateString('id-ID', { weekday: 'short' })
+            .replace('.', '')
+            .toUpperCase(),
     };
+}
+
+function projectInitials(name: string): string {
+    return name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((w) => w[0]?.toUpperCase() ?? '')
+        .join('');
 }
 
 function relativeDueLabel(value: string): string {
@@ -391,7 +471,7 @@ function relativeDueLabel(value: string): string {
     if (diffDays === 0) return 'Hari ini';
     if (diffDays === 1) return 'Besok';
     if (diffDays === -1) return 'Kemarin';
-    if (diffDays < 0) return `Terlambat ${Math.abs(diffDays)} hari`;
+    if (diffDays < 0) return `Lewat ${Math.abs(diffDays)} hari`;
     if (diffDays <= 7) return `${diffDays} hari lagi`;
 
     return formatDate(value);
@@ -399,820 +479,371 @@ function relativeDueLabel(value: string): string {
 </script>
 
 <template>
-    <div class="space-y-6 pb-6">
-        <!-- 1. Page Header -->
-        <header
-            class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+    <div class="mx-auto max-w-7xl space-y-5 pb-10">
+        <!-- 1. Executive Editorial Page Header -->
+        <PageHeader
+            :icon="Calendar"
+            banner="analytics"
+            eyebrow="Penjadwalan Tim"
+            title="Kalender Kerja"
         >
-            <div>
-                <span
-                    class="inline-flex h-6 items-center gap-1.5 rounded-full border border-primary-200/80 bg-primary-50 px-2.5 text-[10px] font-bold tracking-wider text-primary-800 uppercase dark:border-primary-800/40 dark:bg-primary-950/40 dark:text-primary-300"
-                >
-                    <component :is="getIcon('Calendar')" class="h-3 w-3" />
-                    Jadwal & Kalender Tim
+            <template #description>
+                <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span
+                        class="font-medium text-surface-700 capitalize dark:text-surface-300"
+                    >
+                        {{ monthNameOnly }} {{ monthYearNumber }}
+                    </span>
+                    <span class="text-surface-300 dark:text-surface-700"
+                        >·</span
+                    >
+                    <span class="tabular-nums">
+                        {{ totalTasks }} agenda terjadwal
+                    </span>
+                    <span class="text-surface-300 dark:text-surface-700"
+                        >·</span
+                    >
+                    <span
+                        class="font-semibold text-[#1D5E4C] tabular-nums dark:text-[#7AD4BA]"
+                    >
+                        {{ completionRate }}% tuntas
+                    </span>
+                    <template v-if="overdueTasks > 0">
+                        <span class="text-surface-300 dark:text-surface-700"
+                            >·</span
+                        >
+                        <span
+                            class="inline-flex items-center gap-1 font-semibold text-[#8A5D00] tabular-nums dark:text-[#FFD54F]"
+                        >
+                            <AlertTriangle
+                                class="h-3 w-3 text-[#C98E00] dark:text-[#FFC107]"
+                            />
+                            {{ overdueTasks }} lewat tenggat
+                        </span>
+                    </template>
                 </span>
-                <h1
-                    class="mt-2 text-2xl font-semibold tracking-tight text-surface-950 sm:text-3xl dark:text-surface-50"
-                >
-                    Kalender Kerja
-                </h1>
-                <p
-                    class="mt-1 max-w-2xl text-sm leading-relaxed text-surface-600 dark:text-surface-300"
-                >
-                    Tinjau jadwal tenggat, distribusi beban kerja harian, dan
-                    ritme pengerjaan proyek tim secara terpadu.
-                </p>
-            </div>
+            </template>
 
-            <!-- Header Quick Actions -->
-            <div class="flex items-center gap-2.5">
-                <Link
-                    v-if="!isCurrentMonth"
-                    :href="calendar.url()"
-                    class="btn btn-secondary text-xs shadow-2xs"
+            <template #actions>
+                <!-- View Switcher (Kalender | Agenda) -->
+                <div
+                    class="inline-flex h-9 items-center rounded-lg border border-surface-200/90 bg-surface-100/80 p-0.5 dark:border-surface-800 dark:bg-[#0D1117]"
                 >
-                    <component :is="getIcon('Calendar')" class="h-3.5 w-3.5" />
-                    <span>Kembali ke Bulan Ini</span>
-                </Link>
+                    <button
+                        type="button"
+                        class="inline-flex h-full items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition"
+                        :class="
+                            viewMode === 'month'
+                                ? 'bg-white text-surface-950 shadow-2xs ring-1 ring-surface-200/80 dark:bg-surface-800 dark:text-white dark:ring-surface-700'
+                                : 'text-surface-500 hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-100'
+                        "
+                        @click="viewMode = 'month'"
+                    >
+                        <LayoutGrid
+                            class="h-3.5 w-3.5"
+                            :class="
+                                viewMode === 'month' ? 'text-[#47A389]' : ''
+                            "
+                        />
+                        <span>Kalender</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="inline-flex h-full items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition"
+                        :class="
+                            viewMode === 'agenda'
+                                ? 'bg-white text-surface-950 shadow-2xs ring-1 ring-surface-200/80 dark:bg-surface-800 dark:text-white dark:ring-surface-700'
+                                : 'text-surface-500 hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-100'
+                        "
+                        @click="viewMode = 'agenda'"
+                    >
+                        <List
+                            class="h-3.5 w-3.5"
+                            :class="
+                                viewMode === 'agenda' ? 'text-[#47A389]' : ''
+                            "
+                        />
+                        <span>Agenda</span>
+                    </button>
+                </div>
 
+                <!-- Month Stepper Cluster (< | Bulan Ini | >) -->
+                <div
+                    class="inline-flex h-9 items-center overflow-hidden rounded-lg border border-surface-200/90 bg-white shadow-2xs dark:border-surface-800 dark:bg-[#0D1117]"
+                >
+                    <Link
+                        :href="calendar.url({ query: { month: prevMonth } })"
+                        class="grid h-full w-8 place-items-center text-surface-600 transition hover:bg-surface-50 hover:text-surface-950 dark:text-surface-300 dark:hover:bg-surface-800 dark:hover:text-white"
+                        aria-label="Bulan sebelumnya"
+                    >
+                        <ChevronLeft class="h-3.5 w-3.5" />
+                    </Link>
+                    <Link
+                        :href="calendar.url()"
+                        class="grid h-full place-items-center border-x border-surface-200/80 px-3 text-xs font-semibold text-surface-800 transition hover:bg-surface-50 dark:border-surface-800 dark:text-surface-100 dark:hover:bg-surface-800"
+                    >
+                        Bulan Ini
+                    </Link>
+                    <Link
+                        :href="calendar.url({ query: { month: nextMonth } })"
+                        class="grid h-full w-8 place-items-center text-surface-600 transition hover:bg-surface-50 hover:text-surface-950 dark:text-surface-300 dark:hover:bg-surface-800 dark:hover:text-white"
+                        aria-label="Bulan berikutnya"
+                    >
+                        <ChevronRight class="h-3.5 w-3.5" />
+                    </Link>
+                </div>
+
+                <!-- Primary CTA -->
                 <Link
                     v-if="canViewTasks"
                     :href="penugasan.create.url()"
-                    class="btn btn-primary text-xs shadow-2xs"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#35836C] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#2A6A58] dark:bg-[#47A389] dark:text-[#071A14] dark:hover:bg-[#58B499]"
                 >
-                    <component :is="getIcon('Plus')" class="h-4 w-4" />
+                    <Plus class="h-3.5 w-3.5 stroke-[2.4]" />
                     <span>Buat Tugas</span>
                 </Link>
-            </div>
-        </header>
+            </template>
+        </PageHeader>
 
-        <!-- 2. KPI 4 Metric Cards -->
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-            <div
-                class="rounded-3xl border border-surface-200/80 bg-white p-4.5 shadow-xs dark:border-surface-800 dark:bg-surface-900"
-            >
-                <div class="flex items-center justify-between text-surface-400">
-                    <span
-                        class="text-xs font-medium text-surface-500 dark:text-surface-400"
-                        >Tenggat Bulan Ini</span
-                    >
-                    <component :is="getIcon('Calendar')" class="h-4 w-4" />
-                </div>
-                <div class="mt-2 flex items-baseline gap-2">
-                    <p
-                        class="font-serif text-2xl font-normal text-surface-950 sm:text-3xl dark:text-surface-50"
-                    >
-                        {{ totalTasks }}
-                    </p>
-                    <span class="text-xs font-semibold text-surface-500">
-                        tugas
-                    </span>
-                </div>
-                <p class="mt-1 text-[11px] text-surface-400">
-                    {{ completedTasks }} tugas telah tuntas
-                </p>
-            </div>
-
-            <div
-                class="rounded-3xl border border-surface-200/80 bg-white p-4.5 shadow-xs dark:border-surface-800 dark:bg-surface-900"
-            >
-                <div class="flex items-center justify-between text-surface-400">
-                    <span
-                        class="text-xs font-medium text-surface-500 dark:text-surface-400"
-                        >Prioritas Tinggi</span
-                    >
-                    <component
-                        :is="getIcon('AlertTriangle')"
-                        class="h-4 w-4 text-amber-500"
-                    />
-                </div>
-                <div class="mt-2 flex items-baseline gap-2">
-                    <p
-                        class="font-serif text-2xl font-normal text-surface-950 sm:text-3xl dark:text-surface-50"
-                    >
-                        {{ highPriorityTasks }}
-                    </p>
-                    <span class="text-xs font-semibold text-amber-600">
-                        fokus
-                    </span>
-                </div>
-                <p class="mt-1 text-[11px] text-surface-400">
-                    Mendesak & prioritas tinggi
-                </p>
-            </div>
-
-            <div
-                class="rounded-3xl border border-surface-200/80 bg-white p-4.5 shadow-xs dark:border-surface-800 dark:bg-surface-900"
-            >
-                <div class="flex items-center justify-between text-surface-400">
-                    <span
-                        class="text-xs font-medium text-surface-500 dark:text-surface-400"
-                        >Tingkat Tuntas</span
-                    >
-                    <component
-                        :is="getIcon('CheckCircle2')"
-                        class="h-4 w-4 text-emerald-600"
-                    />
-                </div>
-                <div class="mt-2 flex items-baseline gap-2">
-                    <p
-                        class="font-serif text-2xl font-normal text-surface-950 sm:text-3xl dark:text-surface-50"
-                    >
-                        {{ completionRate }}%
-                    </p>
-                </div>
-                <div
-                    class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
-                >
-                    <div
-                        class="h-full rounded-full bg-emerald-600 transition-all duration-700"
-                        :style="{ width: `${completionRate}%` }"
-                    />
-                </div>
-            </div>
-
-            <div
-                class="rounded-3xl border border-surface-200/80 bg-white p-4.5 shadow-xs dark:border-surface-800 dark:bg-surface-900"
-            >
-                <div class="flex items-center justify-between text-surface-400">
-                    <span
-                        class="text-xs font-medium text-surface-500 dark:text-surface-400"
-                        >Lewat Tenggat</span
-                    >
-                    <component
-                        :is="getIcon('Clock')"
-                        class="h-4 w-4 text-rose-500"
-                    />
-                </div>
-                <div class="mt-2 flex items-baseline gap-2">
-                    <p
-                        class="font-serif text-2xl font-normal sm:text-3xl"
-                        :class="
-                            overdueTasks > 0
-                                ? 'text-rose-600'
-                                : 'text-surface-950 dark:text-surface-50'
-                        "
-                    >
-                        {{ overdueTasks }}
-                    </p>
-                    <span
-                        v-if="overdueTasks > 0"
-                        class="text-xs font-semibold text-rose-600"
-                    >
-                        perlu tindak
-                    </span>
-                </div>
-                <p class="mt-1 text-[11px] text-surface-400">
-                    {{
-                        overdueTasks === 0
-                            ? 'Semua tugas tepat waktu'
-                            : 'Perlu penyelesaian segera'
-                    }}
-                </p>
-            </div>
-        </div>
-
-        <!-- 3. Main Content: Calendar Grid + Project Summary (Left) + Unified Schedule Sidebar (Right) -->
-        <div
-            class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start"
+        <!-- 2. TOP UNIFIED DUAL-PANE BOARD (Reference-Inspired Recessed Shell) -->
+        <section
+            class="rounded-xl border border-surface-200/90 bg-surface-50/85 p-2 shadow-card dark:border-surface-800 dark:bg-[#0D1117]"
         >
-            <!-- Left Column: Calendar Grid Card + Distribution Card -->
-            <div class="min-w-0 space-y-6">
-                <!-- Calendar Grid Card -->
-                <section
-                    class="min-w-0 overflow-hidden rounded-3xl border border-surface-200/80 bg-white shadow-xs dark:border-surface-800 dark:bg-surface-900"
+            <!-- Priority Filter Segmented Bar inside Shell Header -->
+            <div
+                class="flex flex-wrap items-center justify-between gap-2.5 px-1.5 pt-0.5 pb-2.5"
+            >
+                <FilterTabs
+                    v-model="selectedPriority"
+                    :items="priorityFilters"
+                    aria-label="Filter prioritas kalender"
+                />
+
+                <span
+                    class="px-1.5 font-mono text-[10.5px] font-semibold text-surface-400 tabular-nums dark:text-surface-500"
                 >
-                    <!-- Calendar Toolbar -->
-                    <div
-                        class="flex flex-col gap-3.5 border-b border-surface-200/80 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-surface-800"
-                    >
-                        <div class="flex items-center gap-3">
-                            <div
-                                class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary-50 font-serif text-primary-800 shadow-2xs dark:bg-primary-950/50 dark:text-primary-300"
-                            >
-                                <component
-                                    :is="getIcon('Calendar')"
-                                    class="h-5 w-5"
-                                />
-                            </div>
-                            <div>
-                                <h2
-                                    class="text-lg font-bold tracking-tight text-surface-950 sm:text-xl dark:text-surface-50"
-                                >
-                                    {{ monthLabel }}
-                                </h2>
-                                <p
-                                    class="text-xs text-surface-500 dark:text-surface-400"
-                                >
-                                    {{ filteredTasks.length }} tugas terdata di
-                                    bulan ini
-                                </p>
-                            </div>
-                        </div>
+                    {{ filteredTasks.length }} dari {{ totalTasks }} tugas
+                    ditampilkan
+                </span>
+            </div>
 
-                        <!-- Toolbar Controls: View Mode & Month Navigator -->
-                        <div class="flex items-center gap-2">
-                            <!-- View Toggle -->
-                            <div
-                                class="flex items-center rounded-xl border border-surface-200 bg-surface-50 p-0.5 dark:border-surface-700 dark:bg-surface-800"
-                            >
-                                <button
-                                    type="button"
-                                    class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
-                                    :class="
-                                        viewMode === 'month'
-                                            ? 'bg-white text-surface-900 shadow-2xs dark:bg-surface-900 dark:text-surface-100'
-                                            : 'text-surface-500'
-                                    "
-                                    @click="viewMode = 'month'"
-                                >
-                                    Kalender
-                                </button>
-                                <button
-                                    type="button"
-                                    class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
-                                    :class="
-                                        viewMode === 'agenda'
-                                            ? 'bg-white text-surface-900 shadow-2xs dark:bg-surface-900 dark:text-surface-100'
-                                            : 'text-surface-500'
-                                    "
-                                    @click="viewMode = 'agenda'"
-                                >
-                                    Agenda
-                                </button>
-                            </div>
-
-                            <!-- Month Stepper -->
-                            <div class="flex items-center gap-1">
-                                <Link
-                                    :href="
-                                        calendar.url({
-                                            query: { month: prevMonth },
-                                        })
-                                    "
-                                    class="flex h-8 w-8 items-center justify-center rounded-xl border border-surface-200 text-surface-600 transition hover:bg-surface-100 dark:border-surface-700 dark:text-surface-300 dark:hover:bg-surface-800"
-                                    aria-label="Bulan sebelumnya"
-                                >
-                                    <component
-                                        :is="getIcon('ChevronLeft')"
-                                        class="h-4 w-4"
-                                    />
-                                </Link>
-                                <Link
-                                    :href="
-                                        calendar.url({
-                                            query: { month: nextMonth },
-                                        })
-                                    "
-                                    class="flex h-8 w-8 items-center justify-center rounded-xl border border-surface-200 text-surface-600 transition hover:bg-surface-100 dark:border-surface-700 dark:text-surface-300 dark:hover:bg-surface-800"
-                                    aria-label="Bulan berikutnya"
-                                >
-                                    <component
-                                        :is="getIcon('ChevronRight')"
-                                        class="h-4 w-4"
-                                    />
-                                </Link>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Priority Filter Chips -->
-                    <div
-                        class="flex items-center gap-2 border-b border-surface-100 bg-surface-50/50 px-4 py-2.5 sm:px-6 dark:border-surface-800/80 dark:bg-surface-950/25"
-                    >
-                        <span class="text-xs font-medium text-surface-400"
-                            >Prioritas:</span
-                        >
+            <!-- MAIN SPLIT SURFACE: Calendar Grid (Left) + Your Events Rail (Right) -->
+            <div
+                v-if="viewMode === 'month'"
+                class="grid items-stretch gap-2 lg:grid-cols-12"
+            >
+                <!-- LEFT PANE: Minimalist Architectural Month Calendar -->
+                <div
+                    class="flex flex-col justify-between rounded-lg border border-surface-200/90 bg-white p-5 sm:p-6 lg:col-span-6 dark:border-surface-800 dark:bg-[#11161C]"
+                >
+                    <div>
+                        <!-- Month Title (Bold Month + Muted Year like Reference "December 2025") -->
                         <div
-                            class="no-scrollbar flex items-center gap-1.5 overflow-x-auto"
+                            class="mb-5 flex items-center justify-between gap-3"
                         >
-                            <button
-                                v-for="p in priorityPills"
-                                :key="p.val"
-                                type="button"
-                                class="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold transition"
-                                :class="
-                                    selectedPriority === p.val
-                                        ? 'bg-primary-600 text-white shadow-2xs dark:bg-primary-600'
-                                        : 'bg-white text-surface-600 hover:bg-surface-100 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300'
-                                "
-                                @click="selectedPriority = p.val"
+                            <h2
+                                class="text-lg font-bold tracking-tight text-surface-950 capitalize sm:text-xl dark:text-white"
                             >
+                                {{ monthNameOnly }}
                                 <span
-                                    v-if="p.dot"
-                                    class="h-1.5 w-1.5 rounded-full"
-                                    :class="p.dot"
+                                    class="font-medium text-surface-400 dark:text-surface-500"
+                                >
+                                    {{ monthYearNumber }}
+                                </span>
+                            </h2>
+
+                            <button
+                                v-if="
+                                    selectedDate !== todayKey && isCurrentMonth
+                                "
+                                type="button"
+                                class="rounded-md border border-surface-200/90 bg-surface-50 px-2.5 py-1 text-[11px] font-semibold text-surface-700 transition hover:border-[#47A389]/50 hover:text-[#1D5E4C] dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200 dark:hover:text-[#7AD4BA]"
+                                @click="selectedDate = todayKey"
+                            >
+                                Ke Hari Ini
+                            </button>
+                        </div>
+
+                        <!-- Weekday Header Micro-Tiles (Reference SUN..SAT Rhythm) -->
+                        <div class="mb-2.5 grid grid-cols-7 gap-2">
+                            <div
+                                v-for="(day, idx) in weekDays"
+                                :key="day.short"
+                                class="rounded-md py-1.5 text-center font-mono text-[10px] font-bold tracking-wider uppercase transition-colors"
+                                :class="
+                                    idx === selectedWeekdayIndex
+                                        ? 'bg-surface-200/90 text-surface-950 dark:bg-surface-700 dark:text-white'
+                                        : 'bg-surface-100/75 text-surface-400 dark:bg-surface-800/60 dark:text-surface-500'
+                                "
+                            >
+                                {{ day.short }}
+                            </div>
+                        </div>
+
+                        <!-- Clean Airy Square-Tile Date Grid -->
+                        <div class="grid grid-cols-7 gap-2">
+                            <button
+                                v-for="cell in days"
+                                :key="cell.iso"
+                                type="button"
+                                :disabled="!cell.isCurrentMonth"
+                                class="group relative flex h-13 flex-col items-center justify-center rounded-xl text-xs transition-all duration-150 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#47A389] sm:h-14"
+                                :class="[
+                                    !cell.isCurrentMonth
+                                        ? 'cursor-default bg-transparent text-surface-300 dark:text-surface-700'
+                                        : cell.iso === selectedDate
+                                          ? 'bg-[#122620] font-bold text-white shadow-sm dark:bg-[#47A389] dark:text-[#071A14]'
+                                          : cell.isToday
+                                            ? 'bg-[#F2FAF7] font-bold text-[#1D5E4C] ring-1 ring-[#47A389]/60 hover:bg-[#E2F4EE] dark:bg-[#47A389]/14 dark:text-[#7AD4BA] dark:ring-[#47A389]/50'
+                                            : 'bg-surface-50/85 font-semibold text-surface-800 hover:bg-surface-100 dark:bg-[#161D25] dark:text-surface-200 dark:hover:bg-[#1E2732]',
+                                ]"
+                                :aria-label="`${cell.date} ${monthNameOnly} ${monthYearNumber}, ${cell.tasks.length} tugas`"
+                                :aria-pressed="cell.iso === selectedDate"
+                                @click="selectDate(cell)"
+                            >
+                                <!-- Clean Single Dot Above Date Number (Exact Reference Detail) -->
+                                <span
+                                    v-if="
+                                        cell.isCurrentMonth &&
+                                        cell.tasks.length > 0
+                                    "
+                                    class="mb-1 h-1.5 w-1.5 rounded-[2px] transition-colors"
+                                    :class="
+                                        cell.iso === selectedDate
+                                            ? cellHasPriorityAlert(cell)
+                                                ? 'bg-[#FFC107] dark:bg-[#071A14]'
+                                                : 'bg-white dark:bg-[#071A14]'
+                                            : cellHasPriorityAlert(cell)
+                                              ? 'bg-[#FFC107]'
+                                              : 'bg-[#47A389]'
+                                    "
                                 />
-                                <span>{{ p.label }}</span>
+                                <span v-else class="mb-1 h-1.5 w-1.5" />
+
+                                <span
+                                    class="font-mono text-[13px] tabular-nums"
+                                >
+                                    {{ cell.date }}
+                                </span>
+
+                                <!-- Quiet numeric count cue if multiple tasks on day -->
+                                <span
+                                    v-if="
+                                        cell.isCurrentMonth &&
+                                        cell.tasks.length > 1
+                                    "
+                                    class="absolute right-1.5 bottom-1 font-mono text-[8.5px] leading-none font-bold tabular-nums opacity-60"
+                                >
+                                    {{ cell.tasks.length }}
+                                </span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- View 1: Month Grid View -->
-                    <div v-if="viewMode === 'month'">
-                        <!-- Weekday Headers -->
-                        <div
-                            class="grid grid-cols-7 border-b border-surface-200/80 bg-surface-50/40 dark:border-surface-800 dark:bg-surface-950/20"
-                        >
-                            <div
-                                v-for="day in weekDays"
-                                :key="day.label"
-                                class="py-2.5 text-center text-[11px] font-bold tracking-wider uppercase"
-                                :class="
-                                    day.isWeekend
-                                        ? 'text-amber-600 dark:text-amber-400'
-                                        : 'text-surface-500 dark:text-surface-400'
-                                "
-                            >
-                                {{ day.label }}
-                            </div>
-                        </div>
-
-                        <!-- Days Grid with generous spacing and beautiful task chips -->
-                        <div
-                            class="grid grid-cols-7 gap-px bg-surface-200/80 dark:bg-surface-800/80"
-                        >
-                            <div
-                                v-for="cell in days"
-                                :key="cell.iso"
-                                class="group relative flex min-h-[100px] flex-col justify-between p-2 transition-all xl:min-h-[114px]"
-                                :class="[
-                                    cell.isCurrentMonth
-                                        ? 'cursor-pointer bg-white hover:bg-surface-50/90 dark:bg-surface-900 dark:hover:bg-surface-800/40'
-                                        : 'bg-surface-50/50 dark:bg-surface-950/40',
-                                    cell.isToday
-                                        ? 'bg-primary-50/40 ring-1 ring-primary-600/30 ring-inset dark:bg-primary-950/20 dark:ring-primary-500/40'
-                                        : '',
-                                    cell.iso === selectedDate
-                                        ? 'ring-2 ring-primary-600 ring-inset dark:ring-primary-400'
-                                        : '',
-                                ]"
-                                @click="selectDate(cell)"
-                            >
-                                <!-- Date Number & Header inside cell -->
-                                <div class="flex items-center justify-between">
-                                    <span
-                                        class="flex h-6 w-6 items-center justify-center rounded-lg text-xs font-bold"
-                                        :class="[
-                                            cell.isToday
-                                                ? 'bg-primary-600 text-white dark:bg-primary-500 dark:text-primary-950'
-                                                : cell.iso === selectedDate
-                                                  ? 'bg-surface-200 font-black text-surface-900 dark:bg-surface-700 dark:text-white'
-                                                  : cell.isCurrentMonth
-                                                    ? cell.isWeekend
-                                                        ? 'text-amber-700 dark:text-amber-300'
-                                                        : 'text-surface-700 dark:text-surface-300'
-                                                    : 'text-surface-300 dark:text-surface-600',
-                                        ]"
-                                    >
-                                        {{ cell.date }}
-                                    </span>
-
-                                    <span
-                                        v-if="cell.isToday"
-                                        class="text-[9px] font-bold text-primary-600 uppercase dark:text-primary-300"
-                                    >
-                                        Hari Ini
-                                    </span>
-                                </div>
-
-                                <!-- Task Chips inside cell -->
-                                <div
-                                    class="mt-1 flex-1 space-y-1 overflow-hidden"
-                                >
-                                    <template v-if="cell.tasks.length > 0">
-                                        <div
-                                            v-for="task in cell.tasks.slice(
-                                                0,
-                                                2,
-                                            )"
-                                            :key="`chip-${task.id}`"
-                                            class="flex items-center gap-1.5 rounded-lg border px-1.5 py-0.5 text-[10px] leading-tight font-medium transition"
-                                            :class="
-                                                priorityBadges[task.priority] ??
-                                                priorityBadges.medium
-                                            "
-                                            :title="`${task.title} (${task.project_name})`"
-                                        >
-                                            <span
-                                                class="h-1.5 w-1.5 shrink-0 rounded-full"
-                                                :class="
-                                                    priorityDot[task.priority]
-                                                "
-                                            />
-                                            <span
-                                                class="truncate"
-                                                :class="
-                                                    task.status === 'done'
-                                                        ? 'line-through opacity-70'
-                                                        : ''
-                                                "
-                                            >
-                                                {{ task.title }}
-                                            </span>
-                                        </div>
-
-                                        <!-- Overflow indicator -->
-                                        <span
-                                            v-if="cell.tasks.length > 2"
-                                            class="block text-[10px] font-bold text-surface-500 dark:text-surface-400"
-                                        >
-                                            +{{ cell.tasks.length - 2 }} lainnya
-                                        </span>
-                                    </template>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- View 2: Agenda Chronological View -->
+                    <!-- Subtle Legend Footer -->
                     <div
-                        v-else
-                        class="divide-y divide-surface-100 p-4 sm:p-6 dark:divide-surface-800"
+                        class="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-surface-100 pt-3.5 text-[10.5px] text-surface-500 dark:border-surface-800 dark:text-surface-400"
                     >
-                        <div
-                            v-for="group in agendaDays"
-                            :key="group.date"
-                            class="py-4 first:pt-0 last:pb-0"
-                        >
-                            <div class="mb-3 flex items-center justify-between">
-                                <div class="flex items-center gap-2">
-                                    <span
-                                        class="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-bold"
-                                        :class="
-                                            group.isToday
-                                                ? 'bg-primary-600 text-white dark:bg-primary-600'
-                                                : 'bg-surface-100 text-surface-800 dark:bg-surface-800 dark:text-surface-200'
-                                        "
-                                    >
-                                        <component
-                                            :is="getIcon('Calendar')"
-                                            class="h-3.5 w-3.5"
-                                        />
-                                        {{ group.formattedDate }}
-                                    </span>
-                                    <span
-                                        v-if="group.isToday"
-                                        class="text-[11px] font-bold text-primary-600 uppercase dark:text-primary-400"
-                                    >
-                                        (Hari Ini)
-                                    </span>
-                                </div>
+                        <div class="flex flex-wrap items-center gap-3.5">
+                            <span class="inline-flex items-center gap-1.5">
                                 <span
-                                    class="text-xs font-semibold text-surface-400"
-                                >
-                                    {{ group.tasks.length }} tugas
-                                </span>
-                            </div>
-
-                            <div class="grid gap-2.5 sm:grid-cols-2">
-                                <div
-                                    v-for="task in group.tasks"
-                                    :key="task.id"
-                                    class="flex items-start gap-3 rounded-2xl border border-surface-200/80 bg-white p-3.5 shadow-2xs transition hover:border-surface-300 dark:border-surface-800 dark:bg-surface-900 dark:hover:border-surface-700"
-                                >
-                                    <span
-                                        class="mt-1 h-2 w-2 shrink-0 rounded-full"
-                                        :class="priorityDot[task.priority]"
-                                    />
-                                    <div class="min-w-0 flex-1">
-                                        <Link
-                                            v-if="canViewTasks"
-                                            :href="taskRoutes.show.url(task.id)"
-                                            class="truncate text-xs font-semibold text-surface-900 transition hover:text-primary-700 dark:text-surface-100 dark:hover:text-primary-300"
-                                            :class="
-                                                task.status === 'done'
-                                                    ? 'line-through opacity-60'
-                                                    : ''
-                                            "
-                                        >
-                                            {{ task.title }}
-                                        </Link>
-                                        <p
-                                            v-else
-                                            class="truncate text-xs font-semibold text-surface-900 dark:text-surface-100"
-                                        >
-                                            {{ task.title }}
-                                        </p>
-                                        <p
-                                            class="mt-0.5 truncate text-[11px] text-surface-500 dark:text-surface-400"
-                                        >
-                                            {{ task.project_name }}
-                                        </p>
-                                    </div>
-                                    <Avatar
-                                        v-if="task.assignee"
-                                        :src="task.assignee.avatar"
-                                        :initials="task.assignee.initials"
-                                        :alt="task.assignee.name"
-                                        size="xs"
-                                        class="shrink-0"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Ringkasan Distribusi Tenggat Proyek Bulan Ini (Menghilangkan ruang kosong di bawah kalender) -->
-                <div
-                    v-if="projectDeadlinesSummary.length > 0"
-                    class="rounded-3xl border border-surface-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-surface-800 dark:bg-surface-900"
-                >
-                    <div
-                        class="flex items-center justify-between border-b border-surface-100 pb-3.5 dark:border-surface-800"
-                    >
-                        <div class="flex items-center gap-2.5">
-                            <span
-                                class="grid h-8 w-8 place-items-center rounded-xl bg-primary-50 text-primary-800 dark:bg-primary-950/50 dark:text-primary-300"
-                            >
-                                <component
-                                    :is="getIcon('FolderKanban')"
-                                    class="h-4 w-4"
+                                    class="h-2 w-2 rounded-[2px] bg-[#47A389]"
                                 />
+                                Terjadwal
                             </span>
-                            <div>
-                                <h3
-                                    class="text-sm font-bold text-surface-950 dark:text-surface-50"
-                                >
-                                    Distribusi Tenggat per Proyek Bulan Ini
-                                </h3>
-                                <p class="text-[11px] text-surface-400">
-                                    {{ projectDeadlinesSummary.length }} proyek
-                                    memiliki agenda tenggat terdata
-                                </p>
-                            </div>
+                            <span class="inline-flex items-center gap-1.5">
+                                <span
+                                    class="h-2 w-2 rounded-[2px] bg-[#FFC107]"
+                                />
+                                Mendesak / Lewat Tenggat
+                            </span>
+                            <span class="inline-flex items-center gap-1.5">
+                                <span
+                                    class="h-2 w-2 rounded-[2px] bg-[#122620] dark:bg-[#47A389]"
+                                />
+                                Dipilih
+                            </span>
                         </div>
-                        <span class="text-xs font-medium text-surface-500">
-                            {{ allTasks.length }} agenda aktif
+                        <span class="font-mono text-[10px] text-surface-400">
+                            Klik tanggal untuk melihat detail
                         </span>
                     </div>
-
-                    <div class="mt-4 grid gap-3 sm:grid-cols-2">
-                        <div
-                            v-for="proj in projectDeadlinesSummary"
-                            :key="proj.projectName"
-                            class="flex flex-col justify-between rounded-2xl border border-surface-200/70 bg-surface-50/50 p-4 transition hover:border-primary-600/40 hover:bg-white dark:border-surface-800 dark:bg-surface-950/30 dark:hover:bg-surface-800/40"
-                        >
-                            <div>
-                                <div
-                                    class="flex items-start justify-between gap-2"
-                                >
-                                    <h4
-                                        class="line-clamp-1 text-xs font-bold text-surface-900 dark:text-surface-100"
-                                    >
-                                        {{ proj.projectName }}
-                                    </h4>
-                                    <span
-                                        class="shrink-0 font-serif text-xs font-normal text-surface-700 dark:text-surface-300"
-                                    >
-                                        {{ proj.completionRate }}%
-                                    </span>
-                                </div>
-                                <p class="mt-1 text-[10px] text-surface-400">
-                                    Tenggat:
-                                    {{ formatDate(proj.earliestDue) }} –
-                                    {{ formatDate(proj.latestDue) }}
-                                </p>
-                            </div>
-
-                            <div class="mt-3">
-                                <div
-                                    class="h-1.5 w-full overflow-hidden rounded-full bg-surface-200/80 dark:bg-surface-800"
-                                >
-                                    <div
-                                        class="h-full rounded-full bg-primary-600 transition-all duration-500 dark:bg-primary-300"
-                                        :style="{
-                                            width: `${proj.completionRate}%`,
-                                        }"
-                                    />
-                                </div>
-                                <div
-                                    class="mt-2 flex items-center justify-between text-[10px] text-surface-500"
-                                >
-                                    <span
-                                        >{{ proj.completedTasks }} dari
-                                        {{ proj.totalTasks }} tugas
-                                        selesai</span
-                                    >
-                                    <span
-                                        v-if="proj.urgentCount > 0"
-                                        class="font-semibold text-rose-600"
-                                    >
-                                        {{ proj.urgentCount }} mendesak
-                                    </span>
-                                    <span v-else class="text-emerald-600">
-                                        Terkendali
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
                 </div>
-            </div>
 
-            <!-- Right Column: Unified Schedule & Detail Panel (Sticky, Sejajar & Tanpa Ruang Kosong) -->
-            <aside class="sticky top-6 space-y-6 self-start">
-                <!-- 1. Selected Date Schedule Details -->
+                <!-- RIGHT PANE: "Jadwal & Agenda" (Exact Reference Date-Rail Cards) -->
                 <div
-                    class="rounded-3xl border border-surface-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-surface-800 dark:bg-surface-900"
+                    class="flex flex-col rounded-lg border border-surface-200/90 bg-white p-5 sm:p-6 lg:col-span-6 dark:border-surface-800 dark:bg-[#11161C]"
                 >
+                    <!-- Panel Header -->
                     <div
-                        class="flex items-center justify-between border-b border-surface-100 pb-4 dark:border-surface-800"
+                        class="mb-4 flex items-center justify-between gap-3 border-b border-surface-100 pb-3.5 dark:border-surface-800"
                     >
-                        <div>
-                            <span
-                                class="text-[10px] font-bold tracking-wider text-surface-400 uppercase"
+                        <div class="min-w-0">
+                            <h2
+                                class="text-base font-bold tracking-tight text-surface-950 sm:text-lg dark:text-white"
                             >
-                                Jadwal Tanggal Terpilih
-                            </span>
-                            <h3
-                                class="mt-0.5 text-base font-bold text-surface-950 capitalize dark:text-surface-50"
+                                {{
+                                    selectedDateTasks.length > 0
+                                        ? 'Jadwal Tanggal Terpilih'
+                                        : 'Jadwal Terdekat'
+                                }}
+                            </h2>
+                            <p
+                                class="mt-0.5 truncate text-xs text-surface-500 capitalize dark:text-surface-400"
                             >
                                 {{ selectedDateLabel }}
-                            </h3>
-                        </div>
-
-                        <button
-                            v-if="selectedDate !== todayKey"
-                            type="button"
-                            class="rounded-xl border border-surface-200 px-2.5 py-1 text-xs font-semibold text-surface-600 transition hover:bg-surface-100 dark:border-surface-700 dark:text-surface-300 dark:hover:bg-surface-800"
-                            @click="selectedDate = todayKey"
-                        >
-                            Hari Ini
-                        </button>
-                    </div>
-
-                    <!-- Tasks for Selected Date -->
-                    <div
-                        v-if="selectedDateTasks.length > 0"
-                        class="mt-4 space-y-2.5"
-                    >
-                        <div
-                            v-for="task in selectedDateTasks"
-                            :key="task.id"
-                            class="flex items-start gap-3 rounded-2xl border border-surface-200/80 bg-surface-50/50 p-3.5 transition hover:border-surface-300 dark:border-surface-800 dark:bg-surface-950/30"
-                        >
-                            <span
-                                class="mt-1 h-2 w-2 shrink-0 rounded-full"
-                                :class="priorityDot[task.priority]"
-                            />
-                            <div class="min-w-0 flex-1">
-                                <Link
-                                    v-if="canViewTasks"
-                                    :href="taskRoutes.show.url(task.id)"
-                                    class="truncate text-xs font-semibold text-surface-900 transition hover:text-primary-700 dark:text-surface-100 dark:hover:text-primary-300"
-                                    :class="
-                                        task.status === 'done'
-                                            ? 'line-through opacity-60'
-                                            : ''
-                                    "
-                                >
-                                    {{ task.title }}
-                                </Link>
-                                <p
-                                    v-else
-                                    class="truncate text-xs font-semibold text-surface-900 dark:text-surface-100"
-                                >
-                                    {{ task.title }}
-                                </p>
-                                <p
-                                    class="mt-0.5 text-[11px] text-surface-500 dark:text-surface-400"
-                                >
-                                    {{ task.project_name }}
-                                </p>
-                                <div class="mt-2 flex items-center gap-2">
-                                    <span
-                                        class="rounded-full px-2 py-0.5 text-[9px] font-bold uppercase"
-                                        :class="priorityBadges[task.priority]"
-                                    >
-                                        {{ task.priority_label }}
-                                    </span>
-                                    <span class="text-[10px] text-surface-400">
-                                        {{ task.status_label }}
-                                    </span>
-                                </div>
-                            </div>
-                            <Avatar
-                                v-if="task.assignee"
-                                :src="task.assignee.avatar"
-                                :initials="task.assignee.initials"
-                                :alt="task.assignee.name"
-                                size="xs"
-                                class="shrink-0"
-                            />
-                        </div>
-                    </div>
-
-                    <!-- If No Tasks on Selected Date: Show nearest schedule instead of empty dead space! -->
-                    <div v-else class="mt-4">
-                        <div
-                            class="rounded-2xl border border-dashed border-surface-200 p-4 text-center dark:border-surface-800"
-                        >
-                            <p
-                                class="text-xs font-semibold text-surface-700 dark:text-surface-300"
-                            >
-                                Tidak ada tenggat pada tanggal ini
-                            </p>
-                            <p class="mt-0.5 text-[11px] text-surface-400">
-                                Jadwal terdekat di sekitar tanggal ini:
-                            </p>
-                        </div>
-
-                        <div class="mt-3 space-y-2">
-                            <div
-                                v-for="near in nearestTasks"
-                                :key="`near-${near.id}`"
-                                class="flex items-center justify-between rounded-xl border border-surface-200/70 bg-white p-2.5 transition hover:bg-surface-50 dark:border-surface-800 dark:bg-surface-900 dark:hover:bg-surface-800/40"
-                            >
-                                <div class="min-w-0 flex-1 pr-2">
-                                    <Link
-                                        v-if="canViewTasks"
-                                        :href="taskRoutes.show.url(near.id)"
-                                        class="truncate text-xs font-medium text-surface-900 transition hover:text-primary-700 dark:text-surface-100 dark:hover:text-primary-300"
-                                    >
-                                        {{ near.title }}
-                                    </Link>
-                                    <p
-                                        v-else
-                                        class="truncate text-xs font-medium text-surface-900 dark:text-surface-100"
-                                    >
-                                        {{ near.title }}
-                                    </p>
-                                    <p class="text-[10px] text-surface-400">
-                                        {{ formatDate(taskDate(near)) }} ·
-                                        {{
-                                            near.due_date
-                                                ? relativeDueLabel(
-                                                      near.due_date,
-                                                  )
-                                                : 'tanggal mulai'
-                                        }}
-                                    </p>
-                                </div>
                                 <span
-                                    class="shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase"
-                                    :class="priorityBadges[near.priority]"
+                                    v-if="selectedDateTasks.length === 0"
+                                    class="text-surface-400 normal-case"
                                 >
-                                    {{ near.priority_label }}
+                                    · Tidak ada tenggat tepat di tanggal ini
                                 </span>
-                            </div>
+                            </p>
                         </div>
-                    </div>
-                </div>
 
-                <!-- 2. Upcoming Agenda List across Month -->
-                <div
-                    class="rounded-3xl border border-surface-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-surface-800 dark:bg-surface-900"
-                >
-                    <div
-                        class="flex items-center justify-between border-b border-surface-100 pb-3 dark:border-surface-800"
-                    >
-                        <div class="flex items-center gap-2">
-                            <component
-                                :is="getIcon('Clock')"
-                                class="h-4 w-4 text-primary-700 dark:text-primary-400"
-                            />
-                            <h3
-                                class="text-sm font-bold text-surface-950 dark:text-surface-50"
-                            >
-                                Agenda Mendatang
-                            </h3>
-                        </div>
                         <span
-                            class="rounded-full bg-surface-100 px-2 py-0.5 text-[10px] font-bold text-surface-600 dark:bg-surface-800 dark:text-surface-300"
+                            class="shrink-0 rounded-md border border-surface-200/90 bg-surface-50 px-2.5 py-1 font-mono text-[10.5px] font-bold text-surface-700 tabular-nums dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200"
                         >
-                            {{ agendaTasks.length }}
+                            {{ displayedEventTasks.length }} item
                         </span>
                     </div>
 
-                    <div class="mt-3.5 space-y-2.5">
-                        <div
-                            v-for="task in agendaTasks"
-                            :key="`agenda-item-${task.id}`"
-                            class="flex items-center gap-3 rounded-2xl border border-surface-200/70 bg-surface-50/40 p-3 transition hover:border-surface-300 dark:border-surface-800 dark:bg-surface-950/20"
+                    <!-- Date-Rail Structured Event Cards (Zero Pills) -->
+                    <div
+                        v-if="displayedEventTasks.length > 0"
+                        class="max-h-[410px] flex-1 space-y-2.5 overflow-y-auto pr-0.5"
+                    >
+                        <component
+                            :is="canViewTasks ? Link : 'div'"
+                            v-for="task in displayedEventTasks"
+                            :key="`event-rail-${task.id}`"
+                            :href="
+                                canViewTasks
+                                    ? taskRoutes.show.url(task.id)
+                                    : undefined
+                            "
+                            class="group flex items-center gap-3.5 rounded-xl border border-surface-200/90 bg-white px-4 py-3.5 transition-all hover:border-[#47A389]/55 hover:bg-surface-50/50 dark:border-surface-800 dark:bg-[#151B23] dark:hover:border-[#47A389]/50 dark:hover:bg-[#19212B]"
                         >
-                            <!-- Date badge box -->
+                            <!-- Left Date Column (20 / FRI like Reference) -->
                             <div
-                                class="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl bg-white shadow-2xs dark:bg-surface-800"
+                                class="flex w-12 shrink-0 flex-col items-center justify-center border-r border-surface-200/80 pr-3.5 text-center dark:border-surface-800"
                             >
                                 <span
-                                    class="font-serif text-xs leading-none font-bold text-surface-950 dark:text-surface-50"
+                                    class="font-mono text-base leading-none font-bold text-surface-950 tabular-nums dark:text-white"
                                 >
                                     {{ dateParts(taskDate(task)).day }}
                                 </span>
                                 <span
-                                    class="text-[9px] font-bold tracking-wider text-surface-400 uppercase"
+                                    class="mt-1 font-mono text-[9.5px] font-bold tracking-wider text-surface-400 uppercase dark:text-surface-500"
                                 >
-                                    {{ dateParts(taskDate(task)).month }}
+                                    {{ dateParts(taskDate(task)).weekday }}
                                 </span>
                             </div>
 
+                            <!-- Center Event Details -->
                             <div class="min-w-0 flex-1">
-                                <Link
-                                    v-if="canViewTasks"
-                                    :href="taskRoutes.show.url(task.id)"
-                                    class="truncate text-xs font-semibold text-surface-900 transition hover:text-primary-700 dark:text-surface-100 dark:hover:text-primary-300"
+                                <p
+                                    class="truncate text-[13.5px] font-bold text-surface-950 transition group-hover:text-[#1D5E4C] dark:text-white dark:group-hover:text-[#7AD4BA]"
                                     :class="
                                         task.status === 'done'
                                             ? 'line-through opacity-60'
@@ -1220,35 +851,402 @@ function relativeDueLabel(value: string): string {
                                     "
                                 >
                                     {{ task.title }}
-                                </Link>
-                                <p
-                                    v-else
-                                    class="truncate text-xs font-semibold text-surface-900 dark:text-surface-100"
+                                </p>
+
+                                <div
+                                    class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-surface-500 dark:text-surface-400"
                                 >
-                                    {{ task.title }}
-                                </p>
-                                <p class="text-[10px] text-surface-400">
-                                    {{ task.project_name }} ·
-                                    {{
-                                        task.due_date
-                                            ? relativeDueLabel(task.due_date)
-                                            : 'tanggal mulai'
-                                    }}
-                                </p>
+                                    <!-- Crisp Rectangular Status Tag (No Pill) -->
+                                    <span
+                                        class="inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold"
+                                        :class="getTaskStatusTagClass(task)"
+                                    >
+                                        {{ task.status_label }}
+                                    </span>
+
+                                    <span
+                                        class="inline-flex items-center gap-1 font-mono text-[10.5px] tabular-nums"
+                                    >
+                                        <Calendar
+                                            class="h-3 w-3 shrink-0 text-surface-400"
+                                        />
+                                        {{ formatDate(taskDate(task)) }}
+                                    </span>
+
+                                    <span
+                                        class="inline-flex min-w-0 items-center gap-1 truncate"
+                                    >
+                                        <FolderKanban
+                                            class="h-3 w-3 shrink-0 text-surface-400"
+                                        />
+                                        <span class="truncate">{{
+                                            task.project_name
+                                        }}</span>
+                                    </span>
+                                </div>
                             </div>
 
+                            <!-- Right Assignee / Arrow -->
+                            <div class="flex shrink-0 items-center gap-2">
+                                <Avatar
+                                    v-if="task.assignee"
+                                    :src="task.assignee.avatar"
+                                    :initials="task.assignee.initials"
+                                    :alt="task.assignee.name"
+                                    size="xs"
+                                />
+                                <ArrowUpRight
+                                    v-if="canViewTasks"
+                                    class="h-3.5 w-3.5 text-surface-300 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#47A389] dark:text-surface-600"
+                                />
+                            </div>
+                        </component>
+                    </div>
+
+                    <!-- Empty Month State -->
+                    <div
+                        v-else
+                        class="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-surface-200 px-6 py-14 text-center dark:border-surface-800"
+                    >
+                        <Calendar
+                            class="h-7 w-7 text-surface-300 dark:text-surface-600"
+                        />
+                        <p
+                            class="mt-3 text-xs font-semibold text-surface-700 dark:text-surface-300"
+                        >
+                            Belum ada tugas terjadwal pada bulan ini
+                        </p>
+                        <p
+                            class="mt-1 max-w-xs text-[11px] text-surface-400 dark:text-surface-500"
+                        >
+                            Tambahkan tanggal tenggat pada tugas agar muncul di
+                            kalender kerja tim.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ALTERNATE FULL AGENDA CHRONOLOGICAL VIEW -->
+            <div
+                v-else
+                class="rounded-lg border border-surface-200/90 bg-white p-5 sm:p-6 dark:border-surface-800 dark:bg-[#11161C]"
+            >
+                <div
+                    v-if="agendaDays.length > 0"
+                    class="divide-y divide-surface-100 dark:divide-surface-800"
+                >
+                    <div
+                        v-for="group in agendaDays"
+                        :key="group.date"
+                        class="py-4 first:pt-0 last:pb-0"
+                    >
+                        <div class="mb-3 flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span
+                                    class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-bold capitalize"
+                                    :class="
+                                        group.isToday
+                                            ? 'border-[#122620] bg-[#122620] text-white dark:border-[#47A389] dark:bg-[#47A389] dark:text-[#071A14]'
+                                            : 'border-surface-200 bg-surface-50 text-surface-800 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200'
+                                    "
+                                >
+                                    <Calendar class="h-3.5 w-3.5" />
+                                    {{ group.formattedDate }}
+                                </span>
+                                <span
+                                    v-if="group.isToday"
+                                    class="font-mono text-[10.5px] font-bold text-[#2A6A58] uppercase dark:text-[#7AD4BA]"
+                                >
+                                    Hari Ini
+                                </span>
+                            </div>
+                            <span
+                                class="font-mono text-[11px] font-semibold text-surface-400 tabular-nums"
+                            >
+                                {{ group.tasks.length }} tugas
+                            </span>
+                        </div>
+
+                        <div class="grid gap-2.5 sm:grid-cols-2">
+                            <component
+                                :is="canViewTasks ? Link : 'div'"
+                                v-for="task in group.tasks"
+                                :key="task.id"
+                                :href="
+                                    canViewTasks
+                                        ? taskRoutes.show.url(task.id)
+                                        : undefined
+                                "
+                                class="group flex items-center justify-between gap-3 rounded-xl border border-surface-200/90 bg-white px-4 py-3 transition hover:border-[#47A389]/55 hover:bg-surface-50/50 dark:border-surface-800 dark:bg-[#151B23] dark:hover:border-[#47A389]/50"
+                            >
+                                <div class="min-w-0 flex-1">
+                                    <p
+                                        class="truncate text-xs font-bold text-surface-950 transition group-hover:text-[#1D5E4C] dark:text-white dark:group-hover:text-[#7AD4BA]"
+                                        :class="
+                                            task.status === 'done'
+                                                ? 'line-through opacity-60'
+                                                : ''
+                                        "
+                                    >
+                                        {{ task.title }}
+                                    </p>
+                                    <div
+                                        class="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-surface-500 dark:text-surface-400"
+                                    >
+                                        <span
+                                            class="inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-semibold"
+                                            :class="getTaskStatusTagClass(task)"
+                                        >
+                                            {{ task.priority_label }}
+                                        </span>
+                                        <span class="truncate">{{
+                                            task.project_name
+                                        }}</span>
+                                    </div>
+                                </div>
+                                <Avatar
+                                    v-if="task.assignee"
+                                    :src="task.assignee.avatar"
+                                    :initials="task.assignee.initials"
+                                    :alt="task.assignee.name"
+                                    size="xs"
+                                    class="shrink-0"
+                                />
+                            </component>
+                        </div>
+                    </div>
+                </div>
+
+                <div v-else class="py-14 text-center">
+                    <p
+                        class="text-xs font-semibold text-surface-600 dark:text-surface-300"
+                    >
+                        Tidak ada agenda pada filter prioritas ini.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. BOTTOM EQUAL-HEIGHT SPLIT SECTION (Mirroring Reference Notices + Todo List) -->
+        <div class="grid items-stretch gap-5 lg:grid-cols-12">
+            <!-- BOTTOM-LEFT: Project Deadline Distribution (Echoing Reference Clean List Panel) -->
+            <section
+                class="flex flex-col rounded-xl border border-surface-200/90 bg-white p-5 shadow-card sm:p-6 lg:col-span-6 dark:border-surface-800 dark:bg-[#11161C]"
+            >
+                <div
+                    class="flex items-center justify-between gap-2 border-b border-surface-100 pb-3.5 dark:border-surface-800"
+                >
+                    <div>
+                        <h2
+                            class="text-base font-bold tracking-tight text-surface-950 dark:text-white"
+                        >
+                            Distribusi Tenggat Proyek
+                        </h2>
+                        <p
+                            class="mt-0.5 text-xs text-surface-500 dark:text-surface-400"
+                        >
+                            Progres penyelesaian per proyek di bulan ini
+                        </p>
+                    </div>
+                    <span
+                        class="rounded-md border border-surface-200/90 bg-surface-50 px-2.5 py-1 font-mono text-[10.5px] font-bold text-surface-600 tabular-nums dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
+                    >
+                        {{ projectDeadlinesSummary.length }} proyek
+                    </span>
+                </div>
+
+                <div
+                    v-if="projectDeadlinesSummary.length > 0"
+                    class="mt-2 divide-y divide-surface-100 dark:divide-surface-800/80"
+                >
+                    <div
+                        v-for="proj in projectDeadlinesSummary"
+                        :key="proj.projectName"
+                        class="flex items-start gap-3.5 py-3.5 first:pt-2.5 last:pb-0"
+                    >
+                        <!-- Project Monogram Avatar Square -->
+                        <span
+                            class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[#47A389]/25 bg-[#F2FAF7] font-mono text-[11px] font-bold text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/14 dark:text-[#7AD4BA]"
+                        >
+                            {{ projectInitials(proj.projectName) }}
+                        </span>
+
+                        <div class="min-w-0 flex-1">
+                            <div
+                                class="flex items-baseline justify-between gap-2"
+                            >
+                                <h3
+                                    class="truncate text-[13px] font-bold text-surface-950 dark:text-white"
+                                >
+                                    {{ proj.projectName }}
+                                </h3>
+                                <span
+                                    class="shrink-0 font-mono text-[11px] font-bold text-surface-700 tabular-nums dark:text-surface-200"
+                                >
+                                    {{ proj.completionRate }}%
+                                </span>
+                            </div>
+
+                            <p
+                                class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11.5px] text-surface-500 dark:text-surface-400"
+                            >
+                                <span class="tabular-nums">
+                                    {{ proj.completedTasks }}/{{
+                                        proj.totalTasks
+                                    }}
+                                    tugas selesai
+                                </span>
+                                <span
+                                    class="text-surface-300 dark:text-surface-700"
+                                    >·</span
+                                >
+                                <span class="font-mono text-[10.5px]">
+                                    {{ formatDate(proj.earliestDue) }} –
+                                    {{ formatDate(proj.latestDue) }}
+                                </span>
+                                <template v-if="proj.urgentCount > 0">
+                                    <span
+                                        class="text-surface-300 dark:text-surface-700"
+                                        >·</span
+                                    >
+                                    <span
+                                        class="font-semibold text-[#8A5D00] dark:text-[#FFD54F]"
+                                    >
+                                        {{ proj.urgentCount }} mendesak
+                                    </span>
+                                </template>
+                            </p>
+
+                            <div
+                                class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
+                            >
+                                <div
+                                    class="h-full rounded-full bg-[#47A389] transition-all duration-500"
+                                    :style="{
+                                        width: `${proj.completionRate}%`,
+                                    }"
+                                />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div
+                    v-else
+                    class="flex flex-1 items-center justify-center py-12 text-xs text-surface-400"
+                >
+                    Belum ada proyek dengan agenda tenggat pada bulan ini.
+                </div>
+            </section>
+
+            <!-- BOTTOM-RIGHT: Checklist-Style Upcoming Agenda (Mirroring Reference Todo List) -->
+            <section
+                class="flex flex-col rounded-xl border border-surface-200/90 bg-white p-5 shadow-card sm:p-6 lg:col-span-6 dark:border-surface-800 dark:bg-[#11161C]"
+            >
+                <div
+                    class="flex items-center justify-between gap-2 border-b border-surface-100 pb-3.5 dark:border-surface-800"
+                >
+                    <div>
+                        <h2
+                            class="text-base font-bold tracking-tight text-surface-950 dark:text-white"
+                        >
+                            Daftar Agenda Mendatang
+                        </h2>
+                        <p
+                            class="mt-0.5 text-xs text-surface-500 dark:text-surface-400"
+                        >
+                            Urutan kronologis tenggat tugas tim bulan ini
+                        </p>
+                    </div>
+                    <span
+                        class="inline-flex items-center gap-1 rounded-md border border-surface-200/90 bg-surface-50 px-2.5 py-1 font-mono text-[10.5px] font-bold text-surface-600 tabular-nums dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
+                    >
+                        <Clock class="h-3 w-3 text-[#47A389]" />
+                        {{ agendaTasks.length }} agenda
+                    </span>
+                </div>
+
+                <div
+                    v-if="agendaTasks.length > 0"
+                    class="mt-3 flex-1 space-y-2"
+                >
+                    <component
+                        :is="canViewTasks ? Link : 'div'"
+                        v-for="task in agendaTasks"
+                        :key="`todo-agenda-${task.id}`"
+                        :href="
+                            canViewTasks
+                                ? taskRoutes.show.url(task.id)
+                                : undefined
+                        "
+                        class="group flex items-center gap-3 rounded-xl border border-surface-200/85 bg-surface-50/45 px-3.5 py-3 transition hover:border-[#47A389]/55 hover:bg-white dark:border-surface-800 dark:bg-[#151B23]/70 dark:hover:border-[#47A389]/50 dark:hover:bg-[#171E27]"
+                    >
+                        <!-- Crisp Checkbox-Style Status Indicator (Exact Reference Todo Feel) -->
+                        <span
+                            class="grid h-4.5 w-4.5 shrink-0 place-items-center rounded-[5px] border transition"
+                            :class="
+                                task.status === 'done'
+                                    ? 'border-[#122620] bg-[#122620] text-white dark:border-[#47A389] dark:bg-[#47A389] dark:text-[#071A14]'
+                                    : 'border-surface-300 bg-white group-hover:border-[#47A389] dark:border-surface-600 dark:bg-[#0D1117]'
+                            "
+                        >
+                            <Check
+                                v-if="task.status === 'done'"
+                                class="h-3 w-3 stroke-[2.8]"
+                            />
+                        </span>
+
+                        <div class="min-w-0 flex-1">
+                            <p
+                                class="truncate text-[13px] font-semibold text-surface-900 transition group-hover:text-[#1D5E4C] dark:text-surface-100 dark:group-hover:text-[#7AD4BA]"
+                                :class="
+                                    task.status === 'done'
+                                        ? 'line-through opacity-55'
+                                        : ''
+                                "
+                            >
+                                {{ task.title }}
+                            </p>
+                            <p
+                                class="mt-0.5 truncate text-[11px] text-surface-500 dark:text-surface-400"
+                            >
+                                {{ task.project_name }} ·
+                                {{
+                                    task.due_date
+                                        ? relativeDueLabel(task.due_date)
+                                        : 'Tanggal mulai'
+                                }}
+                            </p>
+                        </div>
+
+                        <!-- Right-Aligned Rectangular Date Stamp (Like SEP 01 / SEP 02 in Reference) -->
+                        <div class="flex shrink-0 items-center gap-2">
                             <Avatar
                                 v-if="task.assignee"
                                 :src="task.assignee.avatar"
                                 :initials="task.assignee.initials"
                                 :alt="task.assignee.name"
                                 size="xs"
-                                class="shrink-0"
+                                class="hidden sm:inline-flex"
                             />
+                            <span
+                                class="rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold tracking-wide uppercase tabular-nums"
+                                :class="getDateStampClass(task)"
+                            >
+                                {{ dateParts(taskDate(task)).month }}
+                                {{ dateParts(taskDate(task)).day }}
+                            </span>
                         </div>
-                    </div>
+                    </component>
                 </div>
-            </aside>
+
+                <div
+                    v-else
+                    class="flex flex-1 items-center justify-center py-12 text-xs text-surface-400"
+                >
+                    Tidak ada agenda mendatang pada bulan ini.
+                </div>
+            </section>
         </div>
     </div>
 </template>

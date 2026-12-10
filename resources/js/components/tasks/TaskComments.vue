@@ -9,13 +9,14 @@ import Input from '@/components/ui/Input.vue';
 import Avatar from '@/components/ui/Avatar.vue';
 import Modal from '@/components/ui/Modal.vue';
 import { REVIEW_STATUS_LABELS } from '@/lib/activity';
+import { MessageSquare, Send } from '@lucide/vue';
 import type { Task, TaskComment } from '@/types';
 
 const props = defineProps<{
     task: Task;
 }>();
 
-const { success, error: toastError } = useToast();
+const { success } = useToast();
 
 const page = usePage();
 
@@ -40,6 +41,12 @@ const savingEdit = ref(false);
 const deleteConfirmModal = ref(false);
 const commentToDelete = ref<TaskComment | null>(null);
 const deletingComment = ref(false);
+
+function resolveAvatar(
+    user?: { avatar_url?: string | null; avatar?: string | null } | null,
+): string | null {
+    return user?.avatar_url ?? user?.avatar ?? null;
+}
 
 function formatRelativeTime(dateString: string): string {
     const date = new Date(dateString);
@@ -69,6 +76,16 @@ function formatFullDateTime(dateString: string): string {
         hour: '2-digit',
         minute: '2-digit',
     });
+}
+
+function decisionBadgeClass(decision: string): string {
+    if (decision === 'approved') {
+        return 'border-[#47A389]/35 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/16 dark:text-[#7AD4BA]';
+    }
+    if (decision === 'revision') {
+        return 'border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]';
+    }
+    return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/12 dark:text-rose-300';
 }
 
 function startEdit(comment: TaskComment): void {
@@ -130,6 +147,7 @@ async function handleSubmit(): Promise<void> {
 
     if (result) {
         newCommentContent.value = '';
+        success('Komentar dikirim', 'Komentar berhasil ditambahkan.');
     }
 
     submittingComment.value = false;
@@ -145,216 +163,287 @@ onMounted(() => void fetchComments());
 </script>
 
 <template>
-    <div class="space-y-6">
-        <!-- Comments Section -->
-        <section class="card">
-            <div class="mb-4 flex items-center justify-between">
-                <h3
-                    class="text-lg font-semibold text-surface-900 dark:text-surface-100"
+    <div>
+        <section
+            class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+        >
+            <div
+                class="flex items-center justify-between gap-2 border-b border-surface-100 px-5 py-4 dark:border-surface-800/90"
+            >
+                <div class="flex items-center gap-2.5">
+                    <span
+                        class="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#47A389]/25 bg-[#F2FAF7] text-[#2A6A58] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
+                    >
+                        <MessageSquare class="h-4 w-4" />
+                    </span>
+                    <div>
+                        <h3
+                            class="text-sm font-bold tracking-tight text-surface-950 sm:text-base dark:text-surface-50"
+                        >
+                            Diskusi & Komentar
+                        </h3>
+                    </div>
+                </div>
+                <span
+                    class="inline-flex items-center rounded-md border border-surface-200/90 bg-surface-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-surface-600 tabular-nums dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
                 >
-                    Komentar
-                </h3>
-                <span class="text-sm text-surface-500 dark:text-surface-400">
                     {{ commentsMeta.total }} komentar
                 </span>
             </div>
 
-            <!-- Comment Form -->
-            <form @submit.prevent="handleSubmit" class="mb-6 space-y-3">
-                <div class="flex gap-3">
-                    <Avatar
-                        v-if="page.props.auth.user"
-                        :initials="page.props.auth.user.initials"
-                        :src="page.props.auth.user.avatar"
-                        size="md"
-                    />
-                    <div class="flex-1">
-                        <Input
-                            v-model="newCommentContent"
-                            type="textarea"
-                            rows="3"
-                            placeholder="Tulis komentar..."
-                            :loading="submittingComment"
-                        />
-                        <div class="mt-2 flex justify-end">
-                            <Button
-                                type="submit"
-                                variant="primary"
-                                size="sm"
-                                :loading="submittingComment"
-                                :disabled="!newCommentContent.trim()"
-                            >
-                                Kirim
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-            </form>
-
-            <!-- Error -->
-            <div
-                v-if="commentsError"
-                class="bg-accent-50 text-accent-700 dark:bg-accent-900/30 dark:text-accent-300 mb-4 rounded-lg p-3 text-sm"
-            >
-                {{ commentsError }}
-            </div>
-
-            <!-- Comments List -->
-            <div
-                v-if="commentsLoading && comments.length === 0"
-                class="space-y-3"
-            >
-                <div
-                    v-for="i in 3"
-                    :key="i"
-                    class="h-20 animate-pulse rounded-lg bg-surface-100 dark:bg-surface-800"
-                />
-            </div>
-
-            <div v-else-if="comments.length === 0" class="py-8 text-center">
-                <p class="text-surface-500 dark:text-surface-400">
-                    Belum ada komentar
-                </p>
-                <p class="mt-1 text-sm text-surface-600 dark:text-surface-300">
-                    Jadilah yang pertama berkomentar
-                </p>
-            </div>
-
-            <div v-else class="space-y-4">
-                <div
-                    v-for="comment in comments"
-                    :key="comment.id"
-                    class="border-t border-surface-200 pt-4 first:border-0 first:pt-0 dark:border-surface-700"
-                >
-                    <div class="flex gap-3">
+            <div class="p-5">
+                <!-- Comment Form -->
+                <form class="mb-6" @submit.prevent="handleSubmit">
+                    <div class="flex items-start gap-3">
                         <Avatar
-                            :initials="comment.user?.initials || '?'"
-                            :src="comment.user?.avatar"
-                            size="sm"
+                            v-if="page.props.auth.user"
+                            :initials="page.props.auth.user.initials"
+                            :src="resolveAvatar(page.props.auth.user)"
+                            size="md"
+                            class="hidden sm:inline-flex"
                         />
-                        <div class="min-w-0 flex-1">
-                            <div class="flex items-center gap-2">
-                                <p
-                                    class="truncate font-medium text-surface-900 dark:text-surface-100"
-                                >
-                                    {{
-                                        comment.user?.name ||
-                                        'Pengguna tidak dikenal'
-                                    }}
-                                </p>
-                                <span
-                                    v-if="comment.decision_type"
-                                    class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase"
-                                    :class="
-                                        comment.decision_type === 'approved'
-                                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200'
-                                            : comment.decision_type ===
-                                                'revision'
-                                              ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
-                                              : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-200'
-                                    "
-                                >
-                                    {{
-                                        REVIEW_STATUS_LABELS[
-                                            comment.decision_type
-                                        ]
-                                    }}
-                                </span>
-                                <time
-                                    class="text-xs whitespace-nowrap text-surface-500 dark:text-surface-400"
-                                >
-                                    {{ formatRelativeTime(comment.created_at) }}
-                                </time>
-                                <span
-                                    v-if="
-                                        comment.updated_at !==
-                                        comment.created_at
-                                    "
-                                    class="text-xs text-surface-600 dark:text-surface-300"
-                                >
-                                    (diedit)
-                                </span>
-                            </div>
-                            <p
-                                class="mt-1 whitespace-pre-wrap text-surface-700 dark:text-surface-300"
-                            >
-                                {{ comment.content }}
-                            </p>
-                            <div
-                                v-if="editingCommentId === comment.id"
-                                class="mt-3 space-y-2"
-                            >
-                                <Input
-                                    v-model="editingContent"
-                                    type="textarea"
-                                    rows="3"
-                                    :loading="savingEdit"
-                                />
-                                <div class="flex justify-end gap-2">
-                                    <Button
-                                        variant="secondary"
-                                        size="sm"
-                                        @click="cancelEdit"
-                                        :disabled="savingEdit"
-                                    >
-                                        Batal
-                                    </Button>
-                                    <Button
-                                        variant="primary"
-                                        size="sm"
-                                        @click="saveEdit"
-                                        :loading="savingEdit"
-                                    >
-                                        Simpan
-                                    </Button>
-                                </div>
-                            </div>
-                            <div
-                                v-else-if="
-                                    comment.can_update || comment.can_delete
-                                "
-                                class="mt-2 flex gap-2"
-                            >
+                        <div class="min-w-0 flex-1 space-y-2.5">
+                            <Input
+                                v-model="newCommentContent"
+                                type="textarea"
+                                rows="3"
+                                placeholder="Tulis pembaruan progres, catatan, atau pertanyaan..."
+                                :loading="submittingComment"
+                            />
+                            <div class="flex items-center justify-end">
                                 <Button
-                                    v-if="comment.can_update"
-                                    variant="ghost"
+                                    type="submit"
+                                    variant="primary"
                                     size="sm"
-                                    @click="startEdit(comment)"
+                                    :loading="submittingComment"
+                                    :disabled="!newCommentContent.trim()"
                                 >
-                                    <component
-                                        :is="getIcon('Edit')"
-                                        class="h-3.5 w-3.5"
-                                    />
-                                    Edit
-                                </Button>
-                                <Button
-                                    v-if="comment.can_delete"
-                                    variant="ghost"
-                                    size="sm"
-                                    class="text-accent-700 dark:text-accent-300"
-                                    @click="confirmDelete(comment)"
-                                >
-                                    <component
-                                        :is="getIcon('Trash2')"
-                                        class="h-3.5 w-3.5"
-                                    />
-                                    Hapus
+                                    <Send class="h-3.5 w-3.5" />
+                                    Kirim Komentar
                                 </Button>
                             </div>
                         </div>
                     </div>
+                </form>
+
+                <!-- Error -->
+                <div
+                    v-if="commentsError"
+                    class="mb-4 rounded-xl border border-rose-200 bg-rose-50/90 p-3.5 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+                    role="alert"
+                >
+                    {{ commentsError }}
                 </div>
 
-                <!-- Load More -->
-                <div v-if="hasMoreComments" class="mt-4 text-center">
-                    <Button
-                        variant="secondary"
-                        @click="loadMoreComments"
-                        :loading="commentsLoading"
+                <!-- Loading Skeleton -->
+                <div
+                    v-if="commentsLoading && comments.length === 0"
+                    class="space-y-3"
+                >
+                    <div
+                        v-for="i in 3"
+                        :key="i"
+                        class="flex animate-pulse gap-3 rounded-xl border border-surface-100 p-3.5 dark:border-surface-800"
                     >
-                        Muat {{ commentsMeta.total - comments.length }} komentar
-                        lainnya
-                    </Button>
+                        <div
+                            class="h-8 w-8 shrink-0 rounded-full bg-surface-100 dark:bg-surface-800"
+                        />
+                        <div class="flex-1 space-y-2">
+                            <div
+                                class="h-3.5 w-40 rounded bg-surface-100 dark:bg-surface-800"
+                            />
+                            <div
+                                class="h-3 w-full rounded bg-surface-100 dark:bg-surface-800"
+                            />
+                            <div
+                                class="h-3 w-2/3 rounded bg-surface-100 dark:bg-surface-800"
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Empty State -->
+                <div
+                    v-else-if="comments.length === 0"
+                    class="rounded-xl border border-dashed border-surface-200/90 bg-surface-50/50 px-4 py-10 text-center dark:border-surface-800 dark:bg-[#0D1117]/60"
+                >
+                    <MessageSquare
+                        class="mx-auto mb-2.5 h-8 w-8 text-surface-300 dark:text-surface-600"
+                    />
+                    <p
+                        class="text-sm font-semibold text-surface-700 dark:text-surface-200"
+                    >
+                        Belum ada komentar
+                    </p>
+                    <p
+                        class="mt-1 text-xs text-surface-500 dark:text-surface-400"
+                    >
+                        Mulai diskusi atau tinggalkan catatan untuk tim pada
+                        tugas ini.
+                    </p>
+                </div>
+
+                <!-- Comments List -->
+                <div
+                    v-else
+                    class="divide-y divide-surface-100 dark:divide-surface-800/80"
+                >
+                    <article
+                        v-for="comment in comments"
+                        :key="comment.id"
+                        class="py-4 first:pt-0 last:pb-0"
+                    >
+                        <div class="flex items-start gap-3">
+                            <Avatar
+                                :initials="comment.user?.initials || '?'"
+                                :src="resolveAvatar(comment.user)"
+                                size="sm"
+                                class="mt-0.5 shrink-0"
+                            />
+                            <div class="min-w-0 flex-1">
+                                <div
+                                    class="flex flex-wrap items-center gap-x-2 gap-y-1"
+                                >
+                                    <p
+                                        class="truncate text-sm font-semibold text-surface-950 dark:text-surface-50"
+                                    >
+                                        {{
+                                            comment.user?.name ||
+                                            'Pengguna tidak dikenal'
+                                        }}
+                                    </p>
+                                    <span
+                                        v-if="comment.decision_type"
+                                        class="inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase"
+                                        :class="
+                                            decisionBadgeClass(
+                                                comment.decision_type,
+                                            )
+                                        "
+                                    >
+                                        {{
+                                            REVIEW_STATUS_LABELS[
+                                                comment.decision_type
+                                            ]
+                                        }}
+                                    </span>
+                                    <time
+                                        class="text-xs whitespace-nowrap text-surface-500 tabular-nums dark:text-surface-400"
+                                        :title="
+                                            formatFullDateTime(
+                                                comment.created_at,
+                                            )
+                                        "
+                                    >
+                                        {{
+                                            formatRelativeTime(
+                                                comment.created_at,
+                                            )
+                                        }}
+                                    </time>
+                                    <span
+                                        v-if="
+                                            comment.updated_at !==
+                                            comment.created_at
+                                        "
+                                        class="rounded border border-surface-200/80 bg-surface-50 px-1.5 py-0.5 text-[10px] font-medium text-surface-500 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-400"
+                                    >
+                                        diedit
+                                    </span>
+                                </div>
+
+                                <!-- Edit Mode (Replaces body cleanly without duplicating text) -->
+                                <div
+                                    v-if="editingCommentId === comment.id"
+                                    class="mt-2.5 space-y-2.5"
+                                >
+                                    <Input
+                                        v-model="editingContent"
+                                        type="textarea"
+                                        rows="3"
+                                        :loading="savingEdit"
+                                    />
+                                    <div
+                                        class="flex flex-wrap justify-end gap-2"
+                                    >
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            :disabled="savingEdit"
+                                            @click="cancelEdit"
+                                        >
+                                            Batal
+                                        </Button>
+                                        <Button
+                                            variant="primary"
+                                            size="sm"
+                                            :loading="savingEdit"
+                                            :disabled="!editingContent.trim()"
+                                            @click="saveEdit"
+                                        >
+                                            Simpan
+                                        </Button>
+                                    </div>
+                                </div>
+
+                                <!-- Read Mode -->
+                                <template v-else>
+                                    <p
+                                        class="mt-1.5 text-sm leading-relaxed break-words whitespace-pre-wrap text-surface-700 dark:text-surface-300"
+                                    >
+                                        {{ comment.content }}
+                                    </p>
+
+                                    <div
+                                        v-if="
+                                            comment.can_update ||
+                                            comment.can_delete
+                                        "
+                                        class="mt-2 flex flex-wrap items-center gap-1"
+                                    >
+                                        <Button
+                                            v-if="comment.can_update"
+                                            variant="ghost"
+                                            size="sm"
+                                            @click="startEdit(comment)"
+                                        >
+                                            <component
+                                                :is="getIcon('Edit')"
+                                                class="h-3.5 w-3.5"
+                                            />
+                                            Edit
+                                        </Button>
+                                        <Button
+                                            v-if="comment.can_delete"
+                                            variant="ghost"
+                                            size="sm"
+                                            class="!text-rose-600 hover:!bg-rose-50 hover:!text-rose-700 dark:!text-rose-400 dark:hover:!bg-rose-500/12 dark:hover:!text-rose-300"
+                                            @click="confirmDelete(comment)"
+                                        >
+                                            <component
+                                                :is="getIcon('Trash2')"
+                                                class="h-3.5 w-3.5"
+                                            />
+                                            Hapus
+                                        </Button>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- Load More -->
+                    <div v-if="hasMoreComments" class="pt-4 text-center">
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            :loading="commentsLoading"
+                            @click="loadMoreComments"
+                        >
+                            Muat {{ commentsMeta.total - comments.length }}
+                            komentar lainnya
+                        </Button>
+                    </div>
                 </div>
             </div>
         </section>
@@ -368,10 +457,10 @@ onMounted(() => void fetchComments());
                 commentToDelete = null;
             "
         >
-            <p class="text-surface-600 dark:text-surface-300">
+            <p class="text-sm text-surface-600 dark:text-surface-300">
                 Apakah Anda yakin ingin menghapus komentar ini?
             </p>
-            <p class="mt-2 text-sm text-surface-500 dark:text-surface-400">
+            <p class="mt-2 text-xs text-surface-500 dark:text-surface-400">
                 Komentar akan dihapus permanen dan tidak dapat dipulihkan.
             </p>
 
@@ -387,10 +476,10 @@ onMounted(() => void fetchComments());
                 </Button>
                 <Button
                     variant="destructive"
-                    @click="executeDelete"
                     :loading="deletingComment"
+                    @click="executeDelete"
                 >
-                    Hapus
+                    Hapus Komentar
                 </Button>
             </template>
         </Modal>

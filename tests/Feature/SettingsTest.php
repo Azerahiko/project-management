@@ -3,6 +3,7 @@
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Testing\File as TestingFile;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -20,6 +21,25 @@ function settingsUser(): User
     $user->assignRole('developer');
 
     return $user;
+}
+
+function fakeAvatarImage(string $filename, ?int $kilobytes = null): TestingFile
+{
+    $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+
+    $payloads = [
+        'jpg' => '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCWiiirPmD/2Q==',
+        'jpeg' => '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCWiiirPmD/2Q==',
+        'png' => 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwX9wJAAKoAXSF/5eUAAAAAElFTkSuQmCC',
+        'webp' => 'UklGRjAAAABXRUJQVlA4ICQAAABwAQCdASoBAAEAAUAmJaACdAIHgADSJl/+bA/+zf/j3tYAAAA=',
+    ];
+
+    $binary = base64_decode($payloads[$extension] ?? $payloads['jpg'], true);
+    assert(is_string($binary));
+
+    $file = UploadedFile::fake()->createWithContent($filename, $binary);
+
+    return $kilobytes !== null ? $file->size($kilobytes) : $file;
 }
 
 it('redirects guests away from settings', function () {
@@ -209,7 +229,7 @@ it('uploads a valid profile avatar and exposes its public url', function (string
 
     $this->actingAs($user)
         ->post('/settings/avatar', [
-            'avatar' => UploadedFile::fake()->image($filename, 320, 320),
+            'avatar' => fakeAvatarImage($filename),
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors()
@@ -235,7 +255,7 @@ it('deletes the previous avatar file when a new avatar is uploaded', function ()
 
     $this->actingAs($user)
         ->post('/settings/avatar', [
-            'avatar' => UploadedFile::fake()->image('lama.jpg', 320, 320),
+            'avatar' => fakeAvatarImage('lama.jpg'),
         ])
         ->assertRedirect();
 
@@ -246,7 +266,7 @@ it('deletes the previous avatar file when a new avatar is uploaded', function ()
 
     $this->actingAs($user)
         ->post('/settings/avatar', [
-            'avatar' => UploadedFile::fake()->image('baru.png', 320, 320),
+            'avatar' => fakeAvatarImage('baru.png'),
         ])
         ->assertRedirect();
 
@@ -277,7 +297,7 @@ it('rejects avatar uploads larger than 2 MB', function () {
 
     $this->actingAs($user)
         ->post('/settings/avatar', [
-            'avatar' => UploadedFile::fake()->image('besar.jpg', 320, 320)->size(2049),
+            'avatar' => fakeAvatarImage('besar.jpg', 2049),
         ])
         ->assertSessionHasErrors('avatar');
 
@@ -312,7 +332,7 @@ it('redirects guests away from avatar endpoints', function () {
     Storage::fake('public');
 
     $this->post('/settings/avatar', [
-        'avatar' => UploadedFile::fake()->image('tamu.jpg', 320, 320),
+        'avatar' => fakeAvatarImage('tamu.jpg'),
     ])->assertRedirect('/login');
 
     $this->delete('/settings/avatar')->assertRedirect('/login');

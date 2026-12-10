@@ -1,22 +1,42 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue';
-import { router } from '@inertiajs/vue3';
-import { usePage, Link } from '@inertiajs/vue3';
+import { router, usePage, Link } from '@inertiajs/vue3';
 import projects from '@/routes/projects';
 import tasks from '@/routes/tasks';
+import penugasan from '@/routes/penugasan';
 import api from '@/lib/api';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { useProjects } from '@/composables/useProjects';
 import { useToast } from '@/composables/useToast';
 import { getIcon } from '@/components/sidebar/icons';
 import Button from '@/components/ui/Button.vue';
-import Dropdown from '@/components/ui/Dropdown.vue';
 import Avatar from '@/components/ui/Avatar.vue';
 import Modal from '@/components/ui/Modal.vue';
 import Table from '@/components/ui/Table.vue';
 import Input from '@/components/ui/Input.vue';
 import Select from '@/components/ui/Select.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
 import DeadlineBadge from '@/components/tasks/DeadlineBadge.vue';
+import {
+    Archive,
+    Calendar,
+    Check,
+    CheckSquare,
+    Clock,
+    Download,
+    FileText,
+    FolderKanban,
+    MessageSquare,
+    Pencil,
+    Plus,
+    Send,
+    Trash2,
+    Upload,
+    UserMinus,
+    UserPlus,
+    Users,
+    X,
+} from '@lucide/vue';
 import type {
     Project,
     ProjectComment,
@@ -39,15 +59,19 @@ const props = defineProps<{
 }>();
 
 const project = computed(() => props.project);
+const projectId = props.project.id;
 
-const canViewTrashedTasks = computed(() => {
-    const userPerms = (page.props.auth?.user as any)?.permissions || [];
-    return userPerms.includes('tasks.view');
-});
+type ProjectTab = 'overview' | 'members' | 'files' | 'comments';
+const activeTab = ref<ProjectTab>('overview');
 
 const canViewTasks = computed(() => {
     const userPerms = (page.props.auth?.user as any)?.permissions || [];
     return userPerms.includes('tasks.view');
+});
+
+const canCreateTask = computed(() => {
+    const userPerms = (page.props.auth?.user as any)?.permissions || [];
+    return userPerms.includes('tasks.create');
 });
 
 const currentUserId = computed(() => page.props.auth?.user?.id);
@@ -60,6 +84,12 @@ const isAdminOrPm = computed(() => {
     );
 });
 
+function resolveAvatar(
+    person?: { avatar_url?: string | null; avatar?: string | null } | null,
+): string | null {
+    return person?.avatar_url ?? person?.avatar ?? null;
+}
+
 function canOpenTask(task: {
     assignee_id?: number | null;
     assignee?: { id: number } | null;
@@ -70,7 +100,6 @@ function canOpenTask(task: {
     const assigneeId = task.assignee_id ?? task.assignee?.id;
     if (assigneeId !== currentUserId.value) return false;
 
-    // Reviewer can open own tasks unless status is 'todo' (selaras TaskPolicy@view)
     const userRoles = page.props.auth?.user?.roles ?? [];
     if (
         userRoles.includes('reviewer') &&
@@ -92,13 +121,20 @@ const canManageTrashedTasks = computed(() => {
         ) || userPerms.includes('tasks.delete')
     );
 });
-const projectId = props.project.id;
 
 const projectStatusForBadge = computed(() => {
     if (props.project.status === 'completed') return 'done';
     if (props.project.status === 'archived') return 'done';
     return 'todo';
 });
+
+const isProjectOverdue = computed(() =>
+    Boolean(
+        project.value.end_date &&
+        new Date(project.value.end_date) < new Date() &&
+        project.value.status !== 'completed',
+    ),
+);
 
 const projectRoleOptions = [
     { value: 'manager', label: 'Manajer' },
@@ -115,17 +151,25 @@ const specializationOptions = [
 ];
 
 const memberColumns = [
-    { key: 'user', label: 'Anggota', class: 'max-w-xs' },
-    { key: 'role', label: 'Peran', class: 'max-w-xs' },
-    { key: 'joined_at', label: 'Bergabung', class: 'max-w-xs' },
-    { key: 'actions', label: 'Aksi' },
+    { key: 'user', label: 'Anggota', class: 'min-w-[200px]' },
+    { key: 'role', label: 'Peran', class: 'min-w-[220px]' },
+    { key: 'joined_at', label: 'Bergabung', class: 'whitespace-nowrap' },
+    { key: 'actions', label: 'Aksi', class: 'w-[120px]' },
 ];
 
 const taskColumns = [
-    { key: 'title', label: 'Tugas', class: 'max-w-xs' },
-    { key: 'status', label: 'Status', class: 'max-w-xs' },
-    { key: 'assignee', label: 'Assignee', class: 'max-w-xs' },
-    { key: 'due_date', label: 'Tenggat', class: 'max-w-xs' },
+    { key: 'title', label: 'Tugas', class: 'min-w-[200px]' },
+    { key: 'status', label: 'Status', class: 'whitespace-nowrap' },
+    { key: 'assignee', label: 'Assignee', class: 'min-w-[150px]' },
+    { key: 'due_date', label: 'Tenggat', class: 'whitespace-nowrap' },
+];
+
+const fileColumns = [
+    { key: 'name', label: 'Berkas', class: 'min-w-[220px]' },
+    { key: 'size', label: 'Ukuran', class: 'whitespace-nowrap' },
+    { key: 'uploader', label: 'Pengunggah', class: 'min-w-[140px]' },
+    { key: 'created_at', label: 'Diunggah', class: 'whitespace-nowrap' },
+    { key: 'actions', label: 'Aksi', class: 'w-[96px]' },
 ];
 
 const availableUsers = ref<
@@ -154,19 +198,14 @@ const deleteModalOpen = ref(false);
 const deleteLoading = ref(false);
 
 const editMemberRole = ref<{
-    frontend: ProjectMember;
+    member: ProjectMember;
     project_role: string;
     specialization: string | undefined;
 } | null>(null);
 const savingMemberRole = ref(false);
 
-const fileColumns = [
-    { key: 'name', label: 'Berkas', class: 'max-w-xs' },
-    { key: 'size', label: 'Ukuran', class: 'max-w-xs' },
-    { key: 'uploader', label: 'Pengunggah', class: 'max-w-xs' },
-    { key: 'created_at', label: 'Diunggah', class: 'max-w-xs' },
-    { key: 'actions', label: 'Aksi' },
-];
+const memberToRemove = ref<ProjectMember | null>(null);
+const removingMember = ref(false);
 
 const files = ref<ProjectFile[]>([]);
 const filesLoading = ref(true);
@@ -201,6 +240,18 @@ const fileToDelete = ref<ProjectFile | null>(null);
 const deletingFile = ref(false);
 const downloadingFileId = ref<number | null>(null);
 
+const comments = ref<ProjectComment[]>([]);
+const commentsLoading = ref(true);
+const commentsError = ref<string | null>(null);
+const newCommentContent = ref('');
+const submittingComment = ref(false);
+const editingCommentId = ref<number | null>(null);
+const editingContent = ref('');
+const savingEdit = ref(false);
+const commentDeleteModalOpen = ref(false);
+const commentToDelete = ref<ProjectComment | null>(null);
+const deletingComment = ref(false);
+
 async function loadFiles(): Promise<void> {
     filesLoading.value = true;
     filesError.value = false;
@@ -221,6 +272,7 @@ async function loadFiles(): Promise<void> {
         filesLoading.value = false;
     }
 }
+
 async function loadComments(): Promise<void> {
     commentsLoading.value = true;
     commentsError.value = null;
@@ -417,21 +469,6 @@ async function submitUpload(): Promise<void> {
     }
 }
 
-function filenameFromDisposition(header?: string): string | null {
-    if (!header) return null;
-
-    const encoded = /filename\*=utf-8''([^;]+)/i.exec(header);
-    if (encoded?.[1]) {
-        try {
-            return decodeURIComponent(encoded[1]);
-        } catch {
-            return null;
-        }
-    }
-
-    return /filename="?([^";]+)"?/i.exec(header)?.[1] ?? null;
-}
-
 async function downloadFile(file: ProjectFile): Promise<void> {
     if (downloadingFileId.value !== null) return;
 
@@ -489,25 +526,15 @@ function formatFileSize(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-const comments = ref<ProjectComment[]>([]);
-const commentsLoading = ref(true);
-const commentsError = ref<string | null>(null);
-const newCommentContent = ref('');
-const submittingComment = ref(false);
-const editingCommentId = ref<number | null>(null);
-const editingContent = ref('');
-const savingEdit = ref(false);
-const commentDeleteModalOpen = ref(false);
-const commentToDelete = ref<ProjectComment | null>(null);
-const deletingComment = ref(false);
-
 function fileExtension(name: string): string {
     const extension = name.split('.').pop();
     return extension && extension !== name ? extension.toUpperCase() : 'FILE';
 }
 
-onMounted(loadFiles);
-onMounted(loadComments);
+onMounted(() => {
+    void loadFiles();
+    void loadComments();
+});
 
 async function loadAvailableUsers(): Promise<void> {
     loadingAvailableUsers.value = true;
@@ -522,8 +549,8 @@ async function loadAvailableUsers(): Promise<void> {
 
 function openAddMemberModal(): void {
     newMemberForm.user_id = '';
-    newMemberForm.project_role = 'developer' as string;
-    newMemberForm.specialization = undefined;
+    newMemberForm.project_role = 'developer';
+    newMemberForm.specialization = 'fullstack';
     newMemberErrors.value = {};
     addMemberModalOpen.value = true;
     void loadAvailableUsers();
@@ -533,26 +560,27 @@ function onUserSelected(): void {
     if (newMemberErrorBag.value.user_id) {
         delete newMemberErrors.value.user_id;
     }
-    const userIndex = availableUsers.value.findIndex(
+    const found = availableUsers.value.find(
         (u) => u.id === Number(newMemberForm.user_id),
     );
-    if (userIndex >= 0) {
-        const userRoles = availableUsers.value[userIndex].roles ?? [];
+    if (found) {
+        const userRoles = found.roles ?? [];
         if (userRoles.includes('reviewer')) {
-            newMemberForm.project_role = 'reviewer' as string;
+            newMemberForm.project_role = 'reviewer';
             newMemberForm.specialization = undefined;
         } else if (userRoles.includes('client')) {
-            newMemberForm.project_role = 'client' as string;
+            newMemberForm.project_role = 'client';
             newMemberForm.specialization = undefined;
         } else if (userRoles.includes('project_manager')) {
-            newMemberForm.project_role = 'manager' as string;
+            newMemberForm.project_role = 'manager';
             newMemberForm.specialization = undefined;
         } else if (userRoles.includes('developer')) {
-            newMemberForm.project_role = 'developer' as string;
-            newMemberForm.specialization = 'fullstack' as string;
+            newMemberForm.project_role = 'developer';
+            newMemberForm.specialization = 'fullstack';
         }
     }
 }
+
 async function executeAddMember(): Promise<void> {
     if (!newMemberForm.user_id) return;
 
@@ -564,7 +592,9 @@ async function executeAddMember(): Promise<void> {
             projectId,
             Number(newMemberForm.user_id),
             newMemberForm.project_role,
-            newMemberForm.specialization,
+            newMemberForm.project_role === 'developer'
+                ? newMemberForm.specialization
+                : undefined,
         );
         success('Anggota ditambahkan', 'Pengguna telah ditambahkan ke proyek.');
         addMemberModalOpen.value = false;
@@ -580,33 +610,44 @@ async function executeAddMember(): Promise<void> {
     }
 }
 
-function startEditMemberRole(frontend: ProjectMember): void {
-    // Don't allow editing owner
-    if (frontend.is_owner) return;
+function startEditMemberRole(member: ProjectMember): void {
+    if (member.is_owner) return;
+    const role = member.project_role ?? member.role;
     editMemberRole.value = {
-        frontend,
-        project_role: frontend.project_role ?? frontend.role,
-        specialization: frontend.specialization ?? undefined,
+        member,
+        project_role: role,
+        specialization:
+            role === 'developer'
+                ? (member.specialization ?? 'fullstack')
+                : undefined,
     };
+}
+
+function onInlineRoleChange(nextRole: string): void {
+    if (!editMemberRole.value) return;
+    editMemberRole.value.project_role = nextRole;
+    editMemberRole.value.specialization =
+        nextRole === 'developer'
+            ? (editMemberRole.value.specialization ?? 'fullstack')
+            : undefined;
 }
 
 async function saveMemberRole(): Promise<void> {
     if (!editMemberRole.value || savingMemberRole.value) return;
 
-    const { frontend, project_role, specialization } = editMemberRole.value;
-
+    const { member, project_role, specialization } = editMemberRole.value;
     savingMemberRole.value = true;
 
     try {
         await updateMember(
             projectId,
-            frontend.user_id,
+            member.user_id,
             project_role,
-            specialization,
+            project_role === 'developer' ? specialization : undefined,
         );
         success(
             'Peran diperbarui',
-            `Peran ${frontend.user?.name} telah diubah.`,
+            `Peran ${member.user?.name ?? 'anggota'} telah diubah.`,
         );
         editMemberRole.value = null;
         router.reload({ only: ['project'] });
@@ -623,26 +664,37 @@ function cancelEditMemberRole(): void {
     editMemberRole.value = null;
 }
 
-async function confirmRemoveMember(frontend: ProjectMember): Promise<void> {
-    if (frontend.is_owner) {
+function confirmRemoveMember(member: ProjectMember): void {
+    if (member.is_owner) {
         warning(
             'Tidak dapat dihapus',
             'Project Manager proyek tidak dapat dihapus dari anggota.',
         );
         return;
     }
+    memberToRemove.value = member;
+}
+
+async function executeRemoveMember(): Promise<void> {
+    if (!memberToRemove.value || removingMember.value) return;
+
+    const target = memberToRemove.value;
+    removingMember.value = true;
 
     try {
-        await removeMember(projectId, frontend.user_id);
+        await removeMember(projectId, target.user_id);
         success(
             'Anggota dihapus',
-            `${frontend.user?.name} telah dihapus dari proyek.`,
+            `${target.user?.name ?? 'Anggota'} telah dihapus dari proyek.`,
         );
+        memberToRemove.value = null;
         router.reload({ only: ['project'] });
     } catch (err: any) {
         if (err.response?.data?.message) {
             toastError('Gagal menghapus anggota', err.response.data.message);
         }
+    } finally {
+        removingMember.value = false;
     }
 }
 
@@ -658,7 +710,7 @@ async function executeDeleteProject(): Promise<void> {
         success('Proyek dihapus', 'Proyek telah berhasil dihapus.');
         router.visit(projects.index.url());
     } catch {
-        // Error handled by api interceptor
+        // Handled by api interceptor
     } finally {
         deleteLoading.value = false;
     }
@@ -681,454 +733,617 @@ function formatDateShort(dateString: string | null): string {
         year: 'numeric',
     });
 }
+
+function getProjectStatusBadgeClass(status: string | null | undefined): string {
+    if (status === 'active') {
+        return 'border-[#47A389]/35 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]';
+    }
+    if (status === 'completed') {
+        return 'border-[#2A6A58]/35 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#86D9C0]';
+    }
+    if (status === 'on_hold') {
+        return 'border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]';
+    }
+    return 'border-surface-200/90 bg-surface-50 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300';
+}
+
+function getProjectStatusDotClass(status: string | null | undefined): string {
+    if (status === 'active') return 'bg-[#47A389]';
+    if (status === 'completed') return 'bg-[#2A6A58] dark:bg-[#58B499]';
+    if (status === 'on_hold') return 'bg-[#FFC107]';
+    return 'bg-surface-400 dark:bg-surface-500';
+}
+
+function getProjectPriorityBadgeClass(
+    priority: string | null | undefined,
+): string {
+    if (priority === 'critical') {
+        return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/12 dark:text-rose-300';
+    }
+    if (priority === 'high') {
+        return 'border-[#FFC107]/50 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]';
+    }
+    if (priority === 'medium') {
+        return 'border-[#47A389]/35 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/14 dark:text-[#7AD4BA]';
+    }
+    return 'border-surface-200/90 bg-surface-50 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300';
+}
+
+function getTaskStatusBadgeClass(status: string | null | undefined): string {
+    if (status === 'done') {
+        return 'border-[#2A6A58]/35 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#86D9C0]';
+    }
+    if (status === 'in_progress') {
+        return 'border-[#47A389]/35 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]';
+    }
+    if (status === 'review') {
+        return 'border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]';
+    }
+    return 'border-surface-200/90 bg-surface-50 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300';
+}
 </script>
 
 <template>
-    <div class="space-y-6">
-        <!-- Header -->
-        <div
-            class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+    <div class="mx-auto max-w-6xl space-y-6">
+        <!-- Header with Dijital Code Illustration & Direct Visible Actions -->
+        <PageHeader
+            eyebrow="DETAIL PROYEK"
+            :title="project.name"
+            :description="project.description || 'Tidak ada deskripsi proyek.'"
+            :icon="FolderKanban"
+            tone="teal"
+            banner="workspace"
+            :back-href="projects.index.url()"
+            back-label="Kembali ke Daftar Proyek"
         >
-            <div class="flex-1">
-                <Link
-                    :href="projects.index.url()"
-                    class="btn-ghost btn-sm mb-2"
-                >
-                    <component
-                        :is="getIcon('ArrowLeft')"
-                        class="mr-1 h-4 w-4"
-                    />
-                    Kembali ke Daftar
-                </Link>
-                <h1
-                    class="text-2xl font-semibold tracking-tight text-surface-950 dark:text-surface-50"
-                >
-                    {{ project.name }}
-                </h1>
-                <p
-                    class="mt-1 text-sm leading-6 text-surface-700 dark:text-surface-200"
-                >
-                    {{ project.description || 'Tidak ada deskripsi' }}
-                </p>
-            </div>
-
-            <!-- Clean Calm System status & priority indicators (NO pill badges) -->
-            <div
-                class="flex flex-wrap items-center gap-2.5 text-xs font-medium text-surface-600 dark:text-surface-300"
-            >
-                <div
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-surface-200/80 bg-surface-50 px-2.5 py-1 dark:border-surface-700 dark:bg-surface-800/60"
+            <template #title-extra>
+                <span
+                    class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-semibold"
+                    :class="getProjectStatusBadgeClass(project.status)"
                 >
                     <span
-                        class="h-1.5 w-1.5 rounded-full bg-primary-700 dark:bg-primary-300"
+                        class="h-1.5 w-1.5 rounded-full"
+                        :class="getProjectStatusDotClass(project.status)"
                     />
                     <span>{{ project.status_label }}</span>
-                </div>
-                <div
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-surface-200/80 bg-surface-50 px-2.5 py-1 text-surface-500 dark:border-surface-700 dark:bg-surface-800/60 dark:text-surface-400"
+                </span>
+                <span
+                    class="inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold"
+                    :class="getProjectPriorityBadgeClass(project.priority)"
                 >
-                    <span>Prioritas: {{ project.priority_label }}</span>
-                </div>
-            </div>
+                    Prioritas: {{ project.priority_label }}
+                </span>
+            </template>
 
-            <Dropdown
+            <template
                 v-if="
                     project.can_update ||
-                    project.can_delete ||
-                    project.can_manage_members
+                    project.can_manage_members ||
+                    canManageTrashedTasks ||
+                    project.can_delete
                 "
-                triggerClass="btn-ghost"
+                #actions
             >
-                <template #trigger>
-                    <Button variant="ghost" size="sm">
-                        <component
-                            :is="getIcon('MoreHorizontal')"
-                            class="h-4 w-4"
-                        />
-                    </Button>
-                </template>
-
-                <template #content>
-                    <Link
-                        v-if="project.can_update"
-                        :href="projects.edit.url({ project: projectId })"
-                        class="dropdown-item"
-                    >
-                        <component
-                            :is="getIcon('Pencil')"
-                            class="mr-2 h-4 w-4"
-                        />
-                        Edit Proyek
-                    </Link>
-
-                    <Link
-                        v-if="canManageTrashedTasks"
-                        :href="tasks.trashed.url({ project: projectId })"
-                        class="dropdown-item"
-                    >
-                        <component
-                            :is="getIcon('Archive')"
-                            class="mr-2 h-4 w-4"
-                        />
-                        Tugas yang Dihapus
-                    </Link>
-
-                    <button
-                        v-if="project.can_manage_members"
-                        class="dropdown-item"
-                        @click="openAddMemberModal"
-                    >
-                        <component
-                            :is="getIcon('UserPlus')"
-                            class="mr-2 h-4 w-4"
-                        />
-                        Tambah Anggota
-                    </button>
-
-                    <button
-                        v-if="project.can_delete"
-                        class="dropdown-item text-accent-700 dark:text-accent-300"
-                        @click="confirmDeleteProject"
-                    >
-                        <component
-                            :is="getIcon('Trash2')"
-                            class="mr-2 h-4 w-4"
-                        />
-                        Hapus Proyek
-                    </button>
-                </template>
-            </Dropdown>
-        </div>
-
-        <!-- Progress -->
-        <div class="card">
-            <div
-                class="flex items-center justify-between text-xs text-surface-500 dark:text-surface-400"
-            >
-                <span>
-                    {{
-                        canViewTasks
-                            ? `${project.completed_tasks_count ?? 0}/${project.tasks_count ?? 0} Tugas`
-                            : 'Progres'
-                    }}
-                </span>
-                <span class="font-bold text-surface-900 dark:text-surface-100">
-                    {{ project.progress_percent ?? 0 }}%
-                </span>
-            </div>
-            <div
-                class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
-            >
-                <div
-                    class="h-full bg-primary-600 transition-all duration-300 dark:bg-primary-400"
-                    :style="{ width: `${project.progress_percent ?? 0}%` }"
-                />
-            </div>
-        </div>
-
-        <!-- Tugas Aktif & Antrean Proyek Section -->
-        <div class="card">
-            <div class="mb-3 flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                    <h3
-                        class="text-base font-semibold text-surface-900 dark:text-surface-100"
-                    >
-                        Tugas Aktif & Antrean Proyek
-                    </h3>
-                    <span
-                        v-if="
-                            project.active_tasks &&
-                            project.active_tasks.length > 0
-                        "
-                        class="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
-                    >
-                        {{ project.active_tasks.length }}
-                    </span>
-                </div>
-            </div>
-
-            <div
-                v-if="project.active_tasks && project.active_tasks.length > 0"
-                class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
-            >
-                <div
-                    v-for="task in project.active_tasks"
-                    :key="task.id"
-                    class="flex items-center justify-between gap-3 rounded-lg border border-surface-200 bg-surface-50/50 p-3 dark:border-surface-700/80 dark:bg-surface-800/40"
+                <Link
+                    v-if="project.can_update"
+                    :href="projects.edit.url({ project: projectId })"
+                    class="btn btn-secondary btn-sm"
                 >
-                    <div class="min-w-0 flex-1">
-                        <div class="mb-1 flex items-center gap-2">
-                            <span
-                                class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
-                                :class="task.status_color"
-                            >
-                                {{ task.status_label }}
-                            </span>
-                        </div>
-                        <component
-                            :is="canOpenTask(task) ? Link : 'span'"
-                            :href="
-                                canOpenTask(task)
-                                    ? tasks.show.url({ task: task.id })
-                                    : undefined
-                            "
-                            class="block truncate text-sm font-medium text-surface-900 dark:text-surface-100"
-                            :class="
-                                canOpenTask(task)
-                                    ? 'hover:text-primary-600 hover:underline dark:hover:text-primary-400'
-                                    : ''
-                            "
-                        >
-                            {{ task.title }}
-                        </component>
-                    </div>
+                    <Pencil class="h-3.5 w-3.5" />
+                    Edit Proyek
+                </Link>
 
-                    <div
-                        v-if="task.assignee"
-                        class="flex items-center gap-2"
-                        :title="task.assignee.name"
-                    >
-                        <Avatar
-                            :initials="task.assignee.initials"
-                            :src="task.assignee.avatar"
-                            size="sm"
-                        />
-                        <span
-                            class="max-w-[100px] truncate text-xs text-surface-600 dark:text-surface-300"
-                        >
-                            {{ task.assignee.name }}
-                        </span>
-                    </div>
-                    <span v-else class="text-xs text-surface-400">—</span>
-                </div>
-            </div>
-
-            <div
-                v-else
-                class="py-4 text-center text-xs text-surface-500 dark:text-surface-400"
-            >
-                Tidak ada tugas yang sedang dikerjakan saat ini.
-            </div>
-        </div>
-
-        <!-- Info Grid -->
-        <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="card">
-                <h3
-                    class="text-sm font-medium text-surface-500 dark:text-surface-400"
-                >
-                    Project Manager
-                </h3>
-                <div v-if="project.owner" class="mt-2 flex items-center gap-3">
-                    <Avatar
-                        :initials="project.owner.initials"
-                        :src="project.owner.avatar"
-                        size="md"
-                    />
-                    <div>
-                        <p
-                            class="font-medium text-surface-900 dark:text-surface-100"
-                        >
-                            {{ project.owner.name }}
-                        </p>
-                        <p
-                            class="text-sm text-surface-500 dark:text-surface-400"
-                        >
-                            {{ project.owner.email }}
-                        </p>
-                    </div>
-                </div>
-                <p v-else class="mt-2 text-surface-500 dark:text-surface-400">
-                    —
-                </p>
-            </div>
-
-            <div class="card">
-                <h3
-                    class="text-sm font-medium text-surface-500 dark:text-surface-400"
-                >
-                    Tanggal Mulai
-                </h3>
-                <p
-                    class="mt-2 font-medium text-surface-900 dark:text-surface-100"
-                >
-                    {{ formatDate(project.start_date) }}
-                </p>
-            </div>
-
-            <div class="card">
-                <h3
-                    class="text-sm font-medium text-surface-500 dark:text-surface-400"
-                >
-                    Deadline
-                </h3>
-                <p class="mt-2">
-                    <DeadlineBadge
-                        :due-date="project.end_date"
-                        :status="projectStatusForBadge"
-                        :is-overdue="
-                            Boolean(
-                                project.end_date &&
-                                new Date(project.end_date) < new Date() &&
-                                project.status !== 'completed',
-                            )
-                        "
-                        size="md"
-                    />
-                </p>
-            </div>
-
-            <div class="card">
-                <h3
-                    class="text-sm font-medium text-surface-500 dark:text-surface-400"
-                >
-                    Total Anggota
-                </h3>
-                <p
-                    class="mt-2 font-medium text-surface-900 dark:text-surface-100"
-                >
-                    {{ project.members_count ?? project.members?.length ?? 0 }}
-                </p>
-            </div>
-        </div>
-
-        <!-- Project Tasks Section -->
-        <div v-if="canViewTasks" class="card">
-            <div
-                class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
-            >
-                <div class="flex items-center gap-2">
-                    <h3
-                        class="text-lg font-semibold text-surface-900 dark:text-surface-100"
-                    >
-                        Daftar Tugas Proyek
-                    </h3>
-                    <span
-                        class="rounded-md bg-surface-100 px-2 py-0.5 text-xs font-medium text-surface-700 dark:bg-surface-800 dark:text-surface-300"
-                    >
-                        {{ project.tasks?.length ?? 0 }}
-                    </span>
-                </div>
-            </div>
-
-            <Table
-                v-if="project.tasks && project.tasks.length > 0"
-                :columns="taskColumns"
-                :data="project.tasks"
-                row-key="id"
-            >
-                <template #title="{ row }">
-                    <component
-                        :is="canOpenTask(row) ? Link : 'span'"
-                        :href="
-                            canOpenTask(row)
-                                ? tasks.show.url({ task: row.id })
-                                : undefined
-                        "
-                        class="font-medium text-surface-900 transition-colors dark:text-surface-100"
-                        :class="
-                            canOpenTask(row)
-                                ? 'hover:text-primary-600 dark:hover:text-primary-400'
-                                : ''
-                        "
-                    >
-                        {{ row.title }}
-                    </component>
-                </template>
-
-                <template #status="{ row }">
-                    <span
-                        class="rounded px-2 py-0.5 text-[10px] font-semibold"
-                        :class="row.status_color"
-                    >
-                        {{ row.status_label }}
-                    </span>
-                </template>
-
-                <template #assignee="{ row }">
-                    <div v-if="row.assignee" class="flex items-center gap-2">
-                        <Avatar
-                            :initials="row.assignee.initials"
-                            :src="row.assignee.avatar"
-                            size="sm"
-                        />
-                        <span
-                            class="text-sm text-surface-600 dark:text-surface-300"
-                        >
-                            {{ row.assignee.name }}
-                        </span>
-                    </div>
-                    <span v-else class="text-sm text-surface-500">—</span>
-                </template>
-
-                <template #due_date="{ row }">
-                    <p class="text-sm text-surface-500 dark:text-surface-400">
-                        {{ formatDateShort(row.due_date) }}
-                    </p>
-                </template>
-            </Table>
-
-            <div
-                v-else
-                class="py-8 text-center text-surface-500 dark:text-surface-400"
-            >
-                <component
-                    :is="getIcon('CheckSquare')"
-                    class="mx-auto mb-3 h-12 w-12 text-surface-200 dark:text-surface-700"
-                />
-                <p>Belum ada tugas pada proyek ini</p>
-            </div>
-        </div>
-
-        <!-- Dates Detail -->
-        <div class="card">
-            <h3
-                class="mb-4 text-lg font-semibold text-surface-900 dark:text-surface-100"
-            >
-                Detail Tanggal
-            </h3>
-            <dl class="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-                <dt class="text-surface-500 dark:text-surface-400">Dibuat</dt>
-                <dd class="font-medium text-surface-900 dark:text-surface-100">
-                    {{ formatDate(project.created_at) }}
-                </dd>
-                <dt class="text-surface-500 dark:text-surface-400">
-                    Diperbarui
-                </dt>
-                <dd class="font-medium text-surface-900 dark:text-surface-100">
-                    {{ formatDate(project.updated_at) }}
-                </dd>
-                <dt
-                    v-if="project.deleted_at"
-                    class="text-surface-500 dark:text-surface-400"
-                >
-                    Dihapus
-                </dt>
-                <dd
-                    v-if="project.deleted_at"
-                    class="text-accent-700 font-medium text-surface-900 dark:text-surface-100"
-                >
-                    {{ formatDate(project.deleted_at) }}
-                </dd>
-            </dl>
-        </div>
-
-        <!-- Developers Section -->
-        <div class="card">
-            <div
-                class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
-            >
-                <h3
-                    class="text-lg font-semibold text-surface-900 dark:text-surface-100"
-                >
-                    Anggota Proyek
-                </h3>
                 <Button
                     v-if="project.can_manage_members"
+                    variant="secondary"
                     size="sm"
                     @click="openAddMemberModal"
                 >
-                    <component :is="getIcon('UserPlus')" class="mr-1 h-4 w-4" />
+                    <UserPlus class="h-3.5 w-3.5" />
+                    Tambah Anggota
+                </Button>
+
+                <Link
+                    v-if="canManageTrashedTasks"
+                    :href="tasks.trashed.url({ project: projectId })"
+                    class="btn btn-secondary btn-sm"
+                >
+                    <Archive class="h-3.5 w-3.5" />
+                    Tugas Dihapus
+                </Link>
+
+                <Button
+                    v-if="project.can_delete"
+                    variant="ghost"
+                    size="sm"
+                    class="!border !border-rose-200/90 !text-rose-600 hover:!border-rose-300 hover:!bg-rose-50 hover:!text-rose-700 dark:!border-rose-500/30 dark:!text-rose-400 dark:hover:!bg-rose-500/12 dark:hover:!text-rose-300"
+                    @click="confirmDeleteProject"
+                >
+                    <Trash2 class="h-3.5 w-3.5" />
+                    Hapus Proyek
+                </Button>
+            </template>
+        </PageHeader>
+
+        <!-- Unified Progress & Key Info Strip -->
+        <section
+            class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+        >
+            <!-- Top: Progress Rail & Timestamps -->
+            <div
+                class="border-b border-surface-100 p-5 dark:border-surface-800/90"
+            >
+                <div
+                    class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+                >
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span
+                            class="text-xs font-semibold text-surface-700 tabular-nums dark:text-surface-200"
+                        >
+                            {{
+                                canViewTasks
+                                    ? `${project.completed_tasks_count ?? 0}/${project.tasks_count ?? 0} Tugas Selesai`
+                                    : 'Progres Penyelesaian Proyek'
+                            }}
+                        </span>
+                        <span
+                            class="hidden text-surface-300 sm:inline dark:text-surface-700"
+                            aria-hidden="true"
+                            >·</span
+                        >
+                        <span
+                            class="text-[11px] text-surface-500 tabular-nums dark:text-surface-400"
+                        >
+                            Dibuat {{ formatDateShort(project.created_at) }} ·
+                            Diperbarui {{ formatDateShort(project.updated_at) }}
+                        </span>
+                    </div>
+                    <span
+                        class="font-mono text-sm font-bold text-[#1D5E4C] tabular-nums dark:text-[#7AD4BA]"
+                    >
+                        {{ project.progress_percent ?? 0 }}%
+                    </span>
+                </div>
+
+                <div
+                    class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
+                >
+                    <div
+                        class="h-full rounded-full bg-gradient-to-r from-[#35836C] to-[#47A389] transition-all duration-300 dark:from-[#47A389] dark:to-[#7AD4BA]"
+                        :style="{ width: `${project.progress_percent ?? 0}%` }"
+                    />
+                </div>
+            </div>
+
+            <!-- Bottom: Aligned 4-Metric Strip -->
+            <div
+                class="grid grid-cols-1 divide-y divide-surface-100 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x dark:divide-surface-800/90"
+            >
+                <!-- Project Manager -->
+                <div
+                    class="p-4 sm:border-r sm:border-b sm:border-surface-100 lg:border-r-0 lg:border-b-0 dark:sm:border-surface-800/90"
+                >
+                    <p
+                        class="text-[11px] font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400"
+                    >
+                        Project Manager
+                    </p>
+                    <div
+                        v-if="project.owner"
+                        class="mt-2 flex items-center gap-2.5"
+                    >
+                        <Avatar
+                            :initials="project.owner.initials"
+                            :src="resolveAvatar(project.owner)"
+                            :alt="project.owner.name"
+                            size="sm"
+                        />
+                        <div class="min-w-0">
+                            <p
+                                class="truncate text-sm font-semibold text-surface-950 dark:text-surface-50"
+                            >
+                                {{ project.owner.name }}
+                            </p>
+                            <p
+                                class="truncate text-xs text-surface-500 dark:text-surface-400"
+                            >
+                                {{ project.owner.email }}
+                            </p>
+                        </div>
+                    </div>
+                    <p
+                        v-else
+                        class="mt-2 text-sm text-surface-500 dark:text-surface-400"
+                    >
+                        —
+                    </p>
+                </div>
+
+                <!-- Tanggal Mulai -->
+                <div
+                    class="p-4 sm:border-b sm:border-surface-100 lg:border-b-0 dark:sm:border-surface-800/90"
+                >
+                    <p
+                        class="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400"
+                    >
+                        <Calendar class="h-3.5 w-3.5" />
+                        Tanggal Mulai
+                    </p>
+                    <p
+                        class="mt-2.5 text-sm font-semibold text-surface-950 tabular-nums dark:text-surface-50"
+                    >
+                        {{ formatDate(project.start_date) }}
+                    </p>
+                </div>
+
+                <!-- Deadline -->
+                <div
+                    class="p-4 sm:border-r sm:border-surface-100 lg:border-r-0 dark:sm:border-surface-800/90"
+                >
+                    <p
+                        class="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400"
+                    >
+                        <Clock class="h-3.5 w-3.5" />
+                        Deadline
+                    </p>
+                    <div class="mt-2">
+                        <DeadlineBadge
+                            :due-date="project.end_date"
+                            :status="projectStatusForBadge"
+                            :is-overdue="isProjectOverdue"
+                            size="md"
+                        />
+                    </div>
+                </div>
+
+                <!-- Total Anggota -->
+                <button
+                    type="button"
+                    class="flex flex-col items-start p-4 text-left transition hover:bg-surface-50/70 dark:hover:bg-surface-800/35"
+                    @click="activeTab = 'members'"
+                >
+                    <p
+                        class="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400"
+                    >
+                        <Users class="h-3.5 w-3.5" />
+                        Total Anggota
+                    </p>
+                    <div class="mt-2 flex items-baseline gap-2">
+                        <span
+                            class="font-mono text-2xl font-bold text-surface-950 tabular-nums dark:text-surface-50"
+                        >
+                            {{
+                                project.members_count ??
+                                project.members?.length ??
+                                0
+                            }}
+                        </span>
+                        <span
+                            class="text-xs font-medium text-[#2A6A58] dark:text-[#7AD4BA]"
+                        >
+                            Lihat tim →
+                        </span>
+                    </div>
+                </button>
+            </div>
+        </section>
+
+        <!-- Structured Section Tabs -->
+        <div
+            class="no-scrollbar flex items-center gap-1 overflow-x-auto rounded-xl border border-surface-200/90 bg-white p-1 shadow-2xs dark:border-surface-800 dark:bg-[#11161C]"
+            role="tablist"
+            aria-label="Bagian detail proyek"
+        >
+            <button
+                type="button"
+                role="tab"
+                :aria-selected="activeTab === 'overview'"
+                class="inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition sm:text-sm"
+                :class="
+                    activeTab === 'overview'
+                        ? 'bg-[#F2FAF7] text-[#1D5E4C] ring-1 ring-[#47A389]/30 dark:bg-[#47A389]/18 dark:text-[#7AD4BA] dark:ring-[#47A389]/35'
+                        : 'text-surface-600 hover:bg-surface-50 hover:text-surface-900 dark:text-surface-400 dark:hover:bg-surface-800/60 dark:hover:text-surface-200'
+                "
+                @click="activeTab = 'overview'"
+            >
+                <CheckSquare class="h-4 w-4 shrink-0" />
+                <span>Ringkasan & Tugas</span>
+                <span
+                    v-if="canViewTasks"
+                    class="rounded-md bg-surface-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-surface-600 tabular-nums dark:bg-surface-800 dark:text-surface-300"
+                >
+                    {{ project.tasks?.length ?? 0 }}
+                </span>
+            </button>
+
+            <button
+                type="button"
+                role="tab"
+                :aria-selected="activeTab === 'members'"
+                class="inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition sm:text-sm"
+                :class="
+                    activeTab === 'members'
+                        ? 'bg-[#F2FAF7] text-[#1D5E4C] ring-1 ring-[#47A389]/30 dark:bg-[#47A389]/18 dark:text-[#7AD4BA] dark:ring-[#47A389]/35'
+                        : 'text-surface-600 hover:bg-surface-50 hover:text-surface-900 dark:text-surface-400 dark:hover:bg-surface-800/60 dark:hover:text-surface-200'
+                "
+                @click="activeTab = 'members'"
+            >
+                <Users class="h-4 w-4 shrink-0" />
+                <span>Anggota</span>
+                <span
+                    class="rounded-md bg-surface-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-surface-600 tabular-nums dark:bg-surface-800 dark:text-surface-300"
+                >
+                    {{ project.members?.length ?? 0 }}
+                </span>
+            </button>
+
+            <button
+                type="button"
+                role="tab"
+                :aria-selected="activeTab === 'files'"
+                class="inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition sm:text-sm"
+                :class="
+                    activeTab === 'files'
+                        ? 'bg-[#F2FAF7] text-[#1D5E4C] ring-1 ring-[#47A389]/30 dark:bg-[#47A389]/18 dark:text-[#7AD4BA] dark:ring-[#47A389]/35'
+                        : 'text-surface-600 hover:bg-surface-50 hover:text-surface-900 dark:text-surface-400 dark:hover:bg-surface-800/60 dark:hover:text-surface-200'
+                "
+                @click="activeTab = 'files'"
+            >
+                <FileText class="h-4 w-4 shrink-0" />
+                <span>Berkas</span>
+                <span
+                    v-if="!filesLoading && !filesError"
+                    class="rounded-md bg-surface-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-surface-600 tabular-nums dark:bg-surface-800 dark:text-surface-300"
+                >
+                    {{ files.length }}
+                </span>
+            </button>
+
+            <button
+                type="button"
+                role="tab"
+                :aria-selected="activeTab === 'comments'"
+                class="inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition sm:text-sm"
+                :class="
+                    activeTab === 'comments'
+                        ? 'bg-[#F2FAF7] text-[#1D5E4C] ring-1 ring-[#47A389]/30 dark:bg-[#47A389]/18 dark:text-[#7AD4BA] dark:ring-[#47A389]/35'
+                        : 'text-surface-600 hover:bg-surface-50 hover:text-surface-900 dark:text-surface-400 dark:hover:bg-surface-800/60 dark:hover:text-surface-200'
+                "
+                @click="activeTab = 'comments'"
+            >
+                <MessageSquare class="h-4 w-4 shrink-0" />
+                <span>Komentar</span>
+                <span
+                    class="rounded-md bg-surface-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-surface-600 tabular-nums dark:bg-surface-800 dark:text-surface-300"
+                >
+                    {{ comments.length }}
+                </span>
+            </button>
+        </div>
+
+        <!-- TAB 1: RINGKASAN & TUGAS -->
+        <div v-show="activeTab === 'overview'" class="space-y-6">
+            <!-- Tugas Aktif & Antrean -->
+            <section
+                class="rounded-xl border border-surface-200/90 bg-white p-5 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+            >
+                <div class="mb-4 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <h2
+                            class="text-base font-bold tracking-tight text-surface-950 dark:text-surface-50"
+                        >
+                            Tugas Aktif & Antrean Proyek
+                        </h2>
+                        <span
+                            v-if="
+                                project.active_tasks &&
+                                project.active_tasks.length > 0
+                            "
+                            class="inline-flex items-center rounded-md border border-[#47A389]/35 bg-[#F2FAF7] px-2 py-0.5 font-mono text-xs font-semibold text-[#1D5E4C] tabular-nums dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
+                        >
+                            {{ project.active_tasks.length }}
+                        </span>
+                    </div>
+                </div>
+
+                <div
+                    v-if="
+                        project.active_tasks && project.active_tasks.length > 0
+                    "
+                    class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+                >
+                    <div
+                        v-for="task in project.active_tasks"
+                        :key="task.id"
+                        class="flex items-center justify-between gap-3 rounded-xl border border-surface-200/80 bg-surface-50/70 p-3.5 transition-colors hover:border-[#47A389]/45 dark:border-surface-800 dark:bg-[#0D1117] dark:hover:border-[#47A389]/40"
+                    >
+                        <div class="min-w-0 flex-1">
+                            <span
+                                class="mb-1.5 inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold"
+                                :class="getTaskStatusBadgeClass(task.status)"
+                            >
+                                {{ task.status_label }}
+                            </span>
+                            <component
+                                :is="canOpenTask(task) ? Link : 'span'"
+                                :href="
+                                    canOpenTask(task)
+                                        ? tasks.show.url({ task: task.id })
+                                        : undefined
+                                "
+                                class="block truncate text-sm font-semibold text-surface-900 dark:text-surface-100"
+                                :class="
+                                    canOpenTask(task)
+                                        ? 'transition-colors hover:text-[#2A6A58] hover:underline dark:hover:text-[#7AD4BA]'
+                                        : ''
+                                "
+                            >
+                                {{ task.title }}
+                            </component>
+                        </div>
+
+                        <div
+                            v-if="task.assignee"
+                            class="flex shrink-0 items-center gap-2"
+                            :title="task.assignee.name"
+                        >
+                            <Avatar
+                                :initials="task.assignee.initials"
+                                :src="resolveAvatar(task.assignee)"
+                                :alt="task.assignee.name"
+                                size="sm"
+                            />
+                            <span
+                                class="hidden max-w-[92px] truncate text-xs font-medium text-surface-600 sm:inline dark:text-surface-300"
+                            >
+                                {{ task.assignee.name }}
+                            </span>
+                        </div>
+                        <span v-else class="text-xs text-surface-400">—</span>
+                    </div>
+                </div>
+
+                <div
+                    v-else
+                    class="rounded-xl border border-dashed border-surface-200/90 bg-surface-50/50 py-7 text-center text-xs text-surface-500 dark:border-surface-800 dark:bg-[#0D1117]/60 dark:text-surface-400"
+                >
+                    Tidak ada tugas yang sedang dikerjakan saat ini.
+                </div>
+            </section>
+
+            <!-- Daftar Tugas Proyek -->
+            <section
+                v-if="canViewTasks"
+                class="rounded-xl border border-surface-200/90 bg-white p-5 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+            >
+                <div
+                    class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                    <div class="flex items-center gap-2.5">
+                        <h2
+                            class="text-base font-bold tracking-tight text-surface-950 dark:text-surface-50"
+                        >
+                            Daftar Tugas Proyek
+                        </h2>
+                        <span
+                            class="inline-flex items-center rounded-md border border-surface-200/90 bg-surface-50 px-2 py-0.5 font-mono text-xs font-semibold text-surface-700 tabular-nums dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
+                        >
+                            {{ project.tasks?.length ?? 0 }}
+                        </span>
+                    </div>
+
+                    <Link
+                        v-if="canCreateTask"
+                        :href="`${penugasan.create.url()}?project_id=${projectId}`"
+                        class="btn btn-primary btn-sm self-start sm:self-auto"
+                    >
+                        <Plus class="h-3.5 w-3.5" />
+                        Tambah Tugas
+                    </Link>
+                </div>
+
+                <Table
+                    v-if="project.tasks && project.tasks.length > 0"
+                    :columns="taskColumns"
+                    :data="project.tasks"
+                    row-key="id"
+                >
+                    <template #title="{ row }">
+                        <component
+                            :is="canOpenTask(row) ? Link : 'span'"
+                            :href="
+                                canOpenTask(row)
+                                    ? tasks.show.url({ task: row.id })
+                                    : undefined
+                            "
+                            class="font-semibold text-surface-900 transition-colors dark:text-surface-100"
+                            :class="
+                                canOpenTask(row)
+                                    ? 'hover:text-[#2A6A58] hover:underline dark:hover:text-[#7AD4BA]'
+                                    : ''
+                            "
+                        >
+                            {{ row.title }}
+                        </component>
+                    </template>
+
+                    <template #status="{ row }">
+                        <span
+                            class="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold"
+                            :class="getTaskStatusBadgeClass(row.status)"
+                        >
+                            {{ row.status_label }}
+                        </span>
+                    </template>
+
+                    <template #assignee="{ row }">
+                        <div
+                            v-if="row.assignee"
+                            class="flex items-center gap-2"
+                        >
+                            <Avatar
+                                :initials="row.assignee.initials"
+                                :src="resolveAvatar(row.assignee)"
+                                :alt="row.assignee.name"
+                                size="sm"
+                            />
+                            <span
+                                class="text-sm text-surface-700 dark:text-surface-300"
+                            >
+                                {{ row.assignee.name }}
+                            </span>
+                        </div>
+                        <span v-else class="text-sm text-surface-400">—</span>
+                    </template>
+
+                    <template #due_date="{ row }">
+                        <p
+                            class="text-sm text-surface-600 tabular-nums dark:text-surface-400"
+                        >
+                            {{ formatDateShort(row.due_date) }}
+                        </p>
+                    </template>
+                </Table>
+
+                <div
+                    v-else
+                    class="rounded-xl border border-dashed border-surface-200/90 bg-surface-50/50 py-10 text-center text-sm text-surface-500 dark:border-surface-800 dark:bg-[#0D1117]/60 dark:text-surface-400"
+                >
+                    <CheckSquare
+                        class="mx-auto mb-2.5 h-9 w-9 text-surface-300 dark:text-surface-600"
+                    />
+                    <p>Belum ada tugas pada proyek ini.</p>
+                </div>
+            </section>
+        </div>
+
+        <!-- TAB 2: ANGGOTA PROYEK -->
+        <section
+            v-show="activeTab === 'members'"
+            class="rounded-xl border border-surface-200/90 bg-white p-5 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+        >
+            <div
+                class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+                <div class="flex items-center gap-2.5">
+                    <h2
+                        class="text-base font-bold tracking-tight text-surface-950 dark:text-surface-50"
+                    >
+                        Anggota Proyek
+                    </h2>
+                    <span
+                        class="inline-flex items-center rounded-md border border-surface-200/90 bg-surface-50 px-2 py-0.5 font-mono text-xs font-semibold text-surface-700 tabular-nums dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
+                    >
+                        {{ project.members?.length ?? 0 }}
+                    </span>
+                </div>
+                <Button
+                    v-if="project.can_manage_members"
+                    size="sm"
+                    class="self-start sm:self-auto"
+                    @click="openAddMemberModal"
+                >
+                    <UserPlus class="h-4 w-4" />
                     Tambah Anggota
                 </Button>
             </div>
@@ -1143,17 +1358,18 @@ function formatDateShort(dateString: string | null): string {
                     <div class="flex items-center gap-3">
                         <Avatar
                             :initials="row.user?.initials ?? ''"
-                            :src="row.user?.avatar"
+                            :src="resolveAvatar(row.user)"
+                            :alt="row.user?.name ?? ''"
                             size="md"
                         />
                         <div class="min-w-0">
                             <p
-                                class="truncate font-medium text-surface-900 dark:text-surface-100"
+                                class="truncate font-semibold text-surface-900 dark:text-surface-100"
                             >
                                 {{ row.user?.name }}
                             </p>
                             <p
-                                class="truncate text-sm text-surface-500 dark:text-surface-400"
+                                class="truncate text-xs text-surface-500 dark:text-surface-400"
                             >
                                 {{ row.user?.email }}
                             </p>
@@ -1165,21 +1381,17 @@ function formatDateShort(dateString: string | null): string {
                     <div
                         v-if="
                             editMemberRole &&
-                            editMemberRole.frontend.id === row.id
+                            editMemberRole.member.id === row.id
                         "
-                        class="flex flex-col gap-2 sm:flex-row sm:items-start"
+                        class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end"
                     >
                         <Select
-                            v-model="editMemberRole.project_role"
+                            :model-value="editMemberRole.project_role"
                             :options="projectRoleOptions"
                             label="Peran Proyek"
-                            class="w-48"
-                            @change="
-                                editMemberRole.specialization =
-                                    $event === 'developer'
-                                        ? 'fullstack'
-                                        : undefined;
-                                saveMemberRole();
+                            class="w-full sm:w-40"
+                            @update:model-value="
+                                (val) => onInlineRoleChange(String(val))
                             "
                         />
                         <Select
@@ -1187,16 +1399,37 @@ function formatDateShort(dateString: string | null): string {
                             v-model="editMemberRole.specialization"
                             :options="specializationOptions"
                             label="Spesialisasi"
-                            class="w-48"
+                            class="w-full sm:w-40"
                         />
+                        <div class="flex items-center gap-1.5 pb-0.5">
+                            <Button
+                                size="sm"
+                                variant="primary"
+                                :loading="savingMemberRole"
+                                @click="saveMemberRole"
+                            >
+                                <Check class="h-3.5 w-3.5" />
+                                Simpan
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                :disabled="savingMemberRole"
+                                @click="cancelEditMemberRole"
+                            >
+                                <X class="h-3.5 w-3.5" />
+                                Batal
+                            </Button>
+                        </div>
                     </div>
-                    <div v-else class="flex flex-wrap items-center gap-3">
+
+                    <div v-else class="flex flex-wrap items-center gap-1.5">
                         <span
-                            class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium"
+                            class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold"
                             :class="
                                 row.project_role === 'manager'
-                                    ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400'
-                                    : 'bg-surface-100 text-surface-700 dark:bg-surface-800 dark:text-surface-300'
+                                    ? 'border-[#47A389]/35 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]'
+                                    : 'border-surface-200/90 bg-surface-50 text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300'
                             "
                         >
                             {{ row.project_role_label ?? row.role_label }}
@@ -1206,26 +1439,27 @@ function formatDateShort(dateString: string | null): string {
                                 row.project_role === 'developer' &&
                                 row.specialization
                             "
-                            class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/20 dark:text-amber-400"
+                            class="inline-flex items-center rounded-md border border-[#FFC107]/45 bg-[#FFFDF2] px-2 py-0.5 text-xs font-semibold text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]"
                         >
                             {{ row.specialization_label }}
                         </span>
                         <button
                             v-if="project.can_manage_members && !row.is_owner"
-                            class="btn-ghost btn-icon text-surface-500 hover:bg-surface-100 dark:text-surface-400 dark:hover:bg-surface-800"
-                            @click="startEditMemberRole(row)"
+                            type="button"
+                            class="btn btn-ghost btn-icon rounded-lg text-surface-500 hover:bg-surface-100 hover:text-surface-900 dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-surface-100"
                             title="Ubah Peran"
+                            aria-label="Ubah peran anggota"
+                            @click="startEditMemberRole(row)"
                         >
-                            <component
-                                :is="getIcon('Pencil')"
-                                class="h-3.5 w-3.5"
-                            />
+                            <Pencil class="h-3.5 w-3.5" />
                         </button>
                     </div>
                 </template>
 
                 <template #joined_at="{ row }">
-                    <p class="text-sm text-surface-500 dark:text-surface-400">
+                    <p
+                        class="text-sm text-surface-600 tabular-nums dark:text-surface-400"
+                    >
                         {{ formatDateShort(row.joined_at) }}
                     </p>
                 </template>
@@ -1233,56 +1467,60 @@ function formatDateShort(dateString: string | null): string {
                 <template #actions="{ row }">
                     <button
                         v-if="project.can_manage_members && !row.is_owner"
-                        class="btn-ghost btn-icon text-accent-700 hover:bg-accent-50 dark:hover:bg-accent-900/20"
-                        @click="confirmRemoveMember(row)"
+                        type="button"
+                        class="btn btn-ghost btn-icon rounded-lg !text-rose-600 hover:!bg-rose-50 hover:!text-rose-700 dark:!text-rose-400 dark:hover:!bg-rose-500/12 dark:hover:!text-rose-300"
                         title="Hapus Anggota"
+                        aria-label="Hapus anggota proyek"
+                        @click="confirmRemoveMember(row)"
                     >
-                        <component :is="getIcon('UserMinus')" class="h-4 w-4" />
+                        <UserMinus class="h-4 w-4" />
                     </button>
                     <span
                         v-else-if="row.is_owner"
-                        class="text-xs text-surface-600 dark:text-surface-300"
+                        class="inline-flex items-center rounded-md border border-[#47A389]/30 bg-[#F2FAF7] px-2 py-0.5 text-xs font-semibold text-[#1D5E4C] dark:border-[#47A389]/25 dark:bg-[#47A389]/12 dark:text-[#7AD4BA]"
                     >
-                        Project Manager
+                        Pemilik
                     </span>
                 </template>
             </Table>
 
             <div
                 v-else
-                class="py-8 text-center text-surface-500 dark:text-surface-400"
+                class="rounded-xl border border-dashed border-surface-200/90 bg-surface-50/50 py-10 text-center text-sm text-surface-500 dark:border-surface-800 dark:bg-[#0D1117]/60 dark:text-surface-400"
             >
-                <component
-                    :is="getIcon('Users')"
-                    class="mx-auto mb-3 h-12 w-12 text-surface-200 dark:text-surface-700"
+                <Users
+                    class="mx-auto mb-2.5 h-9 w-9 text-surface-300 dark:text-surface-600"
                 />
-                <p>Belum ada anggota proyek</p>
+                <p>Belum ada anggota proyek.</p>
                 <Button
                     v-if="project.can_manage_members"
                     size="sm"
                     class="mt-3"
                     @click="openAddMemberModal"
                 >
-                    <component :is="getIcon('UserPlus')" class="mr-1 h-4 w-4" />
+                    <UserPlus class="h-4 w-4" />
                     Tambah Anggota Pertama
                 </Button>
             </div>
-        </div>
+        </section>
 
-        <!-- Project Files Section -->
-        <div class="card">
+        <!-- TAB 3: BERKAS PROYEK -->
+        <section
+            v-show="activeTab === 'files'"
+            class="rounded-xl border border-surface-200/90 bg-white p-5 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+        >
             <div
-                class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+                class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
             >
-                <div class="flex items-center gap-2">
-                    <h3
-                        class="text-lg font-semibold text-surface-900 dark:text-surface-100"
+                <div class="flex items-center gap-2.5">
+                    <h2
+                        class="text-base font-bold tracking-tight text-surface-950 dark:text-surface-50"
                     >
                         Berkas Proyek
-                    </h3>
+                    </h2>
                     <span
                         v-if="!filesLoading && !filesError"
-                        class="rounded-md bg-surface-100 px-2 py-0.5 text-xs font-medium text-surface-700 dark:bg-surface-800 dark:text-surface-300"
+                        class="inline-flex items-center rounded-md border border-surface-200/90 bg-surface-50 px-2 py-0.5 font-mono text-xs font-semibold text-surface-700 tabular-nums dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
                     >
                         {{ files.length }}
                     </span>
@@ -1290,25 +1528,27 @@ function formatDateShort(dateString: string | null): string {
                 <Button
                     v-if="project.can_upload_files"
                     size="sm"
+                    class="self-start sm:self-auto"
                     @click="openUploadModal"
                 >
-                    <component :is="getIcon('Plus')" class="mr-1 h-4 w-4" />
+                    <Upload class="h-4 w-4" />
                     Unggah Berkas
                 </Button>
             </div>
 
-            <div
-                v-if="filesLoading"
-                class="py-8 text-center text-sm text-surface-500 dark:text-surface-400"
-            >
-                Memuat berkas...
+            <div v-if="filesLoading" class="space-y-2.5 py-2">
+                <div
+                    v-for="i in 3"
+                    :key="i"
+                    class="h-14 animate-pulse rounded-lg bg-surface-100 dark:bg-surface-800"
+                />
             </div>
 
             <div
                 v-else-if="filesError"
-                class="py-8 text-center text-surface-500 dark:text-surface-400"
+                class="rounded-xl border border-rose-200 bg-rose-50/90 py-6 text-center text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
             >
-                <p>Gagal memuat berkas.</p>
+                <p class="font-semibold">Gagal memuat daftar berkas.</p>
                 <Button
                     size="sm"
                     variant="secondary"
@@ -1321,20 +1561,19 @@ function formatDateShort(dateString: string | null): string {
 
             <div
                 v-else-if="files.length === 0"
-                class="py-8 text-center text-surface-500 dark:text-surface-400"
+                class="rounded-xl border border-dashed border-surface-200/90 bg-surface-50/50 py-10 text-center text-sm text-surface-500 dark:border-surface-800 dark:bg-[#0D1117]/60 dark:text-surface-400"
             >
-                <component
-                    :is="getIcon('FileText')"
-                    class="mx-auto mb-3 h-12 w-12 text-surface-200 dark:text-surface-700"
+                <FileText
+                    class="mx-auto mb-2.5 h-9 w-9 text-surface-300 dark:text-surface-600"
                 />
-                <p>Belum ada berkas pada proyek ini</p>
+                <p>Belum ada berkas pada proyek ini.</p>
                 <Button
-                    v-if="project.can_update"
+                    v-if="project.can_upload_files"
                     size="sm"
                     class="mt-3"
                     @click="openUploadModal"
                 >
-                    <component :is="getIcon('Plus')" class="mr-1 h-4 w-4" />
+                    <Upload class="h-4 w-4" />
                     Unggah Berkas Pertama
                 </Button>
             </div>
@@ -1342,18 +1581,19 @@ function formatDateShort(dateString: string | null): string {
             <Table v-else :columns="fileColumns" :data="files" row-key="id">
                 <template #name="{ row }">
                     <div class="flex items-center gap-3">
-                        <component
-                            :is="getIcon('FileText')"
-                            class="h-4 w-4 shrink-0 text-surface-400"
-                        />
+                        <span
+                            class="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-surface-200/80 bg-surface-50 text-[#35836C] dark:border-surface-700 dark:bg-[#0D1117] dark:text-[#7AD4BA]"
+                        >
+                            <FileText class="h-4 w-4" />
+                        </span>
                         <div class="min-w-0">
                             <p
-                                class="truncate font-medium text-surface-900 dark:text-surface-100"
+                                class="truncate font-semibold text-surface-900 dark:text-surface-100"
                             >
                                 {{ row.original_name }}
                             </p>
                             <p
-                                class="text-xs text-surface-500 dark:text-surface-400"
+                                class="font-mono text-[11px] text-surface-500 dark:text-surface-400"
                             >
                                 {{ fileExtension(row.original_name) }} ·
                                 {{ row.mime_type }}
@@ -1363,19 +1603,23 @@ function formatDateShort(dateString: string | null): string {
                 </template>
 
                 <template #size="{ row }">
-                    <p class="text-sm text-surface-500 dark:text-surface-400">
+                    <p
+                        class="font-mono text-xs text-surface-600 tabular-nums dark:text-surface-400"
+                    >
                         {{ formatFileSize(row.size) }}
                     </p>
                 </template>
 
                 <template #uploader="{ row }">
-                    <p class="text-sm text-surface-500 dark:text-surface-400">
+                    <p class="text-sm text-surface-600 dark:text-surface-400">
                         {{ row.uploader?.name ?? '—' }}
                     </p>
                 </template>
 
                 <template #created_at="{ row }">
-                    <p class="text-sm text-surface-500 dark:text-surface-400">
+                    <p
+                        class="text-sm text-surface-600 tabular-nums dark:text-surface-400"
+                    >
                         {{ formatDateShort(row.created_at) }}
                     </p>
                 </template>
@@ -1383,69 +1627,74 @@ function formatDateShort(dateString: string | null): string {
                 <template #actions="{ row }">
                     <div class="flex items-center gap-1">
                         <button
-                            class="btn-ghost btn-icon text-surface-500 hover:bg-surface-100 dark:text-surface-400 dark:hover:bg-surface-800"
-                            title="Unduh"
+                            type="button"
+                            class="btn btn-ghost btn-icon rounded-lg text-surface-500 hover:bg-surface-100 hover:text-surface-900 dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-surface-100"
+                            title="Unduh berkas"
+                            aria-label="Unduh berkas"
                             :disabled="downloadingFileId !== null"
                             @click="downloadFile(row)"
                         >
-                            <component
-                                :is="getIcon('Download')"
-                                class="h-4 w-4"
-                            />
+                            <Download class="h-4 w-4" />
                         </button>
                         <button
                             v-if="project.can_update"
-                            class="btn-ghost btn-icon text-accent-700 hover:bg-accent-50 dark:hover:bg-accent-900/20"
-                            title="Hapus"
+                            type="button"
+                            class="btn btn-ghost btn-icon rounded-lg !text-rose-600 hover:!bg-rose-50 hover:!text-rose-700 dark:!text-rose-400 dark:hover:!bg-rose-500/12 dark:hover:!text-rose-300"
+                            title="Hapus berkas"
+                            aria-label="Hapus berkas"
                             @click="confirmDeleteFile(row)"
                         >
-                            <component
-                                :is="getIcon('Trash2')"
-                                class="h-4 w-4"
-                            />
+                            <Trash2 class="h-4 w-4" />
                         </button>
                     </div>
                 </template>
             </Table>
-        </div>
+        </section>
 
-        <!-- Project Comments Section -->
-        <div class="card">
-            <div class="mb-4 flex items-center justify-between">
-                <h3
-                    class="text-lg font-semibold text-surface-900 dark:text-surface-100"
+        <!-- TAB 4: KOMENTAR PROYEK -->
+        <section
+            v-show="activeTab === 'comments'"
+            class="rounded-xl border border-surface-200/90 bg-white p-5 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+        >
+            <div class="mb-4 flex items-center justify-between gap-2">
+                <h2
+                    class="text-base font-bold tracking-tight text-surface-950 dark:text-surface-50"
                 >
                     Komentar Proyek
-                </h3>
-                <span class="text-sm text-surface-500 dark:text-surface-400">
+                </h2>
+                <span
+                    class="inline-flex items-center rounded-md border border-surface-200/90 bg-surface-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-surface-600 tabular-nums dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
+                >
                     {{ comments.length }} komentar
                 </span>
             </div>
 
-            <form class="mb-6 space-y-3" @submit.prevent="submitComment">
-                <div class="flex gap-3">
+            <form class="mb-6" @submit.prevent="submitComment">
+                <div class="flex items-start gap-3">
                     <Avatar
                         v-if="page.props.auth.user"
                         :initials="page.props.auth.user.initials"
-                        :src="page.props.auth.user.avatar"
+                        :src="resolveAvatar(page.props.auth.user)"
                         size="md"
+                        class="hidden sm:inline-flex"
                     />
-                    <div class="flex-1">
+                    <div class="min-w-0 flex-1 space-y-2.5">
                         <Input
                             v-model="newCommentContent"
                             type="textarea"
                             rows="3"
-                            placeholder="Tulis komentar..."
+                            placeholder="Tulis catatan atau diskusi untuk seluruh anggota proyek..."
                             :loading="submittingComment"
                         />
-                        <div class="mt-2 flex justify-end">
+                        <div class="flex justify-end">
                             <Button
                                 type="submit"
                                 size="sm"
                                 :loading="submittingComment"
                                 :disabled="!newCommentContent.trim()"
                             >
-                                Kirim
+                                <Send class="h-3.5 w-3.5" />
+                                Kirim Komentar
                             </Button>
                         </div>
                     </div>
@@ -1454,50 +1703,57 @@ function formatDateShort(dateString: string | null): string {
 
             <div
                 v-if="commentsError"
-                class="bg-accent-50 text-accent-700 dark:bg-accent-900/30 dark:text-accent-300 mb-4 rounded-lg p-3 text-sm"
+                class="mb-4 rounded-xl border border-rose-200 bg-rose-50/90 p-3.5 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+                role="alert"
             >
                 {{ commentsError }}
             </div>
 
-            <div
-                v-if="commentsLoading"
-                class="py-8 text-center text-sm text-surface-500 dark:text-surface-400"
-            >
-                Memuat komentar...
+            <div v-if="commentsLoading" class="space-y-3">
+                <div
+                    v-for="i in 3"
+                    :key="i"
+                    class="h-16 animate-pulse rounded-xl bg-surface-100 dark:bg-surface-800"
+                />
             </div>
 
             <div
                 v-else-if="comments.length === 0"
-                class="py-8 text-center text-surface-500 dark:text-surface-400"
+                class="rounded-xl border border-dashed border-surface-200/90 bg-surface-50/50 py-10 text-center text-sm text-surface-500 dark:border-surface-800 dark:bg-[#0D1117]/60 dark:text-surface-400"
             >
-                <component
-                    :is="getIcon('MessageSquare')"
-                    class="mx-auto mb-3 h-12 w-12 text-surface-200 dark:text-surface-700"
+                <MessageSquare
+                    class="mx-auto mb-2.5 h-9 w-9 text-surface-300 dark:text-surface-600"
                 />
-                <p>Belum ada komentar</p>
+                <p>Belum ada komentar pada proyek ini.</p>
             </div>
 
-            <div v-else class="space-y-4">
-                <div
+            <div
+                v-else
+                class="divide-y divide-surface-100 dark:divide-surface-800/80"
+            >
+                <article
                     v-for="comment in comments"
                     :key="comment.id"
-                    class="border-t border-surface-200 pt-4 first:border-0 first:pt-0 dark:border-surface-700"
+                    class="py-4 first:pt-0 last:pb-0"
                 >
-                    <div class="flex gap-3">
+                    <div class="flex items-start gap-3">
                         <Avatar
                             :initials="comment.author_initials"
                             :src="comment.author_avatar"
                             size="sm"
+                            class="mt-0.5 shrink-0"
                         />
                         <div class="min-w-0 flex-1">
-                            <div class="flex items-center gap-2">
+                            <div
+                                class="flex flex-wrap items-center gap-x-2 gap-y-1"
+                            >
                                 <p
-                                    class="truncate font-medium text-surface-900 dark:text-surface-100"
+                                    class="truncate text-sm font-semibold text-surface-950 dark:text-surface-50"
                                 >
                                     {{ comment.author_name }}
                                 </p>
                                 <time
-                                    class="text-xs whitespace-nowrap text-surface-500 dark:text-surface-400"
+                                    class="text-xs whitespace-nowrap text-surface-500 tabular-nums dark:text-surface-400"
                                 >
                                     {{ formatDateShort(comment.created_at) }}
                                 </time>
@@ -1506,42 +1762,45 @@ function formatDateShort(dateString: string | null): string {
                                         comment.updated_at !==
                                         comment.created_at
                                     "
-                                    class="text-xs text-surface-600 dark:text-surface-300"
+                                    class="rounded border border-surface-200/80 bg-surface-50 px-1.5 py-0.5 text-[10px] font-medium text-surface-500 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-400"
                                 >
-                                    (diedit)
+                                    diedit
                                 </span>
                             </div>
 
                             <template v-if="editingCommentId === comment.id">
-                                <Input
-                                    v-model="editingContent"
-                                    type="textarea"
-                                    rows="3"
-                                    :loading="savingEdit"
-                                />
-                                <div class="flex justify-end gap-2">
-                                    <Button
-                                        variant="secondary"
-                                        size="sm"
-                                        :disabled="savingEdit"
-                                        @click="cancelEditComment"
-                                    >
-                                        Batal
-                                    </Button>
-                                    <Button
-                                        variant="primary"
-                                        size="sm"
+                                <div class="mt-2.5 space-y-2.5">
+                                    <Input
+                                        v-model="editingContent"
+                                        type="textarea"
+                                        rows="3"
                                         :loading="savingEdit"
-                                        @click="saveEditComment"
-                                    >
-                                        Simpan
-                                    </Button>
+                                    />
+                                    <div class="flex justify-end gap-2">
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            :disabled="savingEdit"
+                                            @click="cancelEditComment"
+                                        >
+                                            Batal
+                                        </Button>
+                                        <Button
+                                            variant="primary"
+                                            size="sm"
+                                            :loading="savingEdit"
+                                            :disabled="!editingContent.trim()"
+                                            @click="saveEditComment"
+                                        >
+                                            Simpan
+                                        </Button>
+                                    </div>
                                 </div>
                             </template>
 
                             <template v-else>
                                 <p
-                                    class="mt-1 whitespace-pre-wrap text-surface-700 dark:text-surface-300"
+                                    class="mt-1.5 text-sm leading-relaxed break-words whitespace-pre-wrap text-surface-700 dark:text-surface-300"
                                 >
                                     {{ comment.content }}
                                 </p>
@@ -1549,7 +1808,7 @@ function formatDateShort(dateString: string | null): string {
                                     v-if="
                                         comment.can_update || comment.can_delete
                                     "
-                                    class="mt-2 flex gap-2"
+                                    class="mt-2 flex flex-wrap gap-1"
                                 >
                                     <Button
                                         v-if="comment.can_update"
@@ -1567,23 +1826,52 @@ function formatDateShort(dateString: string | null): string {
                                         v-if="comment.can_delete"
                                         variant="ghost"
                                         size="sm"
-                                        class="text-accent-700 dark:text-accent-300"
+                                        class="!text-rose-600 hover:!bg-rose-50 hover:!text-rose-700 dark:!text-rose-400 dark:hover:!bg-rose-500/12 dark:hover:!text-rose-300"
                                         @click="confirmDeleteComment(comment)"
                                     >
-                                        <component
-                                            :is="getIcon('Trash2')"
-                                            class="h-3.5 w-3.5"
-                                        />
+                                        <Trash2 class="h-3.5 w-3.5" />
                                         Hapus
                                     </Button>
                                 </div>
                             </template>
                         </div>
                     </div>
-                </div>
+                </article>
             </div>
-        </div>
+        </section>
     </div>
+
+    <!-- Remove Member Confirmation Modal -->
+    <Modal
+        :open="memberToRemove !== null"
+        title="Hapus Anggota Proyek"
+        @close="memberToRemove = null"
+    >
+        <p class="text-sm text-surface-600 dark:text-surface-300">
+            Apakah Anda yakin ingin mengeluarkan
+            <strong class="text-surface-900 dark:text-surface-100">{{
+                memberToRemove?.user?.name
+            }}</strong>
+            dari proyek ini?
+        </p>
+        <p class="mt-2 text-xs text-surface-500 dark:text-surface-400">
+            Anggota tersebut tidak akan lagi memiliki akses langsung ke proyek
+            ini.
+        </p>
+
+        <template #footer>
+            <Button variant="secondary" @click="memberToRemove = null">
+                Batal
+            </Button>
+            <Button
+                variant="destructive"
+                :loading="removingMember"
+                @click="executeRemoveMember"
+            >
+                Keluarkan Anggota
+            </Button>
+        </template>
+    </Modal>
 
     <!-- Delete Comment Modal -->
     <Modal
@@ -1594,10 +1882,10 @@ function formatDateShort(dateString: string | null): string {
             commentToDelete = null;
         "
     >
-        <p class="text-surface-600 dark:text-surface-300">
+        <p class="text-sm text-surface-600 dark:text-surface-300">
             Apakah Anda yakin ingin menghapus komentar ini?
         </p>
-        <p class="mt-2 text-sm text-surface-500 dark:text-surface-400">
+        <p class="mt-2 text-xs text-surface-500 dark:text-surface-400">
             Komentar akan dihapus permanen dan tidak dapat dipulihkan.
         </p>
 
@@ -1616,12 +1904,12 @@ function formatDateShort(dateString: string | null): string {
                 :loading="deletingComment"
                 @click="executeDeleteComment"
             >
-                Hapus
+                Hapus Komentar
             </Button>
         </template>
     </Modal>
 
-    <!-- Add Developer Modal -->
+    <!-- Add Member Modal -->
     <Modal
         :open="addMemberModalOpen"
         title="Tambah Anggota Proyek"
@@ -1658,7 +1946,11 @@ function formatDateShort(dateString: string | null): string {
                 @change="
                     () => {
                         if (newMemberErrorBag.project_role)
-                            delete newMemberErrorBag.project_role;
+                            delete newMemberErrors.project_role;
+                        newMemberForm.specialization =
+                            newMemberForm.project_role === 'developer'
+                                ? (newMemberForm.specialization ?? 'fullstack')
+                                : undefined;
                     }
                 "
             />
@@ -1677,8 +1969,9 @@ function formatDateShort(dateString: string | null): string {
             </Button>
             <Button
                 variant="primary"
-                @click="executeAddMember"
                 :loading="addingMember"
+                :disabled="!newMemberForm.user_id"
+                @click="executeAddMember"
             >
                 Tambah Anggota
             </Button>
@@ -1691,16 +1984,16 @@ function formatDateShort(dateString: string | null): string {
         title="Hapus Proyek"
         @close="deleteModalOpen = false"
     >
-        <p class="text-surface-600 dark:text-surface-300">
+        <p class="text-sm text-surface-600 dark:text-surface-300">
             Apakah Anda yakin ingin menghapus proyek
             <strong class="text-surface-900 dark:text-surface-100">{{
                 project.name
             }}</strong>
             ?
         </p>
-        <p class="mt-2 text-sm text-surface-500 dark:text-surface-400">
-            Tindakan ini tidak dapat dibatalkan. Semua data anggota proyek juga
-            akan dihapus.
+        <p class="mt-2 text-xs text-surface-500 dark:text-surface-400">
+            Proyek yang dihapus akan dipindahkan ke daftar Proyek yang Dihapus
+            dan dapat dipulihkan kembali oleh admin atau manajer proyek.
         </p>
 
         <template #footer>
@@ -1709,8 +2002,8 @@ function formatDateShort(dateString: string | null): string {
             </Button>
             <Button
                 variant="destructive"
-                @click="executeDeleteProject"
                 :loading="deleteLoading"
+                @click="executeDeleteProject"
             >
                 Hapus Proyek
             </Button>
@@ -1724,7 +2017,9 @@ function formatDateShort(dateString: string | null): string {
         @close="closeUploadModal"
     >
         <div class="space-y-4" @dragover.prevent @drop.prevent>
-            <p class="text-sm text-surface-600 dark:text-surface-300">
+            <p
+                class="text-xs leading-relaxed text-surface-600 dark:text-surface-300"
+            >
                 Format yang diterima: gambar (JPG, PNG, GIF, WEBP), PDF, dokumen
                 Office (DOC, DOCX, XLS, XLSX, PPT, PPTX), teks (TXT, CSV), dan
                 ZIP. Maksimal 25 MB per berkas.
@@ -1734,23 +2029,24 @@ function formatDateShort(dateString: string | null): string {
                 class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-sm font-medium text-surface-600 transition dark:text-surface-400"
                 :class="
                     isDragging
-                        ? 'border-primary-500 bg-primary-50/40 dark:border-primary-400 dark:bg-primary-950/30'
-                        : 'border-surface-300 bg-surface-50/40 hover:border-primary-500 hover:bg-surface-50 dark:border-surface-700 dark:bg-surface-950/20'
+                        ? 'border-[#47A389] bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#58B499] dark:bg-[#47A389]/12 dark:text-[#7AD4BA]'
+                        : 'border-surface-300 bg-surface-50/60 hover:border-[#47A389] hover:bg-[#F2FAF7]/50 dark:border-surface-700 dark:bg-[#0D1117] dark:hover:border-[#47A389]'
                 "
                 @dragenter.prevent="isDragging = true"
                 @dragover.prevent="isDragging = true"
                 @dragleave.prevent="isDragging = false"
                 @drop.prevent="handleFileDrop"
             >
-                <component
-                    :is="getIcon('Plus')"
-                    class="pointer-events-none h-5 w-5 text-surface-400"
-                />
-                <span class="pointer-events-none text-center">
+                <span
+                    class="pointer-events-none grid h-10 w-10 place-items-center rounded-lg border border-surface-200/90 bg-white text-[#35836C] shadow-2xs dark:border-surface-700 dark:bg-[#11161C] dark:text-[#7AD4BA]"
+                >
+                    <Upload class="h-5 w-5" />
+                </span>
+                <span class="pointer-events-none text-center break-all">
                     {{
                         selectedFile
                             ? selectedFile.name
-                            : 'Pilih berkas untuk diunggah'
+                            : 'Klik atau seret berkas ke sini'
                     }}
                 </span>
                 <input
@@ -1763,14 +2059,15 @@ function formatDateShort(dateString: string | null): string {
 
             <p
                 v-if="selectedFile"
-                class="text-xs text-surface-500 dark:text-surface-400"
+                class="font-mono text-xs text-surface-500 tabular-nums dark:text-surface-400"
             >
                 Ukuran: {{ formatFileSize(selectedFile.size) }}
             </p>
 
             <p
                 v-if="uploadError"
-                class="text-accent-700 dark:text-accent-300 text-sm"
+                class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+                role="alert"
             >
                 {{ uploadError }}
             </p>
@@ -1786,7 +2083,7 @@ function formatDateShort(dateString: string | null): string {
                 :disabled="!selectedFile"
                 @click="submitUpload"
             >
-                Unggah
+                Unggah Berkas
             </Button>
         </template>
     </Modal>
@@ -1797,14 +2094,14 @@ function formatDateShort(dateString: string | null): string {
         title="Hapus Berkas"
         @close="fileToDelete = null"
     >
-        <p class="text-surface-600 dark:text-surface-300">
+        <p class="text-sm text-surface-600 dark:text-surface-300">
             Hapus berkas
-            <strong class="text-surface-900 dark:text-surface-100">{{
+            <strong class="break-all text-surface-900 dark:text-surface-100">{{
                 fileToDelete?.original_name
             }}</strong>
             dari daftar proyek?
         </p>
-        <p class="mt-2 text-sm text-surface-500 dark:text-surface-400">
+        <p class="mt-2 text-xs text-surface-500 dark:text-surface-400">
             Berkas akan dihapus dari daftar proyek ini dan tidak lagi
             ditampilkan.
         </p>

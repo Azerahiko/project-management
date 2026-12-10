@@ -92,3 +92,52 @@ it('filters the activity log by keyword and activity type', function () {
         ->and($typeResults->first()['activity_type'])->toBe('task.updated')
         ->and($typeResponse->inertiaProps('stats.total'))->toBe(2);
 });
+
+it('tracks and filters workflow activities exhaustively on the activity log', function () {
+    [$admin, $pm, $developer] = createTestUsers();
+    [$project, $pmProject, $otherProject] = createTestProjects($admin, $pm, $developer);
+    [$task] = createTestTasks($admin, $pm, $developer, $project, $pmProject, $otherProject);
+
+    TaskActivity::factory()->create([
+        'task_id' => $task->id,
+        'user_id' => $admin->id,
+        'activity_type' => 'task.created',
+        'description' => 'Tugas baru dibuat.',
+    ]);
+
+    TaskActivity::factory()->create([
+        'task_id' => $task->id,
+        'user_id' => $developer->id,
+        'activity_type' => 'submitted_review',
+        'description' => 'Tugas dikirim untuk peninjauan.',
+    ]);
+
+    TaskActivity::factory()->create([
+        'task_id' => $task->id,
+        'user_id' => $pm->id,
+        'activity_type' => 'approved',
+        'description' => 'Tugas disetujui reviewer.',
+    ]);
+
+    TaskActivity::factory()->create([
+        'task_id' => $task->id,
+        'user_id' => $pm->id,
+        'activity_type' => 'comment.created',
+        'description' => 'Komentar peninjauan ditambahkan.',
+    ]);
+
+    $response = $this->actingAs($admin)->get(route('activity-log', ['type' => 'workflow']));
+
+    $response->assertOk();
+
+    $results = collect($response->inertiaProps('activities')['data']);
+    $stats = $response->inertiaProps('stats');
+
+    expect($results)->toHaveCount(2)
+        ->and($results->pluck('activity_type')->all())->toEqualCanonicalizing(['submitted_review', 'approved'])
+        ->and($stats['total'])->toBe(4)
+        ->and($stats['task_activities'])->toBe(1)
+        ->and($stats['workflow_activities'])->toBe(2)
+        ->and($stats['comment_activities'])->toBe(1)
+        ->and($stats['task_activities'] + $stats['workflow_activities'] + $stats['comment_activities'])->toBe($stats['total']);
+});

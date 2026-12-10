@@ -106,162 +106,203 @@ onUnmounted(() => {
 <template>
     <Head title="Forgot Password - Dijital Code" />
 
-    <div class="relative w-full max-w-[420px]">
-        <!-- Subtle Ambient Brand Aura Glow behind card -->
-        <div
-            class="pointer-events-none absolute -inset-2 -z-10 rounded-3xl border border-primary-300/40 bg-primary-500/10 blur-lg"
-            aria-hidden="true"
-        />
-
+    <div class="w-full max-w-[424px]">
         <div
             ref="cardRef"
-            class="relative w-full rounded-2xl border border-surface-200 bg-white p-8 shadow-lg sm:p-10"
+            class="auth-card relative w-full overflow-hidden rounded-[24px] border border-[#47a389]/18 bg-[#ffffff] shadow-[0_28px_70px_-18px_rgba(32,90,74,0.22),0_10px_28px_-12px_rgba(32,90,74,0.1)]"
         >
-            <!-- Logo -->
-            <div ref="logoRef" class="flex flex-col items-center">
-                <img
-                    src="/images/logo.png"
-                    alt="Dijital Code"
-                    class="h-9 w-auto max-w-[260px] object-contain drop-shadow-xs sm:h-10"
+            <!-- Dual-Tone Brand Crown Accent (#47A389 + #FFC107) -->
+            <div class="flex h-1.5 w-full" aria-hidden="true">
+                <span class="flex-1 bg-[#47a389]" />
+                <span class="w-24 bg-[#ffc107]" />
+            </div>
+
+            <!-- Subtle Decorative Corner Geometry -->
+            <svg
+                class="pointer-events-none absolute top-1.5 right-0 h-28 w-28 opacity-[0.06]"
+                viewBox="0 0 112 112"
+                fill="none"
+                aria-hidden="true"
+            >
+                <circle
+                    cx="92"
+                    cy="20"
+                    r="52"
+                    stroke="#47a389"
+                    stroke-width="2"
                 />
-            </div>
+                <circle
+                    cx="92"
+                    cy="20"
+                    r="30"
+                    stroke="#47a389"
+                    stroke-width="1.5"
+                    stroke-dasharray="4 4"
+                />
+            </svg>
 
-            <!-- Title & Subtitle Header -->
-            <div ref="titleRef" class="mt-5 text-center">
-                <h1
-                    class="font-sans text-[23px] font-bold tracking-tight text-surface-950 sm:text-[25px]"
-                >
-                    Forgot password?
-                </h1>
-                <p
-                    class="mt-1 text-xs leading-relaxed font-normal text-surface-700"
-                >
-                    Enter your email address and we'll send you a password reset
-                    link.
-                </p>
-
-                <!-- Brand Color Decorative Bar -->
-                <div class="mt-3 flex items-center justify-center gap-1">
-                    <span class="h-1 w-7 rounded-full bg-primary-600" />
-                    <span class="h-1 w-2.5 rounded-full bg-amber-400" />
+            <div class="relative px-7 pt-7 pb-6 sm:px-8 sm:pt-8 sm:pb-7">
+                <!-- Logo -->
+                <div ref="logoRef" class="flex items-center justify-between">
+                    <img
+                        src="/images/logo.png"
+                        alt="Dijital Code"
+                        class="h-8 w-auto max-w-[190px] object-contain sm:h-8.5"
+                    />
+                    <span
+                        class="h-2.5 w-2.5 rounded-full bg-[#ffc107] ring-4 ring-[#ffc107]/20"
+                        aria-hidden="true"
+                    />
                 </div>
-            </div>
 
-            <!-- Success Message -->
-            <div
-                v-if="successMessage"
-                class="mt-5 rounded-xl border border-primary-200 bg-primary-50 px-4 py-2.5 text-center text-xs font-semibold text-primary-700 shadow-xs"
-                role="status"
-            >
-                {{ successMessage }}
-            </div>
-
-            <!-- Error Message -->
-            <div
-                v-if="errorMessage"
-                class="border-accent-200 bg-accent-50 text-accent-700 mt-5 rounded-xl border px-4 py-2.5 text-center text-xs font-semibold shadow-xs"
-                role="alert"
-            >
-                {{ errorMessage }}
-            </div>
-
-            <form
-                :class="errorMessage || successMessage ? 'mt-4' : 'mt-6'"
-                @submit.prevent="handleSubmit"
-            >
-                <div ref="formFieldsRef">
-                    <label
-                        for="forgot-email"
-                        class="mb-1.5 block text-xs font-semibold text-surface-800"
+                <!-- Title & Subtitle Header -->
+                <div ref="titleRef" class="mt-5">
+                    <h1
+                        class="font-sans text-[22px] leading-tight font-bold tracking-tight text-[#122620] sm:text-[24px]"
                     >
-                        Email address
-                    </label>
-                    <div
-                        class="group flex h-12 items-center rounded-xl border border-surface-200 bg-surface-50 px-3.5 shadow-2xs transition-all duration-200 focus-within:border-primary-600 focus-within:bg-white focus-within:ring-4 focus-within:ring-primary-600/12"
-                        :class="{
-                            'border-accent-400 bg-accent-50/30 ring-accent-400/20 ring-2':
-                                form.errors.email,
-                        }"
+                        Forgot password?
+                    </h1>
+                    <p
+                        class="mt-1.5 text-[13px] leading-relaxed font-medium text-[#5a746c]"
+                    >
+                        Enter your email address and we'll send you a password
+                        reset link.
+                    </p>
+                </div>
+
+                <!-- Hairline Accent Divider -->
+                <div
+                    class="mt-5 h-px w-full bg-gradient-to-r from-[#47a389]/25 via-[#47a389]/10 to-transparent"
+                    aria-hidden="true"
+                />
+
+                <!-- Success Message -->
+                <div
+                    v-if="successMessage"
+                    class="mt-4 rounded-xl border border-[#47a389]/30 bg-[#edf7f4] px-3.5 py-2.5 text-xs font-semibold text-[#286654]"
+                    role="status"
+                >
+                    {{ successMessage }}
+                </div>
+
+                <!-- Error Message -->
+                <div
+                    v-if="errorMessage"
+                    class="auth-error-shake mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700"
+                    role="alert"
+                >
+                    {{ errorMessage }}
+                </div>
+
+                <form
+                    :class="errorMessage || successMessage ? 'mt-4' : 'mt-5'"
+                    @submit.prevent="handleSubmit"
+                >
+                    <div ref="formFieldsRef">
+                        <label
+                            for="forgot-email"
+                            class="mb-1.5 block text-xs font-semibold tracking-wide text-[#24433a]"
+                        >
+                            Email address
+                        </label>
+                        <div
+                            class="group flex h-11 items-center rounded-xl border border-[#d6e7e1] bg-[#f7fbf9] px-3.5 transition-all duration-150 focus-within:border-[#47a389] focus-within:bg-[#ffffff] focus-within:ring-4 focus-within:ring-[#47a389]/14 hover:border-[#47a389]/55"
+                            :class="{
+                                'border-rose-400 bg-rose-50/40 ring-2 ring-rose-400/20':
+                                    form.errors.email,
+                            }"
+                        >
+                            <svg
+                                class="h-4.5 w-4.5 shrink-0 text-[#7d9b92] transition-all duration-150 group-focus-within:scale-105 group-focus-within:text-[#47a389]"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                aria-hidden="true"
+                            >
+                                <rect
+                                    width="20"
+                                    height="16"
+                                    x="2"
+                                    y="4"
+                                    rx="2.5"
+                                />
+                                <path
+                                    d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"
+                                />
+                            </svg>
+                            <input
+                                id="forgot-email"
+                                v-model="form.email"
+                                type="email"
+                                placeholder="Enter your email"
+                                required
+                                autocomplete="email"
+                                class="min-w-0 flex-1 bg-transparent px-3 text-sm font-normal text-[#122620] outline-none placeholder:text-[#8ea8a0]"
+                            />
+                        </div>
+                    </div>
+
+                    <div ref="submitBtnRef" class="mt-5">
+                        <button
+                            type="submit"
+                            :disabled="form.processing"
+                            class="btn auth-btn-brand auth-btn-sheen h-11 w-full rounded-xl text-sm font-semibold tracking-wide"
+                        >
+                            <svg
+                                v-if="form.processing"
+                                class="h-4.5 w-4.5 animate-spin text-white"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                            >
+                                <circle
+                                    class="opacity-25"
+                                    cx="12"
+                                    cy="12"
+                                    r="10"
+                                    stroke="currentColor"
+                                    stroke-width="4"
+                                />
+                                <path
+                                    class="opacity-75"
+                                    fill="currentColor"
+                                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                                />
+                            </svg>
+                            <span v-else>Send reset link</span>
+                        </button>
+                    </div>
+                </form>
+
+                <div
+                    class="mt-6 flex items-center justify-between border-t border-[#47a389]/12 pt-4"
+                >
+                    <Link
+                        :href="login.url()"
+                        class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2f7a65] transition-colors hover:text-[#235c4c]"
                     >
                         <svg
-                            class="h-5 w-5 shrink-0 text-surface-600 transition-colors group-focus-within:text-primary-600"
+                            class="h-3.5 w-3.5"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
-                            stroke-width="1.8"
+                            stroke-width="2.2"
                             stroke-linecap="round"
                             stroke-linejoin="round"
-                            aria-hidden="true"
                         >
-                            <rect width="20" height="16" x="2" y="4" rx="2.5" />
-                            <path
-                                d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"
-                            />
+                            <path d="m15 18-6-6 6-6" />
                         </svg>
-                        <input
-                            id="forgot-email"
-                            v-model="form.email"
-                            type="email"
-                            placeholder="Enter your email"
-                            required
-                            autocomplete="email"
-                            class="min-w-0 flex-1 bg-transparent px-3 text-[14px] font-normal text-surface-950 outline-none placeholder:text-surface-600"
-                        />
-                    </div>
-                </div>
-
-                <div ref="submitBtnRef" class="mt-6">
-                    <button
-                        type="submit"
-                        :disabled="form.processing"
-                        class="group relative flex h-12 w-full cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-primary-700 text-[15px] font-semibold text-white transition-colors hover:bg-primary-800 disabled:cursor-not-allowed disabled:opacity-60"
+                        <span>Back to log in</span>
+                    </Link>
+                    <span
+                        class="font-mono text-[10px] tracking-wider text-[#5a746c] uppercase"
                     >
-                        <svg
-                            v-if="form.processing"
-                            class="h-5 w-5 animate-spin text-white"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            aria-hidden="true"
-                        >
-                            <circle
-                                class="opacity-25"
-                                cx="12"
-                                cy="12"
-                                r="10"
-                                stroke="currentColor"
-                                stroke-width="4"
-                            />
-                            <path
-                                class="opacity-75"
-                                fill="currentColor"
-                                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                            />
-                        </svg>
-                        <span v-else class="tracking-wide">
-                            Send reset link
-                        </span>
-                    </button>
+                        Dijital Code
+                    </span>
                 </div>
-            </form>
-
-            <div class="mt-6 text-center">
-                <Link
-                    :href="login.url()"
-                    class="inline-flex items-center gap-1.5 text-xs font-semibold text-surface-700 transition-colors hover:text-primary-600"
-                >
-                    <svg
-                        class="h-3.5 w-3.5"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                    >
-                        <path d="m15 18-6-6 6-6" />
-                    </svg>
-                    <span>Back to log in</span>
-                </Link>
             </div>
         </div>
     </div>

@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import api from '@/lib/api';
+import { getNotificationPresentation } from '@/lib/notifications';
 import { useToast } from '@/composables/useToast';
 import type { Notification, PaginatedResponse } from '@/types';
 
@@ -21,39 +22,15 @@ function parseNotificationHeadline(notification: Notification): {
     title: string;
     message: string;
 } {
-    const data = notification.data;
-    switch (data.action) {
-        case 'assigned':
-            return {
-                title: 'Tugas Baru Ditugaskan',
-                message: `Tugas "${data.task_title || 'Tugas'}" ditugaskan kepada Anda.`,
-            };
-        case 'comment':
-            return {
-                title: 'Komentar Baru',
-                message: `${data.author_name || 'Rekan'} mengomentari "${data.task_title || 'Tugas'}".`,
-            };
-        case 'status_changed':
-            return {
-                title: 'Status Tugas Berubah',
-                message: `Status "${data.task_title || 'Tugas'}" diubah menjadi ${data.new_status || 'baru'}.`,
-            };
-        case 'project_member_added':
-            return {
-                title: 'Ditambahkan ke Proyek',
-                message: `Anda ditambahkan ke proyek "${data.project_name || 'Proyek'}".`,
-            };
-        case 'project_ownership_transferred':
-            return {
-                title: 'Kepemilikan Proyek Dialihkan',
-                message: `Proyek "${data.project_name || 'Proyek'}" dialihkan kepemilikannya.`,
-            };
-        default:
-            return {
-                title: 'Pemberitahuan Baru',
-                message: 'Anda menerima pembaruan aktivitas baru.',
-            };
-    }
+    const info = getNotificationPresentation(notification);
+    const detail = info.statusTransition
+        ? `${info.statusTransition.from} → ${info.statusTransition.to}`
+        : info.quote || info.description;
+
+    return {
+        title: info.title,
+        message: detail,
+    };
 }
 
 function dispatchPopups(newItems: Notification[]): void {

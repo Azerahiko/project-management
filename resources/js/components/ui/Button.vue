@@ -60,17 +60,3 @@ const isDisabled = computed(() => props.loading || props.disabled);
         <slot v-else />
     </button>
 </template>
-
-<style>
-.btn-sm {
-    padding: 0.375rem 0.75rem;
-    font-size: 0.75rem;
-    gap: 0.375rem;
-}
-
-.btn-lg {
-    padding: 0.75rem 1.5rem;
-    font-size: 1rem;
-    gap: 0.5rem;
-}
-</style>

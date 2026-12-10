@@ -5,8 +5,41 @@ import settingsRoutes from '@/routes/settings';
 import AppLayout from '@/layouts/AppLayout.vue';
 import Avatar from '@/components/ui/Avatar.vue';
 import Button from '@/components/ui/Button.vue';
+import Modal from '@/components/ui/Modal.vue';
 import Toggle from '@/components/ui/Toggle.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
+import FilterTabs, { type FilterTabItem } from '@/components/ui/FilterTabs.vue';
 import { getIcon } from '@/components/sidebar/icons';
+import {
+    AlertCircle,
+    Bell,
+    BellRing,
+    Camera,
+    Check,
+    CheckCircle2,
+    ChevronDown,
+    ChevronRight,
+    ChevronUp,
+    Copy,
+    Eye,
+    EyeOff,
+    HelpCircle,
+    KeyRound,
+    Keyboard,
+    Lock,
+    Mail,
+    Monitor,
+    Moon,
+    Palette,
+    Save,
+    Settings,
+    Shield,
+    ShieldCheck,
+    Sun,
+    Trash2,
+    User,
+    X,
+} from '@lucide/vue';
 import { useTheme } from '@/composables/useTheme';
 import { useToast } from '@/composables/useToast';
 
@@ -42,7 +75,7 @@ type PanelKey =
 interface NavItem {
     key: PanelKey;
     label: string;
-    icon: string;
+    icon: typeof User;
     description: string;
 }
 
@@ -67,72 +100,80 @@ const passwordMinLength = computed(
 const navItems: NavItem[] = [
     {
         key: 'profile',
-        label: 'Profil Akun',
-        icon: 'User',
-        description: 'Identitas dan data akun',
+        label: 'Profil & Foto',
+        icon: User,
+        description: 'Foto profil dan detail akun',
     },
     {
         key: 'appearance',
         label: 'Tampilan',
-        icon: 'Palette',
-        description: 'Tema terang, gelap, atau sistem',
+        icon: Palette,
+        description: 'Mode terang, gelap, atau sistem',
     },
     {
         key: 'notifications',
         label: 'Notifikasi',
-        icon: 'Bell',
+        icon: Bell,
         description: 'Preferensi pemberitahuan',
     },
     {
         key: 'security',
         label: 'Keamanan',
-        icon: 'Shield',
-        description: 'Kata sandi dan perlindungan akun',
+        icon: Shield,
+        description: 'Kata sandi & perlindungan',
     },
     {
         key: 'help',
         label: 'Bantuan & Pintasan',
-        icon: 'HelpCircle',
-        description: 'Panduan dan pintasan keyboard',
+        icon: HelpCircle,
+        description: 'Pintasan aktif & FAQ akun',
     },
+];
+
+const mobileNavTabs: FilterTabItem[] = [
+    { value: 'profile', label: 'Profil & Foto', icon: User, tone: 'teal' },
+    { value: 'appearance', label: 'Tampilan', icon: Palette, tone: 'teal' },
+    { value: 'notifications', label: 'Notifikasi', icon: Bell, tone: 'teal' },
+    { value: 'security', label: 'Keamanan', icon: Shield, tone: 'teal' },
+    { value: 'help', label: 'Bantuan', icon: HelpCircle, tone: 'teal' },
 ];
 
 const panelMeta = computed(() => {
     switch (activePanel.value) {
         case 'profile':
             return {
-                eyebrow: 'Pengaturan Akun',
-                title: 'Profil Pengguna',
+                eyebrow: 'PROFIL PENGGUNA',
+                title: 'Profil & Foto Akun',
                 description:
-                    'Informasi akun Anda. Nama dan email hanya dapat diubah oleh Administrator melalui halaman Detail Pengguna.',
+                    'Kelola foto profil dan tinjau detail identitas akun ruang kerja Anda.',
             };
         case 'appearance':
             return {
-                eyebrow: 'Preferensi Visual',
+                eyebrow: 'PREFERENSI VISUAL',
                 title: 'Tampilan Aplikasi',
                 description:
-                    'Pilih tema yang nyaman untuk mata Anda. Preferensi ini tersimpan di perangkat ini.',
+                    'Pilih tema yang paling nyaman untuk mata Anda. Pilihan diterapkan seketika di perangkat ini.',
             };
         case 'notifications':
             return {
-                eyebrow: 'Preferensi Pemberitahuan',
-                title: 'Pusat Notifikasi',
+                eyebrow: 'PREFERENSI PEMBERITAHUAN',
+                title: 'Pengaturan Notifikasi',
                 description:
-                    'Atur jenis pemberitahuan yang ingin Anda terima. Pilihan disimpan ke akun Anda, bukan hanya browser.',
+                    'Atur jenis pemberitahuan yang ingin diterima. Preferensi tersinkron ke akun Anda di semua perangkat.',
             };
         case 'security':
             return {
-                eyebrow: 'Perlindungan Akun',
+                eyebrow: 'PERLINDUNGAN AKUN',
                 title: 'Keamanan & Kata Sandi',
                 description:
-                    'Perbarui kata sandi dan tinjau lapisan perlindungan yang aktif pada akun Anda.',
+                    'Perbarui kata sandi akun secara berkala dan tinjau status perlindungan keamanan Anda.',
             };
         default:
             return {
-                eyebrow: 'Pusat Bantuan',
+                eyebrow: 'PUSAT BANTUAN',
                 title: 'Bantuan & Pintasan Keyboard',
                 description:
-                    'Daftar pintasan yang benar-benar aktif dan panduan singkat penggunaan akun.',
+                    'Daftar pintasan keyboard yang aktif di aplikasi serta jawaban atas pertanyaan umum.',
             };
     }
 });
@@ -140,7 +181,7 @@ const panelMeta = computed(() => {
 const roleDisplayNames: Record<string, string> = {
     administrator: 'Administrator',
     project_manager: 'Manajer Proyek',
-    frontend: 'Frontend',
+    developer: 'Developer',
     reviewer: 'Reviewer',
     client: 'Klien',
 };
@@ -164,15 +205,15 @@ const formattedMemberSince = computed(() => {
     });
 });
 
-// Profile fields (name, email) are read-only; changes must go through /users/{id}
-
 /* ------------------------------------------------------------------ */
-/* Profile avatar                                                      */
+/* Profile Avatar (with accessible Modal confirmation)                 */
 /* ------------------------------------------------------------------ */
 const avatarInput = ref<HTMLInputElement | null>(null);
 const avatarPreview = ref<string | null>(null);
+const deleteAvatarModalOpen = ref(false);
 const avatarForm = useForm<{ avatar: File | null }>({ avatar: null });
 const deleteAvatarForm = useForm({});
+
 const currentAvatar = computed(
     () => props.account.avatar_url ?? user.value?.avatar ?? null,
 );
@@ -204,8 +245,10 @@ function onAvatarSelected(event: Event): void {
 
 function cancelAvatarSelection(): void {
     avatarForm.reset('avatar');
+    if (avatarInput.value) {
+        avatarInput.value.value = '';
+    }
     releaseAvatarPreview();
-    avatarPreview.value = null;
 }
 
 function submitAvatar(): void {
@@ -224,33 +267,31 @@ function submitAvatar(): void {
         onError: () => {
             toast.error(
                 'Gagal Mengunggah',
-                'Foto profil gagal diunggah. Coba lagi.',
+                'Foto profil gagal diunggah. Pastikan format JPG, PNG, atau WebP (maks. 2 MB).',
             );
         },
     });
 }
 
-function removeAvatar(): void {
-    if (
-        !window.confirm(
-            'Hapus foto profil? Tindakan ini tidak dapat dibatalkan.',
-        )
-    ) {
-        return;
-    }
+function askRemoveAvatar(): void {
+    deleteAvatarModalOpen.value = true;
+}
+
+function confirmRemoveAvatar(): void {
     deleteAvatarForm.delete(settingsRoutes.avatar.destroy.url(), {
         preserveScroll: true,
         onSuccess: () => {
+            deleteAvatarModalOpen.value = false;
             cancelAvatarSelection();
             toast.success(
                 'Foto Profil Dihapus',
-                'Foto profil berhasil dihapus.',
+                'Avatar kembali menampilkan inisial nama Anda.',
             );
         },
         onError: () => {
             toast.error(
                 'Gagal Menghapus',
-                'Foto profil gagal dihapus. Coba lagi.',
+                'Foto profil gagal dihapus. Silakan coba lagi.',
             );
         },
     });
@@ -261,30 +302,29 @@ onUnmounted(releaseAvatarPreview);
 /* ------------------------------------------------------------------ */
 /* Appearance                                                          */
 /* ------------------------------------------------------------------ */
-
 const themeOptions = computed(() => [
     {
         value: 'light' as const,
         label: 'Mode Terang',
         description:
-            'Latar terang dengan kontras tinggi, cocok untuk ruangan bercahaya.',
-        icon: 'Sun',
+            'Latar terang kontras tinggi untuk ruangan dengan pencahayaan baik.',
+        icon: Sun,
         active: currentTheme.value === 'light',
     },
     {
         value: 'dark' as const,
         label: 'Mode Gelap',
         description:
-            'Latar gelap yang lembut, nyaman untuk bekerja di malam hari.',
-        icon: 'Moon',
+            'Latar gelap lembut yang mengurangi silau saat bekerja di malam hari.',
+        icon: Moon,
         active: currentTheme.value === 'dark',
     },
     {
         value: 'system' as const,
         label: 'Ikuti Sistem',
         description:
-            'Tema menyesuaikan pengaturan perangkat Anda secara otomatis.',
-        icon: 'Monitor',
+            'Menyesuaikan preferensi tema sistem operasi secara otomatis.',
+        icon: Monitor,
         active: currentTheme.value === 'system',
     },
 ]);
@@ -299,16 +339,15 @@ function selectTheme(theme: 'light' | 'dark' | 'system'): void {
 
 const activeThemeLabel = computed(() =>
     currentTheme.value === 'system'
-        ? `Sistem (${resolvedTheme.value === 'dark' ? 'gelap' : 'terang'})`
+        ? `Ikuti Sistem (saat ini ${resolvedTheme.value === 'dark' ? 'Gelap' : 'Terang'})`
         : currentTheme.value === 'dark'
-          ? 'Gelap'
-          : 'Terang',
+          ? 'Mode Gelap'
+          : 'Mode Terang',
 );
 
 /* ------------------------------------------------------------------ */
 /* Notifications                                                       */
 /* ------------------------------------------------------------------ */
-
 const fallbackNotificationOptions: Record<string, NotificationOption> = {
     task_updates: {
         label: 'Pembaruan tugas',
@@ -445,7 +484,6 @@ function resetNotificationChanges(): void {
 /* ------------------------------------------------------------------ */
 /* Security                                                            */
 /* ------------------------------------------------------------------ */
-
 const passwordForm = useForm({
     current_password: '',
     password: '',
@@ -487,13 +525,13 @@ const passwordStrengthLabel = computed(() => {
 const passwordStrengthColor = computed(() => {
     switch (passwordStrength.value) {
         case 1:
-            return 'bg-rose-500';
+            return 'bg-[#FFC107]';
         case 2:
-            return 'bg-amber-500';
+            return 'bg-[#E0A800] dark:bg-[#FFD54F]';
         case 3:
-            return 'bg-primary-500';
+            return 'bg-[#47A389]';
         case 4:
-            return 'bg-emerald-500';
+            return 'bg-[#2A6A58] dark:bg-[#7AD4BA]';
         default:
             return 'bg-surface-200 dark:bg-surface-700';
     }
@@ -523,15 +561,15 @@ function submitPassword(): void {
 
 const securityStatus = computed(() => [
     {
-        icon: 'Lock',
-        title: 'Kata Sandi',
+        icon: Lock,
+        title: 'Kata Sandi Akun',
         description:
-            'Gunakan kata sandi yang kuat dan unik. Anda dapat menggantinya kapan saja di halaman ini.',
+            'Gunakan kombinasi huruf besar, huruf kecil, angka, dan simbol agar akun tetap terlindungi.',
         status: 'Dapat diubah',
         tone: 'emerald' as const,
     },
     {
-        icon: 'Mail',
+        icon: Mail,
         title: 'Verifikasi Email',
         description: props.account.email_verified
             ? 'Alamat email akun Anda sudah tercatat sebagai terverifikasi.'
@@ -544,11 +582,11 @@ const securityStatus = computed(() => [
             : ('amber' as const),
     },
     {
-        icon: 'Shield',
+        icon: Shield,
         title: 'Autentikasi Dua Faktor (2FA)',
         description: props.account.two_factor_enabled
             ? 'Akun Anda sudah dikonfigurasi dengan autentikasi dua faktor.'
-            : 'Pendaftaran 2FA belum tersedia dari antarmuka ini. Fitur tidak diaktifkan agar Anda tidak terkunci dari akun.',
+            : 'Pendaftaran 2FA belum dibuka pada antarmuka ini agar akun tidak berisiko terkunci.',
         status: props.account.two_factor_enabled ? 'Aktif' : 'Belum tersedia',
         tone: props.account.two_factor_enabled
             ? ('emerald' as const)
@@ -557,63 +595,61 @@ const securityStatus = computed(() => [
 ]);
 
 /* ------------------------------------------------------------------ */
-/* Help                                                                */
+/* Help (Strictly verified active shortcuts & accurate FAQs)           */
 /* ------------------------------------------------------------------ */
-
 const shortcuts = [
     {
-        keys: ['Ctrl', 'K'],
-        label: 'Fokus pencarian',
-        description: 'Langsung menuju kolom pencarian di halaman aktif.',
+        keys: ['Ctrl / ⌘', 'K'],
+        label: 'Fokus pencarian global',
+        description:
+            'Langsung mengarahkan kursor ke kolom pencarian bilah atas.',
     },
     {
-        keys: ['G', 'D'],
-        label: 'Dashboard',
-        description: 'Membuka ringkasan ruang kerja.',
+        keys: ['Esc'],
+        label: 'Tutup dialog & menu',
+        description:
+            'Menutup modal, popover, atau dropdown yang sedang terbuka.',
     },
     {
-        keys: ['G', 'P'],
-        label: 'Daftar proyek',
-        description: 'Membuka halaman seluruh proyek.',
+        keys: ['Ctrl / ⌘', 'F'],
+        label: 'Cari pesan chat',
+        description:
+            'Membuka kolom pencarian riwayat pesan di halaman Global Chat.',
     },
     {
-        keys: ['G', 'T'],
-        label: 'Papan tugas',
-        description: 'Membuka daftar dan papan tugas.',
+        keys: ['Enter'],
+        label: 'Kirim pesan chat',
+        description: 'Mengirim pesan langsung dari kolom tulis Global Chat.',
     },
     {
-        keys: ['G', 'C'],
-        label: 'Kalender kerja',
-        description: 'Membuka kalender tenggat dan jadwal.',
+        keys: ['Shift', 'Enter'],
+        label: 'Baris baru di chat',
+        description:
+            'Menambahkan baris baru di Global Chat tanpa mengirim pesan.',
     },
     {
-        keys: ['G', 'S'],
-        label: 'Pengaturan',
-        description: 'Membuka halaman pengaturan akun ini.',
-    },
-    {
-        keys: ['G', 'I'],
-        label: 'Integrasi API',
-        description: 'Membuka pusat integrasi dan webhook.',
+        keys: ['Tab'],
+        label: 'Navigasi fokus keyboard',
+        description: 'Berpindah antar tombol, tab filter, dan kolom formulir.',
     },
 ];
 
 const faqs = [
     {
-        question: 'Apakah perubahan notifikasi berlaku di semua perangkat?',
-        answer: 'Ya. Preferensi notifikasi kini disimpan pada akun Anda di server, sehingga pilihan yang sama digunakan ketika Anda masuk dari perangkat lain.',
+        question: 'Apakah preferensi notifikasi berlaku di semua perangkat?',
+        answer: 'Ya. Preferensi notifikasi disimpan langsung pada akun Anda di server, sehingga pengaturan yang sama otomatis aktif saat Anda masuk dari perangkat lain.',
     },
     {
-        question: 'Apa yang terjadi saat saya mengubah alamat email?',
-        answer: 'Alamat email pada akun langsung diperbarui dan digunakan untuk proses masuk berikutnya. Pastikan alamat tersebut aktif karena semua pemberitahuan akun akan dikirim ke sana.',
+        question: 'Bagaimana cara mengubah nama, email, atau peran akun?',
+        answer: 'Demi menjaga konsistensi jejak audit, perubahan nama lengkap, alamat email, dan peran ruang kerja hanya dapat dilakukan oleh Administrator melalui menu Anggota Tim.',
     },
     {
-        question: 'Apakah nama pengguna bisa diubah sendiri?',
-        answer: 'Bisa. Gunakan formulir Profil Akun di halaman ini, lalu tekan Simpan Perubahan. Perubahan langsung tersimpan pada akun Anda.',
+        question: 'Bagaimana cara mengganti atau menghapus foto profil?',
+        answer: 'Buka tab Profil & Foto lalu unggah gambar berformat JPG, PNG, atau WebP dengan ukuran maksimal 2 MB. Jika foto dihapus, avatar akan otomatis kembali menampilkan inisial nama Anda.',
     },
     {
-        question: 'Mengapa tombol pendaftaran 2FA tidak ada?',
-        answer: 'Halaman tantangan autentikasi belum tersedia di aplikasi ini. Agar akun tidak terkunci, pendaftaran 2FA sengaja tidak disediakan sampai alur tersebut selesai dibangun.',
+        question: 'Mengapa tombol aktivasi 2FA belum tersedia di halaman ini?',
+        answer: 'Alur pendaftaran autentikasi dua faktor belum diaktifkan di halaman ini agar pengguna tidak berisiko terkunci dari akun sebelum mekanisme pemulihan penuh siap.',
     },
 ];
 
@@ -658,91 +694,41 @@ onMounted(() => {
 </script>
 
 <template>
-    <div class="space-y-6 pb-16">
-        <!-- Header -->
-        <header
-            class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
-        >
-            <div>
-                <span
-                    class="inline-flex h-6 items-center gap-1.5 rounded-full border border-primary-200/80 bg-primary-50 px-2.5 text-[10px] font-bold tracking-wider text-primary-800 uppercase dark:border-primary-800/40 dark:bg-primary-950/40 dark:text-primary-300"
-                >
-                    <component :is="getIcon('Settings')" class="h-3 w-3" />
-                    Pusat Pengaturan
-                </span>
-                <h1
-                    class="mt-2 text-2xl font-semibold tracking-tight text-surface-950 sm:text-3xl dark:text-surface-50"
-                >
-                    Pengaturan
-                </h1>
-                <p
-                    class="mt-1 max-w-2xl text-sm leading-relaxed text-surface-600 dark:text-surface-300"
-                >
-                    Kelola profil, keamanan, tampilan, dan notifikasi akun Anda
-                    dalam satu tempat.
-                </p>
-            </div>
+    <div class="mx-auto max-w-7xl space-y-5 pb-12">
+        <!-- 1. Branded Page Header (Illustration preserved 100%, clean without static filler pills) -->
+        <PageHeader
+            banner="workspace"
+            eyebrow="PREFERENSI AKUN"
+            title="Pengaturan Akun"
+            description="Kelola foto profil, preferensi tampilan, pengaturan notifikasi, dan keamanan kata sandi akun Anda."
+            :icon="Settings"
+            tone="teal"
+        />
 
-            <div class="flex flex-wrap items-center gap-2">
-                <span
-                    class="inline-flex items-center gap-2 rounded-xl border border-surface-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-surface-700 shadow-2xs dark:border-surface-800 dark:bg-surface-900 dark:text-surface-200"
-                >
-                    <span
-                        class="h-2 w-2 rounded-full"
-                        :class="
-                            account.is_active
-                                ? 'bg-emerald-500'
-                                : 'bg-surface-400'
-                        "
-                    />
-                    {{ account.is_active ? 'Akun Aktif' : 'Akun Nonaktif' }}
-                </span>
-                <span
-                    class="inline-flex items-center gap-2 rounded-xl border border-surface-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-surface-700 shadow-2xs dark:border-surface-800 dark:bg-surface-900 dark:text-surface-200"
-                >
-                    <component
-                        :is="getIcon('ShieldCheck')"
-                        class="h-3.5 w-3.5 text-surface-400"
-                    />
-                    {{ roleLabel }}
-                </span>
-            </div>
-        </header>
-
-        <!-- Mobile nav -->
-        <div
-            class="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 lg:hidden"
-        >
-            <button
-                v-for="item in navItems"
-                :key="`mobile-${item.key}`"
-                type="button"
-                class="inline-flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition"
-                :class="
-                    activePanel === item.key
-                        ? 'border-primary-600 bg-primary-700 text-white shadow-xs dark:bg-primary-600'
-                        : 'border-surface-200 bg-white text-surface-700 hover:bg-surface-50 dark:border-surface-800 dark:bg-surface-900 dark:text-surface-300'
-                "
-                @click="openPanel(item.key)"
-            >
-                <component :is="getIcon(item.icon)" class="h-3.5 w-3.5" />
-                <span>{{ item.label }}</span>
-            </button>
+        <!-- 2. Mobile Tab Navigation -->
+        <div class="lg:hidden">
+            <FilterTabs
+                :model-value="activePanel"
+                :items="mobileNavTabs"
+                aria-label="Navigasi pengaturan akun"
+                @update:model-value="(val) => openPanel(val as PanelKey)"
+            />
         </div>
 
+        <!-- 3. Main 2-Column Workspace (Single Identity Rail + Focused Panel) -->
         <div
-            class="grid gap-6 lg:grid-cols-[290px_minmax(0,1fr)] lg:items-start"
+            class="grid gap-5 lg:grid-cols-[288px_minmax(0,1fr)] lg:items-start"
         >
-            <!-- Sidebar -->
-            <aside class="hidden space-y-4 lg:sticky lg:top-24 lg:block">
+            <!-- Left Rail: Single Source of Truth Identity Card + Section Nav -->
+            <aside class="hidden space-y-4 lg:sticky lg:top-20 lg:block">
                 <div
-                    class="rounded-3xl border border-surface-200/80 bg-white p-5 shadow-xs dark:border-surface-800 dark:bg-surface-900"
+                    class="rounded-xl border border-surface-200/90 bg-white p-5 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
                 >
                     <div class="flex items-center gap-3.5">
                         <Avatar
-                            :src="user?.avatar"
+                            :src="avatarPreview ?? currentAvatar"
                             :initials="user?.initials"
-                            :alt="user?.name"
+                            :alt="account.name"
                             size="md"
                         />
                         <div class="min-w-0 flex-1">
@@ -759,25 +745,25 @@ onMounted(() => {
                         </div>
                     </div>
 
-                    <div class="mt-4 flex flex-wrap items-center gap-1.5">
+                    <div class="mt-3.5 flex flex-wrap items-center gap-1.5">
                         <span
-                            class="inline-flex items-center rounded-full bg-primary-50 px-2.5 py-0.5 text-[10px] font-bold text-primary-800 uppercase dark:bg-primary-950/50 dark:text-primary-300"
+                            class="inline-flex items-center rounded-md border border-[#47A389]/30 bg-[#F2FAF7] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#1D5E4C] uppercase dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
                         >
                             {{ roleLabel }}
                         </span>
                         <span
-                            class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
+                            class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-semibold"
                             :class="
                                 account.is_active
-                                    ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                    : 'bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-400'
+                                    ? 'border-[#2A6A58]/30 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#86D9C0]'
+                                    : 'border-surface-200 bg-surface-100 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-400'
                             "
                         >
                             <span
                                 class="h-1.5 w-1.5 rounded-full"
                                 :class="
                                     account.is_active
-                                        ? 'bg-emerald-500'
+                                        ? 'bg-[#47A389]'
                                         : 'bg-surface-400'
                                 "
                             />
@@ -786,31 +772,31 @@ onMounted(() => {
                     </div>
 
                     <dl
-                        class="mt-4 space-y-2 border-t border-surface-100 pt-4 text-[11px] dark:border-surface-800"
+                        class="mt-4 space-y-2 border-t border-surface-100 pt-3.5 text-[11px] dark:border-surface-800"
                     >
                         <div class="flex items-center justify-between gap-2">
                             <dt class="text-surface-500 dark:text-surface-400">
                                 Bergabung
                             </dt>
                             <dd
-                                class="font-semibold text-surface-800 dark:text-surface-200"
+                                class="font-mono font-semibold text-surface-800 tabular-nums dark:text-surface-200"
                             >
                                 {{ formattedMemberSince }}
                             </dd>
                         </div>
                         <div class="flex items-center justify-between gap-2">
                             <dt class="text-surface-500 dark:text-surface-400">
-                                ID akun
+                                ID Akun
                             </dt>
                             <dd class="flex items-center gap-1">
                                 <span
-                                    class="font-mono font-semibold text-surface-800 dark:text-surface-200"
+                                    class="font-mono font-semibold text-surface-800 tabular-nums dark:text-surface-200"
                                 >
                                     #{{ user?.id }}
                                 </span>
                                 <button
                                     type="button"
-                                    class="rounded-md p-1 text-surface-400 transition hover:bg-surface-100 hover:text-surface-700 dark:hover:bg-surface-800 dark:hover:text-surface-200"
+                                    class="grid h-6 w-6 place-items-center rounded-md text-surface-400 transition hover:bg-surface-100 hover:text-surface-700 dark:hover:bg-surface-800 dark:hover:text-surface-200"
                                     aria-label="Salin ID akun"
                                     @click="
                                         copyText(
@@ -819,15 +805,15 @@ onMounted(() => {
                                         )
                                     "
                                 >
-                                    <component
-                                        :is="
-                                            getIcon(
-                                                copiedValue === 'ID akun'
-                                                    ? 'Check'
-                                                    : 'Copy',
-                                            )
-                                        "
+                                    <Check
+                                        v-if="copiedValue === 'ID akun'"
+                                        class="h-3 w-3 text-[#35836C] dark:text-[#7AD4BA]"
+                                        aria-hidden="true"
+                                    />
+                                    <Copy
+                                        v-else
                                         class="h-3 w-3"
+                                        aria-hidden="true"
                                     />
                                 </button>
                             </dd>
@@ -836,203 +822,147 @@ onMounted(() => {
                 </div>
 
                 <nav
-                    class="rounded-3xl border border-surface-200/80 bg-white p-2 shadow-xs dark:border-surface-800 dark:bg-surface-900"
+                    aria-label="Menu pengaturan akun"
+                    class="rounded-xl border border-surface-200/90 bg-white p-2 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
                 >
                     <div class="space-y-1">
                         <button
                             v-for="item in navItems"
                             :key="item.key"
                             type="button"
-                            class="group flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition"
+                            class="group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold transition"
                             :class="
                                 activePanel === item.key
-                                    ? 'bg-primary-600 text-white shadow-xs dark:bg-primary-600'
-                                    : 'text-surface-700 hover:bg-surface-100/70 hover:text-surface-950 dark:text-surface-300 dark:hover:bg-surface-800/60 dark:hover:text-surface-50'
+                                    ? 'bg-[#35836C] text-white shadow-xs dark:bg-[#47A389] dark:text-[#071A14]'
+                                    : 'text-surface-700 hover:bg-surface-50 hover:text-surface-950 dark:text-surface-300 dark:hover:bg-surface-800/60 dark:hover:text-surface-50'
                             "
                             @click="openPanel(item.key)"
                         >
                             <component
-                                :is="getIcon(item.icon)"
+                                :is="item.icon"
                                 class="h-4 w-4 shrink-0"
                                 :class="
                                     activePanel === item.key
-                                        ? 'text-white'
+                                        ? 'text-white dark:text-[#071A14]'
                                         : 'text-surface-400 group-hover:text-surface-600 dark:text-surface-500 dark:group-hover:text-surface-300'
                                 "
+                                aria-hidden="true"
                             />
                             <span class="min-w-0 flex-1">
                                 <span class="block truncate">{{
                                     item.label
                                 }}</span>
                                 <span
-                                    class="mt-0.5 block truncate text-[10px] font-normal"
+                                    class="mt-0.5 block truncate text-[10.5px] font-normal"
                                     :class="
                                         activePanel === item.key
-                                            ? 'text-white/70'
-                                            : 'text-surface-400 dark:text-surface-500'
+                                            ? 'text-white/80 dark:text-[#071A14]/75'
+                                            : 'text-surface-500 dark:text-surface-400'
                                     "
                                 >
                                     {{ item.description }}
                                 </span>
                             </span>
-                            <component
-                                :is="getIcon('ChevronRight')"
-                                class="h-3.5 w-3.5 transition-transform"
+                            <ChevronRight
+                                class="h-3.5 w-3.5 shrink-0 transition-transform"
                                 :class="
                                     activePanel === item.key
-                                        ? 'translate-x-0.5 text-white/80'
+                                        ? 'translate-x-0.5 text-white/80 dark:text-[#071A14]/75'
                                         : 'text-surface-300 dark:text-surface-600'
                                 "
+                                aria-hidden="true"
                             />
                         </button>
                     </div>
                 </nav>
-
-                <div
-                    class="rounded-3xl border border-surface-200/80 bg-surface-50/70 p-4 text-xs text-surface-600 dark:border-surface-800 dark:bg-surface-900/50 dark:text-surface-400"
-                >
-                    <div
-                        class="flex items-center gap-2 font-semibold text-surface-800 dark:text-surface-200"
-                    >
-                        <component
-                            :is="getIcon('HelpCircle')"
-                            class="h-4 w-4 text-primary-600 dark:text-primary-400"
-                        />
-                        <span>Butuh bantuan?</span>
-                    </div>
-                    <p
-                        class="mt-1.5 text-[11px] leading-relaxed text-surface-500 dark:text-surface-400"
-                    >
-                        Buka halaman Bantuan & Pintasan untuk melihat panduan
-                        lengkap penggunaan aplikasi.
-                    </p>
-                    <button
-                        type="button"
-                        class="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-primary-700 hover:underline dark:text-primary-300"
-                        @click="openPanel('help')"
-                    >
-                        Lihat panduan
-                        <component
-                            :is="getIcon('ArrowRight')"
-                            class="h-3 w-3"
-                        />
-                    </button>
-                </div>
             </aside>
 
-            <!-- Main panel -->
-            <main
-                class="min-w-0 overflow-hidden rounded-3xl border border-surface-200/80 bg-white shadow-xs dark:border-surface-800 dark:bg-surface-900"
+            <!-- Right Panel: Active Settings Section -->
+            <section
+                class="min-w-0 overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
             >
                 <div
-                    class="border-b border-surface-200/80 px-5 py-5 sm:px-7 sm:py-6 dark:border-surface-800"
+                    class="border-b border-surface-200/80 px-5 py-4 sm:px-6 sm:py-5 dark:border-surface-800"
                 >
                     <p
-                        class="text-[10px] font-bold tracking-[0.16em] text-primary-700 uppercase dark:text-primary-400"
+                        class="text-[10px] font-bold tracking-[0.14em] text-[#2A6A58] uppercase dark:text-[#7AD4BA]"
                     >
                         {{ panelMeta.eyebrow }}
                     </p>
                     <h2
-                        class="mt-1 text-xl font-semibold tracking-tight text-surface-950 sm:text-2xl dark:text-surface-50"
+                        class="mt-1 text-lg font-semibold tracking-tight text-surface-950 sm:text-xl dark:text-surface-50"
                     >
                         {{ panelMeta.title }}
                     </h2>
                     <p
-                        class="mt-1 max-w-2xl text-xs leading-relaxed text-surface-500 sm:text-sm dark:text-surface-400"
+                        class="mt-1 max-w-2xl text-xs leading-relaxed text-surface-500 dark:text-surface-400"
                     >
                         {{ panelMeta.description }}
                     </p>
                 </div>
 
-                <div class="p-5 sm:p-7">
-                    <!-- PROFILE -->
+                <div class="p-5 sm:p-6">
+                    <!-- TAB 1: PROFILE & PHOTO -->
                     <div v-if="activePanel === 'profile'" class="space-y-6">
+                        <!-- Unified Photo Management Card (Zero duplicate identity block) -->
                         <div
-                            class="flex flex-col gap-4 rounded-2xl border border-surface-200/80 bg-surface-50/50 p-5 sm:flex-row sm:items-center dark:border-surface-800 dark:bg-surface-950/30"
-                        >
-                            <Avatar
-                                :src="avatarPreview ?? currentAvatar"
-                                :initials="user?.initials"
-                                :alt="account.name"
-                                size="lg"
-                            />
-                            <div class="min-w-0 flex-1">
-                                <h3
-                                    class="truncate text-lg font-semibold text-surface-950 dark:text-surface-50"
-                                >
-                                    {{ account.name }}
-                                </h3>
-                                <p
-                                    class="truncate text-xs text-surface-600 sm:text-sm dark:text-surface-400"
-                                >
-                                    {{ account.email }}
-                                </p>
-                                <div
-                                    class="mt-2 flex flex-wrap items-center gap-2"
-                                >
-                                    <span
-                                        class="inline-flex items-center rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-surface-700 ring-1 ring-surface-200 dark:bg-surface-800 dark:text-surface-200 dark:ring-surface-700"
-                                    >
-                                        {{ roleLabel }}
-                                    </span>
-                                    <span
-                                        class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                                        :class="
-                                            account.email_verified
-                                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                                : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
-                                        "
-                                    >
-                                        <component
-                                            :is="
-                                                getIcon(
-                                                    account.email_verified
-                                                        ? 'CheckCircle2'
-                                                        : 'AlertCircle',
-                                                )
-                                            "
-                                            class="h-3 w-3"
-                                        />
-                                        {{
-                                            account.email_verified
-                                                ? 'Email terverifikasi'
-                                                : 'Email belum terverifikasi'
-                                        }}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div
-                            class="rounded-2xl border border-surface-200/80 bg-white p-4 dark:border-surface-800 dark:bg-surface-900"
+                            class="rounded-xl border border-surface-200/90 bg-surface-50/50 p-4 sm:p-5 dark:border-surface-800 dark:bg-[#0D1117]/60"
                         >
                             <div
-                                class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                                class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
                             >
-                                <div class="min-w-0">
-                                    <p
-                                        class="text-xs font-semibold text-surface-900 dark:text-surface-100"
-                                    >
-                                        Foto Profil
-                                    </p>
-                                    <p
-                                        class="mt-0.5 text-xs leading-relaxed text-surface-500 dark:text-surface-400"
-                                    >
-                                        Unggah JPG, PNG, atau WebP. Ukuran
-                                        maksimal 2 MB. Tanpa foto, avatar
-                                        memakai inisial nama.
-                                    </p>
+                                <div
+                                    class="flex items-start gap-4 sm:items-center"
+                                >
+                                    <Avatar
+                                        :src="avatarPreview ?? currentAvatar"
+                                        :initials="user?.initials"
+                                        :alt="account.name"
+                                        size="lg"
+                                        class="shrink-0"
+                                    />
+                                    <div class="min-w-0">
+                                        <p
+                                            class="text-sm font-semibold text-surface-950 dark:text-surface-50"
+                                        >
+                                            Foto Profil
+                                        </p>
+                                        <p
+                                            class="mt-0.5 text-xs leading-relaxed text-surface-500 dark:text-surface-400"
+                                        >
+                                            Format JPG, PNG, atau WebP (maks. 2
+                                            MB). Tanpa foto, avatar menampilkan
+                                            inisial nama.
+                                        </p>
+                                        <p
+                                            v-if="avatarForm.errors.avatar"
+                                            class="mt-1.5 text-xs font-medium text-[#8A5D00] dark:text-[#FFD54F]"
+                                            role="alert"
+                                        >
+                                            {{ avatarForm.errors.avatar }}
+                                        </p>
+                                        <p
+                                            v-else-if="avatarForm.avatar"
+                                            class="mt-1.5 font-mono text-[11px] text-[#1D5E4C] dark:text-[#7AD4BA]"
+                                        >
+                                            Siap diunggah:
+                                            {{ avatarForm.avatar.name }}
+                                        </p>
+                                    </div>
                                 </div>
-                                <div class="flex flex-wrap items-center gap-2">
+
+                                <div
+                                    class="flex flex-wrap items-center gap-2 sm:shrink-0"
+                                >
                                     <Button
                                         type="button"
                                         variant="secondary"
                                         size="sm"
                                         @click="chooseAvatar"
                                     >
-                                        <component
-                                            :is="getIcon('User')"
+                                        <Camera
                                             class="h-3.5 w-3.5"
+                                            aria-hidden="true"
                                         />
                                         {{ avatarButtonLabel }}
                                     </Button>
@@ -1043,9 +973,9 @@ onMounted(() => {
                                         :loading="avatarForm.processing"
                                         @click="submitAvatar"
                                     >
-                                        <component
-                                            :is="getIcon('Save')"
+                                        <Save
                                             class="h-3.5 w-3.5"
+                                            aria-hidden="true"
                                         />
                                         Simpan Foto
                                     </Button>
@@ -1057,23 +987,23 @@ onMounted(() => {
                                         :disabled="avatarForm.processing"
                                         @click="cancelAvatarSelection"
                                     >
-                                        <component
-                                            :is="getIcon('X')"
+                                        <X
                                             class="h-3.5 w-3.5"
+                                            aria-hidden="true"
                                         />
                                         Batal
                                     </Button>
                                     <Button
-                                        v-if="hasAvatar"
+                                        v-if="hasAvatar && !avatarForm.avatar"
                                         type="button"
                                         variant="destructive"
                                         size="sm"
                                         :loading="deleteAvatarForm.processing"
-                                        @click="removeAvatar"
+                                        @click="askRemoveAvatar"
                                     >
-                                        <component
-                                            :is="getIcon('Trash2')"
+                                        <Trash2
                                             class="h-3.5 w-3.5"
+                                            aria-hidden="true"
                                         />
                                         Hapus Foto
                                     </Button>
@@ -1087,23 +1017,16 @@ onMounted(() => {
                                 class="hidden"
                                 @change="onAvatarSelected"
                             />
-
-                            <p
-                                v-if="avatarForm.errors.avatar"
-                                class="form-error mt-2"
-                                role="alert"
-                            >
-                                {{ avatarForm.errors.avatar }}
-                            </p>
-                            <p
-                                v-else-if="avatarForm.avatar"
-                                class="mt-2 text-xs text-surface-500 dark:text-surface-400"
-                            >
-                                Pratinjau: {{ avatarForm.avatar.name }}
-                            </p>
                         </div>
 
-                        <div class="space-y-5">
+                        <!-- Aligned Read-Only Account Identity Details -->
+                        <div class="space-y-4">
+                            <h3
+                                class="text-[10.5px] font-bold tracking-[0.1em] text-surface-500 uppercase dark:text-surface-400"
+                            >
+                                Informasi Akun
+                            </h3>
+
                             <div class="grid gap-4 sm:grid-cols-2">
                                 <div>
                                     <label
@@ -1118,7 +1041,7 @@ onMounted(() => {
                                         type="text"
                                         disabled
                                         autocomplete="off"
-                                        class="input cursor-not-allowed opacity-60"
+                                        class="h-10 w-full cursor-not-allowed rounded-lg border border-surface-200/90 bg-surface-50/80 px-3 text-sm text-surface-700 dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-300"
                                     />
                                 </div>
 
@@ -1135,166 +1058,202 @@ onMounted(() => {
                                         type="email"
                                         disabled
                                         autocomplete="off"
-                                        class="input cursor-not-allowed opacity-60"
+                                        class="h-10 w-full cursor-not-allowed rounded-lg border border-surface-200/90 bg-surface-50/80 px-3 text-sm text-surface-700 dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-300"
                                     />
+                                </div>
+
+                                <div
+                                    class="flex items-center justify-between gap-3 rounded-lg border border-surface-200/90 bg-surface-50/50 px-3.5 py-3 dark:border-surface-800 dark:bg-[#0D1117]/60"
+                                >
+                                    <span
+                                        class="text-xs font-medium text-surface-500 dark:text-surface-400"
+                                    >
+                                        Peran Ruang Kerja
+                                    </span>
+                                    <span
+                                        class="text-xs font-semibold text-surface-900 dark:text-surface-100"
+                                    >
+                                        {{ roleLabel }}
+                                    </span>
+                                </div>
+
+                                <div
+                                    class="flex items-center justify-between gap-3 rounded-lg border border-surface-200/90 bg-surface-50/50 px-3.5 py-3 dark:border-surface-800 dark:bg-[#0D1117]/60"
+                                >
+                                    <span
+                                        class="text-xs font-medium text-surface-500 dark:text-surface-400"
+                                    >
+                                        Status Email
+                                    </span>
+                                    <span
+                                        class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold"
+                                        :class="
+                                            account.email_verified
+                                                ? 'border-[#47A389]/35 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#86D9C0]'
+                                                : 'border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]'
+                                        "
+                                    >
+                                        <CheckCircle2
+                                            v-if="account.email_verified"
+                                            class="h-3 w-3"
+                                            aria-hidden="true"
+                                        />
+                                        <AlertCircle
+                                            v-else
+                                            class="h-3 w-3"
+                                            aria-hidden="true"
+                                        />
+                                        {{
+                                            account.email_verified
+                                                ? 'Terverifikasi'
+                                                : 'Belum terverifikasi'
+                                        }}
+                                    </span>
                                 </div>
                             </div>
 
+                            <!-- Single concise administrative note -->
                             <div
-                                class="flex items-start gap-3 rounded-2xl border border-amber-200/70 bg-amber-50/60 p-4 text-xs text-amber-900 dark:border-amber-800/40 dark:bg-amber-950/20 dark:text-amber-200"
+                                class="flex items-start gap-3 rounded-xl border border-[#FFC107]/45 bg-[#FFFDF2] px-4 py-3.5 text-xs text-[#7A5200] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFE082]"
                             >
-                                <component
-                                    :is="getIcon('Lock')"
-                                    class="mt-0.5 h-4 w-4 shrink-0"
+                                <Lock
+                                    class="mt-0.5 h-4 w-4 shrink-0 text-[#8A5D00] dark:text-[#FFD54F]"
+                                    aria-hidden="true"
                                 />
                                 <p class="leading-relaxed">
-                                    Nama dan alamat email hanya dapat diubah
-                                    oleh Administrator melalui halaman
-                                    <strong>Detail Pengguna</strong>.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            <div
-                                class="rounded-2xl border border-surface-200/80 bg-white p-4 dark:border-surface-800 dark:bg-surface-900"
-                            >
-                                <div
-                                    class="flex items-center gap-2 text-surface-400 dark:text-surface-500"
-                                >
-                                    <component
-                                        :is="getIcon('Shield')"
-                                        class="h-4 w-4"
-                                    />
-                                    <span
-                                        class="text-xs font-medium text-surface-500 dark:text-surface-400"
-                                    >
-                                        Peran ruang kerja
-                                    </span>
-                                </div>
-                                <p
-                                    class="mt-1.5 text-sm font-semibold text-surface-900 dark:text-surface-100"
-                                >
-                                    {{ roleLabel }}
-                                </p>
-                            </div>
-                            <div
-                                class="rounded-2xl border border-surface-200/80 bg-white p-4 dark:border-surface-800 dark:bg-surface-900"
-                            >
-                                <div
-                                    class="flex items-center gap-2 text-surface-400 dark:text-surface-500"
-                                >
-                                    <component
-                                        :is="getIcon('Calendar')"
-                                        class="h-4 w-4"
-                                    />
-                                    <span
-                                        class="text-xs font-medium text-surface-500 dark:text-surface-400"
-                                    >
-                                        Terdaftar sejak
-                                    </span>
-                                </div>
-                                <p
-                                    class="mt-1.5 text-sm font-semibold text-surface-900 dark:text-surface-100"
-                                >
-                                    {{ formattedMemberSince }}
-                                </p>
-                            </div>
-                        </div>
-
-                        <div
-                            class="flex items-start gap-3 rounded-2xl border border-primary-200/70 bg-primary-50/50 p-4 text-xs leading-relaxed text-primary-900 dark:border-primary-800/40 dark:bg-primary-950/20 dark:text-primary-200"
-                        >
-                            <component
-                                :is="getIcon('Info')"
-                                class="mt-0.5 h-4 w-4 shrink-0 text-primary-600 dark:text-primary-400"
-                            />
-                            <div>
-                                <p class="font-semibold">
-                                    Foto profil dan peran
-                                </p>
-                                <p
-                                    class="mt-0.5 text-primary-800/90 dark:text-primary-300/80"
-                                >
-                                    Foto profil dapat diunggah (JPG, PNG, WebP,
-                                    maksimal 2 MB) atau dihapus untuk kembali
-                                    memakai inisial nama. Perubahan peran
-                                    pengguna hanya dapat dilakukan oleh
-                                    administrator melalui halaman Role & Hak
-                                    Akses.
+                                    Nama, alamat email, dan peran akun hanya
+                                    dapat diubah oleh Administrator melalui menu
+                                    <strong>Anggota Tim</strong> untuk menjaga
+                                    keutuhan jejak audit.
                                 </p>
                             </div>
                         </div>
                     </div>
 
-                    <!-- APPEARANCE -->
+                    <!-- TAB 2: APPEARANCE -->
                     <div
                         v-else-if="activePanel === 'appearance'"
-                        class="space-y-6"
+                        class="space-y-5"
                     >
-                        <div>
-                            <h3
-                                class="text-sm font-semibold text-surface-950 dark:text-surface-50"
-                            >
-                                Mode Tampilan
-                            </h3>
-                            <p
-                                class="mt-0.5 text-xs text-surface-500 dark:text-surface-400"
-                            >
-                                Tema diterapkan seketika dan tersimpan di
-                                perangkat ini melalui preferensi browser.
-                            </p>
-                        </div>
-
                         <div class="grid gap-4 sm:grid-cols-3">
                             <button
                                 v-for="option in themeOptions"
                                 :key="option.value"
                                 type="button"
-                                class="relative flex flex-col justify-between rounded-2xl border p-5 text-left transition-all"
+                                class="group relative flex flex-col justify-between rounded-xl border p-4 text-left transition-all"
                                 :class="
                                     option.active
-                                        ? 'border-primary-600 bg-primary-50/40 ring-2 ring-primary-600/20 dark:border-primary-500 dark:bg-primary-950/30'
-                                        : 'border-surface-200 bg-white hover:border-surface-300 dark:border-surface-800 dark:bg-surface-900 dark:hover:border-surface-700'
+                                        ? 'border-[#47A389] bg-[#F2FAF7]/70 ring-2 ring-[#47A389]/20 dark:border-[#47A389] dark:bg-[#47A389]/12'
+                                        : 'border-surface-200/90 bg-white hover:border-surface-300 dark:border-surface-800 dark:bg-[#0D1117]/50 dark:hover:border-surface-700'
                                 "
                                 :aria-pressed="option.active"
                                 @click="selectTheme(option.value)"
                             >
+                                <!-- Mini Theme Surface Swatch -->
                                 <div
-                                    class="flex items-start justify-between gap-3"
+                                    class="mb-4 h-16 w-full overflow-hidden rounded-lg border border-surface-200/80 dark:border-surface-700/80"
+                                    aria-hidden="true"
                                 >
                                     <div
-                                        class="grid h-11 w-11 place-items-center rounded-xl transition-colors"
-                                        :class="
-                                            option.active
-                                                ? 'bg-primary-600 text-white'
-                                                : 'bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-300'
-                                        "
+                                        v-if="option.value === 'light'"
+                                        class="flex h-full bg-[#F8FAFC] p-2"
                                     >
-                                        <component
-                                            :is="getIcon(option.icon)"
-                                            class="h-5 w-5"
+                                        <div
+                                            class="w-7 rounded-sm bg-white shadow-2xs"
                                         />
+                                        <div
+                                            class="ml-1.5 flex-1 space-y-1.5 rounded-sm bg-white p-1.5 shadow-2xs"
+                                        >
+                                            <div
+                                                class="h-1.5 w-1/2 rounded-full bg-[#47A389]"
+                                            />
+                                            <div
+                                                class="h-1.5 w-4/5 rounded-full bg-surface-200"
+                                            />
+                                            <div
+                                                class="h-1.5 w-2/3 rounded-full bg-surface-100"
+                                            />
+                                        </div>
                                     </div>
-                                    <span
-                                        v-if="option.active"
-                                        class="inline-flex items-center gap-1 rounded-full bg-primary-600 px-2 py-0.5 text-[10px] font-bold text-white dark:bg-primary-500 dark:text-surface-950"
+                                    <div
+                                        v-else-if="option.value === 'dark'"
+                                        class="flex h-full bg-[#090D12] p-2"
                                     >
-                                        <component
-                                            :is="getIcon('Check')"
-                                            class="h-3 w-3"
+                                        <div
+                                            class="w-7 rounded-sm bg-[#11161C]"
                                         />
-                                        Aktif
-                                    </span>
+                                        <div
+                                            class="ml-1.5 flex-1 space-y-1.5 rounded-sm bg-[#11161C] p-1.5"
+                                        >
+                                            <div
+                                                class="h-1.5 w-1/2 rounded-full bg-[#47A389]"
+                                            />
+                                            <div
+                                                class="h-1.5 w-4/5 rounded-full bg-surface-700"
+                                            />
+                                            <div
+                                                class="h-1.5 w-2/3 rounded-full bg-surface-800"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div v-else class="grid h-full grid-cols-2">
+                                        <div
+                                            class="flex flex-col justify-center gap-1 bg-[#F8FAFC] p-2"
+                                        >
+                                            <div
+                                                class="h-1.5 w-3/4 rounded-full bg-[#47A389]"
+                                            />
+                                            <div
+                                                class="h-1.5 w-full rounded-full bg-surface-200"
+                                            />
+                                        </div>
+                                        <div
+                                            class="flex flex-col justify-center gap-1 bg-[#0D1117] p-2"
+                                        >
+                                            <div
+                                                class="h-1.5 w-3/4 rounded-full bg-[#47A389]"
+                                            />
+                                            <div
+                                                class="h-1.5 w-full rounded-full bg-surface-700"
+                                            />
+                                        </div>
+                                    </div>
                                 </div>
-                                <div class="mt-4">
-                                    <h4
-                                        class="text-sm font-semibold text-surface-950 dark:text-surface-50"
+
+                                <div>
+                                    <div
+                                        class="flex items-center justify-between gap-2"
                                     >
-                                        {{ option.label }}
-                                    </h4>
+                                        <div class="flex items-center gap-2">
+                                            <component
+                                                :is="option.icon"
+                                                class="h-4 w-4"
+                                                :class="
+                                                    option.active
+                                                        ? 'text-[#1D5E4C] dark:text-[#7AD4BA]'
+                                                        : 'text-surface-500 dark:text-surface-400'
+                                                "
+                                                aria-hidden="true"
+                                            />
+                                            <h3
+                                                class="text-sm font-semibold text-surface-950 dark:text-surface-50"
+                                            >
+                                                {{ option.label }}
+                                            </h3>
+                                        </div>
+                                        <span
+                                            v-if="option.active"
+                                            class="inline-flex items-center gap-1 rounded-md bg-[#35836C] px-2 py-0.5 text-[10px] font-bold text-white dark:bg-[#47A389] dark:text-[#071A14]"
+                                        >
+                                            <Check
+                                                class="h-3 w-3"
+                                                aria-hidden="true"
+                                            />
+                                            Aktif
+                                        </span>
+                                    </div>
                                     <p
-                                        class="mt-1 text-xs leading-relaxed text-surface-500 dark:text-surface-400"
+                                        class="mt-1.5 text-xs leading-relaxed text-surface-500 dark:text-surface-400"
                                     >
                                         {{ option.description }}
                                     </p>
@@ -1303,22 +1262,20 @@ onMounted(() => {
                         </div>
 
                         <div
-                            class="flex items-center justify-between gap-3 rounded-2xl border border-surface-200/80 bg-surface-50/50 p-4 text-xs dark:border-surface-800 dark:bg-surface-950/20"
+                            class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-surface-200/90 bg-surface-50/60 px-4 py-3.5 text-xs dark:border-surface-800 dark:bg-[#0D1117]/60"
                         >
                             <div class="flex items-center gap-2.5">
                                 <span
-                                    class="grid h-8 w-8 place-items-center rounded-lg bg-white text-primary-700 shadow-2xs dark:bg-surface-800 dark:text-primary-300"
+                                    class="grid h-8 w-8 place-items-center rounded-lg border border-surface-200/80 bg-white text-[#2A6A58] shadow-2xs dark:border-surface-700 dark:bg-surface-800 dark:text-[#7AD4BA]"
+                                    aria-hidden="true"
                                 >
-                                    <component
-                                        :is="getIcon('Palette')"
-                                        class="h-4 w-4"
-                                    />
+                                    <Palette class="h-4 w-4" />
                                 </span>
                                 <div>
                                     <p
-                                        class="font-semibold text-surface-800 dark:text-surface-200"
+                                        class="font-semibold text-surface-900 dark:text-surface-100"
                                     >
-                                        Tema aktif
+                                        Tema Aktif Saat Ini
                                     </p>
                                     <p
                                         class="text-surface-500 dark:text-surface-400"
@@ -1328,110 +1285,109 @@ onMounted(() => {
                                 </div>
                             </div>
                             <span
-                                class="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-surface-600 ring-1 ring-surface-200 dark:bg-surface-800 dark:text-surface-300 dark:ring-surface-700"
+                                class="rounded-md border border-surface-200/90 bg-white px-2.5 py-1 text-[10.5px] font-semibold text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
                             >
-                                Tersimpan lokal
+                                Tersimpan di browser
                             </span>
                         </div>
                     </div>
 
-                    <!-- NOTIFICATIONS -->
+                    <!-- TAB 3: NOTIFICATIONS -->
                     <div
                         v-else-if="activePanel === 'notifications'"
-                        class="space-y-6"
+                        class="space-y-5"
                     >
                         <div
-                            class="flex flex-col gap-3 rounded-2xl border border-surface-200/80 bg-surface-50/50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-surface-800 dark:bg-surface-950/20"
+                            class="flex flex-col gap-3 rounded-xl border border-surface-200/90 bg-surface-50/60 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-surface-800 dark:bg-[#0D1117]/60"
                         >
                             <div class="flex items-center gap-3">
                                 <span
-                                    class="grid h-9 w-9 place-items-center rounded-xl bg-white text-primary-700 shadow-2xs dark:bg-surface-800 dark:text-primary-300"
+                                    class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-surface-200/80 bg-white text-[#2A6A58] shadow-2xs dark:border-surface-700 dark:bg-surface-800 dark:text-[#7AD4BA]"
+                                    aria-hidden="true"
                                 >
-                                    <component
-                                        :is="getIcon('BellRing')"
-                                        class="h-4 w-4"
-                                    />
+                                    <BellRing class="h-4 w-4" />
                                 </span>
                                 <div>
                                     <p
-                                        class="text-xs font-semibold text-surface-900 dark:text-surface-100"
+                                        class="font-mono text-xs font-semibold text-surface-900 tabular-nums dark:text-surface-100"
                                     >
-                                        {{ enabledNotificationCount }} dari
-                                        {{ totalNotificationCount }}
+                                        {{ enabledNotificationCount }}/{{
+                                            totalNotificationCount
+                                        }}
                                         notifikasi aktif
                                     </p>
                                     <p
                                         class="text-[11px] text-surface-500 dark:text-surface-400"
                                     >
-                                        Preferensi tersimpan di akun Anda.
+                                        Tersimpan pada akun Anda di server.
                                     </p>
                                 </div>
                             </div>
                             <span
                                 v-if="hasNotificationChanges"
-                                class="inline-flex w-fit items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800 dark:border-amber-800/40 dark:bg-amber-950/30 dark:text-amber-300"
+                                class="inline-flex w-fit items-center gap-1.5 rounded-md border border-[#FFC107]/45 bg-[#FFFDF2] px-2.5 py-1 text-[10.5px] font-bold text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]"
                             >
                                 <span
-                                    class="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500"
+                                    class="h-1.5 w-1.5 rounded-full bg-[#FFC107]"
                                 />
-                                Ada perubahan belum disimpan
+                                Belum disimpan
                             </span>
                             <span
                                 v-else
-                                class="inline-flex w-fit items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300"
+                                class="inline-flex w-fit items-center gap-1 rounded-md border border-[#47A389]/35 bg-[#EAF6F2] px-2.5 py-1 text-[10.5px] font-bold text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#86D9C0]"
                             >
-                                <component
-                                    :is="getIcon('Check')"
-                                    class="h-3 w-3"
-                                />
+                                <Check class="h-3 w-3" aria-hidden="true" />
                                 Tersimpan
                             </span>
                         </div>
 
                         <div class="space-y-5">
-                            <section
+                            <div
                                 v-for="group in notificationGroups"
                                 :key="group.label"
                                 class="space-y-2.5"
                             >
-                                <h4
-                                    class="text-[10px] font-bold tracking-[0.16em] text-surface-400 uppercase dark:text-surface-500"
+                                <h3
+                                    class="text-[10.5px] font-bold tracking-[0.1em] text-surface-500 uppercase dark:text-surface-400"
                                 >
                                     {{ group.label }}
-                                </h4>
+                                </h3>
 
-                                <div class="space-y-2.5">
+                                <div
+                                    class="divide-y divide-surface-100 overflow-hidden rounded-xl border border-surface-200/90 bg-white dark:divide-surface-800/80 dark:border-surface-800 dark:bg-[#0D1117]/40"
+                                >
                                     <div
                                         v-for="item in group.items"
                                         :key="item.key"
-                                        class="flex items-center gap-3.5 rounded-2xl border p-4 transition-colors"
+                                        class="flex items-center gap-3.5 px-4 py-3.5 transition-colors"
                                         :class="
                                             notificationForm.preferences[
                                                 item.key
                                             ]
-                                                ? 'border-primary-200/80 bg-primary-50/40 dark:border-primary-800/40 dark:bg-primary-950/20'
-                                                : 'border-surface-200/80 bg-white dark:border-surface-800 dark:bg-surface-900'
+                                                ? 'bg-[#F2FAF7]/45 dark:bg-[#47A389]/6'
+                                                : ''
                                         "
                                     >
                                         <span
-                                            class="grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors"
+                                            class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border transition-colors"
                                             :class="
                                                 notificationForm.preferences[
                                                     item.key
                                                 ]
-                                                    ? 'bg-primary-100 text-primary-800 dark:bg-primary-900/60 dark:text-primary-200'
-                                                    : 'bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-400'
+                                                    ? 'border-[#47A389]/25 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/18 dark:text-[#7AD4BA]'
+                                                    : 'border-surface-200/80 bg-surface-50 text-surface-500 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-400'
                                             "
+                                            aria-hidden="true"
                                         >
                                             <component
                                                 :is="getIcon(item.option.icon)"
-                                                class="h-4.5 w-4.5"
+                                                class="h-4 w-4"
                                             />
                                         </span>
 
                                         <div class="min-w-0 flex-1">
                                             <p
-                                                class="text-xs font-semibold text-surface-900 sm:text-sm dark:text-surface-100"
+                                                class="text-xs font-semibold text-surface-950 sm:text-[13px] dark:text-surface-50"
                                             >
                                                 {{ item.option.label }}
                                             </p>
@@ -1455,18 +1411,17 @@ onMounted(() => {
                                         />
                                     </div>
                                 </div>
-                            </section>
+                            </div>
                         </div>
 
                         <div
-                            class="flex flex-col gap-3 border-t border-surface-100 pt-5 sm:flex-row sm:items-center sm:justify-between dark:border-surface-800"
+                            class="flex flex-col gap-3 border-t border-surface-100 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-surface-800"
                         >
                             <p
                                 class="text-xs text-surface-500 dark:text-surface-400"
                             >
-                                Preferensi disimpan ke akun Anda dan tersinkron
-                                di semua perangkat. Email transaksional penting
-                                tetap dikirim.
+                                Pemberitahuan keamanan penting tetap dikirim
+                                demi keselamatan akun Anda.
                             </p>
                             <div class="flex items-center gap-2">
                                 <Button
@@ -1487,9 +1442,9 @@ onMounted(() => {
                                     :disabled="!hasNotificationChanges"
                                     @click="submitNotifications"
                                 >
-                                    <component
-                                        :is="getIcon('Save')"
+                                    <Save
                                         class="h-3.5 w-3.5"
+                                        aria-hidden="true"
                                     />
                                     Simpan Preferensi
                                 </Button>
@@ -1497,23 +1452,31 @@ onMounted(() => {
                         </div>
                     </div>
 
-                    <!-- SECURITY -->
+                    <!-- TAB 4: SECURITY -->
                     <div
                         v-else-if="activePanel === 'security'"
                         class="space-y-6"
                     >
                         <form
-                            class="rounded-2xl border border-surface-200/80 p-5 dark:border-surface-800"
+                            class="rounded-xl border border-surface-200/90 bg-surface-50/40 p-4 sm:p-5 dark:border-surface-800 dark:bg-[#0D1117]/50"
                             @submit.prevent="submitPassword"
                         >
+                            <input
+                                type="text"
+                                name="username"
+                                :value="account.email"
+                                autocomplete="username"
+                                readonly
+                                tabindex="-1"
+                                aria-hidden="true"
+                                class="hidden"
+                            />
                             <div class="flex items-start gap-3">
                                 <span
-                                    class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary-700 dark:bg-primary-950/40 dark:text-primary-300"
+                                    class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[#47A389]/25 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
+                                    aria-hidden="true"
                                 >
-                                    <component
-                                        :is="getIcon('KeyRound')"
-                                        class="h-4.5 w-4.5"
-                                    />
+                                    <KeyRound class="h-4 w-4" />
                                 </span>
                                 <div>
                                     <h3
@@ -1525,7 +1488,7 @@ onMounted(() => {
                                         class="mt-0.5 text-xs text-surface-500 dark:text-surface-400"
                                     >
                                         Masukkan kata sandi saat ini untuk
-                                        mengonfirmasi perubahan.
+                                        memverifikasi perubahan.
                                     </p>
                                 </div>
                             </div>
@@ -1537,7 +1500,10 @@ onMounted(() => {
                                         class="mb-1.5 block text-xs font-semibold text-surface-700 dark:text-surface-200"
                                     >
                                         Kata Sandi Saat Ini
-                                        <span class="text-rose-500">*</span>
+                                        <span
+                                            class="text-[#C98E00] dark:text-[#FFC107]"
+                                            >*</span
+                                        >
                                     </label>
                                     <div class="relative">
                                         <input
@@ -1552,8 +1518,8 @@ onMounted(() => {
                                             "
                                             required
                                             autocomplete="current-password"
-                                            class="input pr-12"
-                                            placeholder="••••••••"
+                                            placeholder="Masukkan kata sandi saat ini"
+                                            class="h-10 w-full rounded-lg border border-surface-200/90 bg-white pr-11 pl-3 text-sm text-surface-900 placeholder-surface-400 transition focus:border-[#47A389] focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#11161C] dark:text-surface-100 dark:placeholder-surface-500 dark:focus:border-[#47A389]"
                                         />
                                         <button
                                             type="button"
@@ -1568,15 +1534,15 @@ onMounted(() => {
                                                     !showCurrentPassword
                                             "
                                         >
-                                            <component
-                                                :is="
-                                                    getIcon(
-                                                        showCurrentPassword
-                                                            ? 'EyeOff'
-                                                            : 'Eye',
-                                                    )
-                                                "
+                                            <EyeOff
+                                                v-if="showCurrentPassword"
                                                 class="h-4 w-4"
+                                                aria-hidden="true"
+                                            />
+                                            <Eye
+                                                v-else
+                                                class="h-4 w-4"
+                                                aria-hidden="true"
                                             />
                                         </button>
                                     </div>
@@ -1584,7 +1550,8 @@ onMounted(() => {
                                         v-if="
                                             passwordForm.errors.current_password
                                         "
-                                        class="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                                        class="mt-1 text-[11px] font-medium text-[#8A5D00] dark:text-[#FFD54F]"
+                                        role="alert"
                                     >
                                         {{
                                             passwordForm.errors.current_password
@@ -1598,7 +1565,10 @@ onMounted(() => {
                                         class="mb-1.5 block text-xs font-semibold text-surface-700 dark:text-surface-200"
                                     >
                                         Kata Sandi Baru
-                                        <span class="text-rose-500">*</span>
+                                        <span
+                                            class="text-[#C98E00] dark:text-[#FFC107]"
+                                            >*</span
+                                        >
                                     </label>
                                     <div class="relative">
                                         <input
@@ -1611,8 +1581,8 @@ onMounted(() => {
                                             "
                                             required
                                             autocomplete="new-password"
-                                            class="input pr-12"
                                             :placeholder="`Minimal ${passwordMinLength} karakter`"
+                                            class="h-10 w-full rounded-lg border border-surface-200/90 bg-white pr-11 pl-3 text-sm text-surface-900 placeholder-surface-400 transition focus:border-[#47A389] focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#11161C] dark:text-surface-100 dark:placeholder-surface-500 dark:focus:border-[#47A389]"
                                         />
                                         <button
                                             type="button"
@@ -1627,15 +1597,15 @@ onMounted(() => {
                                                     !showNewPassword
                                             "
                                         >
-                                            <component
-                                                :is="
-                                                    getIcon(
-                                                        showNewPassword
-                                                            ? 'EyeOff'
-                                                            : 'Eye',
-                                                    )
-                                                "
+                                            <EyeOff
+                                                v-if="showNewPassword"
                                                 class="h-4 w-4"
+                                                aria-hidden="true"
+                                            />
+                                            <Eye
+                                                v-else
+                                                class="h-4 w-4"
+                                                aria-hidden="true"
                                             />
                                         </button>
                                     </div>
@@ -1655,14 +1625,15 @@ onMounted(() => {
                                             />
                                         </div>
                                         <span
-                                            class="w-20 text-right text-[10px] font-semibold text-surface-500 dark:text-surface-400"
+                                            class="w-20 text-right text-[10.5px] font-semibold text-surface-500 dark:text-surface-400"
                                         >
                                             {{ passwordStrengthLabel }}
                                         </span>
                                     </div>
                                     <p
                                         v-if="passwordForm.errors.password"
-                                        class="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                                        class="mt-1 text-[11px] font-medium text-[#8A5D00] dark:text-[#FFD54F]"
+                                        role="alert"
                                     >
                                         {{ passwordForm.errors.password }}
                                     </p>
@@ -1674,7 +1645,10 @@ onMounted(() => {
                                         class="mb-1.5 block text-xs font-semibold text-surface-700 dark:text-surface-200"
                                     >
                                         Konfirmasi Kata Sandi Baru
-                                        <span class="text-rose-500">*</span>
+                                        <span
+                                            class="text-[#C98E00] dark:text-[#FFC107]"
+                                            >*</span
+                                        >
                                     </label>
                                     <div class="relative">
                                         <input
@@ -1689,8 +1663,8 @@ onMounted(() => {
                                             "
                                             required
                                             autocomplete="new-password"
-                                            class="input pr-12"
                                             placeholder="Ulangi kata sandi baru"
+                                            class="h-10 w-full rounded-lg border border-surface-200/90 bg-white pr-11 pl-3 text-sm text-surface-900 placeholder-surface-400 transition focus:border-[#47A389] focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#11161C] dark:text-surface-100 dark:placeholder-surface-500 dark:focus:border-[#47A389]"
                                         />
                                         <button
                                             type="button"
@@ -1705,15 +1679,15 @@ onMounted(() => {
                                                     !showConfirmPassword
                                             "
                                         >
-                                            <component
-                                                :is="
-                                                    getIcon(
-                                                        showConfirmPassword
-                                                            ? 'EyeOff'
-                                                            : 'Eye',
-                                                    )
-                                                "
+                                            <EyeOff
+                                                v-if="showConfirmPassword"
                                                 class="h-4 w-4"
+                                                aria-hidden="true"
+                                            />
+                                            <Eye
+                                                v-else
+                                                class="h-4 w-4"
+                                                aria-hidden="true"
                                             />
                                         </button>
                                     </div>
@@ -1723,7 +1697,8 @@ onMounted(() => {
                                             passwordForm.password !==
                                                 passwordForm.password_confirmation
                                         "
-                                        class="mt-1 text-[11px] font-medium text-amber-600 dark:text-amber-400"
+                                        class="mt-1 text-[11px] font-medium text-[#8A5D00] dark:text-[#FFD54F]"
+                                        role="alert"
                                     >
                                         Konfirmasi belum sama dengan kata sandi
                                         baru.
@@ -1743,9 +1718,9 @@ onMounted(() => {
                                         !passwordForm.password_confirmation
                                     "
                                 >
-                                    <component
-                                        :is="getIcon('ShieldCheck')"
+                                    <ShieldCheck
                                         class="h-3.5 w-3.5"
+                                        aria-hidden="true"
                                     />
                                     Perbarui Kata Sandi
                                 </Button>
@@ -1754,82 +1729,71 @@ onMounted(() => {
 
                         <div class="space-y-2.5">
                             <h3
-                                class="text-[10px] font-bold tracking-[0.16em] text-surface-400 uppercase dark:text-surface-500"
+                                class="text-[10.5px] font-bold tracking-[0.1em] text-surface-500 uppercase dark:text-surface-400"
                             >
                                 Status Perlindungan Akun
                             </h3>
                             <div
-                                v-for="item in securityStatus"
-                                :key="item.title"
-                                class="flex items-start gap-3.5 rounded-2xl border border-surface-200/80 bg-white p-4 dark:border-surface-800 dark:bg-surface-900"
+                                class="divide-y divide-surface-100 overflow-hidden rounded-xl border border-surface-200/90 bg-white dark:divide-surface-800/80 dark:border-surface-800 dark:bg-[#0D1117]/40"
                             >
-                                <span
-                                    class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-300"
+                                <div
+                                    v-for="item in securityStatus"
+                                    :key="item.title"
+                                    class="flex items-start gap-3.5 px-4 py-3.5"
                                 >
-                                    <component
-                                        :is="getIcon(item.icon)"
-                                        class="h-4.5 w-4.5"
-                                    />
-                                </span>
-                                <div class="min-w-0 flex-1">
-                                    <div
-                                        class="flex flex-wrap items-center justify-between gap-2"
+                                    <span
+                                        class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-surface-200/80 bg-surface-50 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
+                                        aria-hidden="true"
                                     >
+                                        <component
+                                            :is="item.icon"
+                                            class="h-4 w-4"
+                                        />
+                                    </span>
+                                    <div class="min-w-0 flex-1">
+                                        <div
+                                            class="flex flex-wrap items-center justify-between gap-2"
+                                        >
+                                            <p
+                                                class="text-xs font-semibold text-surface-950 sm:text-sm dark:text-surface-50"
+                                            >
+                                                {{ item.title }}
+                                            </p>
+                                            <span
+                                                class="inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold"
+                                                :class="
+                                                    item.tone === 'emerald'
+                                                        ? 'border-[#47A389]/35 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#86D9C0]'
+                                                        : item.tone === 'amber'
+                                                          ? 'border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]'
+                                                          : 'border-surface-200/90 bg-surface-100 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300'
+                                                "
+                                            >
+                                                {{ item.status }}
+                                            </span>
+                                        </div>
                                         <p
-                                            class="text-sm font-semibold text-surface-900 dark:text-surface-100"
+                                            class="mt-1 text-xs leading-relaxed text-surface-500 dark:text-surface-400"
                                         >
-                                            {{ item.title }}
+                                            {{ item.description }}
                                         </p>
-                                        <span
-                                            class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold"
-                                            :class="
-                                                item.tone === 'emerald'
-                                                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                                    : item.tone === 'amber'
-                                                      ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
-                                                      : 'bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-300'
-                                            "
-                                        >
-                                            {{ item.status }}
-                                        </span>
                                     </div>
-                                    <p
-                                        class="mt-1 text-xs leading-relaxed text-surface-500 dark:text-surface-400"
-                                    >
-                                        {{ item.description }}
-                                    </p>
                                 </div>
                             </div>
                         </div>
-
-                        <div
-                            class="rounded-2xl border border-primary-200/70 bg-primary-50/50 p-4 text-xs text-primary-900 dark:border-primary-800/40 dark:bg-primary-950/20 dark:text-primary-200"
-                        >
-                            <p class="font-semibold">Catatan keamanan</p>
-                            <p
-                                class="mt-1 leading-relaxed text-primary-800/90 dark:text-primary-300/80"
-                            >
-                                Sesi login dilindungi enkripsi standar industri.
-                                Jika Anda mencurigai aktivitas tidak sah, segera
-                                ubah kata sandi dan hubungi administrator ruang
-                                kerja.
-                            </p>
-                        </div>
                     </div>
 
-                    <!-- HELP -->
+                    <!-- TAB 5: HELP & REAL ACTIVE SHORTCUTS -->
                     <div v-else class="space-y-6">
                         <div
-                            class="rounded-2xl border border-surface-200/80 bg-surface-50/50 p-5 sm:p-6 dark:border-surface-800 dark:bg-surface-950/20"
+                            class="rounded-xl border border-surface-200/90 bg-surface-50/50 p-4 sm:p-5 dark:border-surface-800 dark:bg-[#0D1117]/60"
                         >
                             <div class="flex items-center gap-2.5">
                                 <span
-                                    class="grid h-9 w-9 place-items-center rounded-xl bg-white shadow-2xs dark:bg-surface-800"
+                                    class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-surface-200/80 bg-white text-[#35836C] shadow-2xs dark:border-surface-700 dark:bg-surface-800 dark:text-[#7AD4BA]"
+                                    aria-hidden="true"
                                 >
-                                    <component
-                                        :is="getIcon('Keyboard')"
-                                        class="h-4.5 w-4.5 text-primary-600 dark:text-primary-400"
-                                    />
+                                    <Keyboard class="h-4 w-4" />
                                 </span>
                                 <div>
                                     <h3
@@ -1840,26 +1804,26 @@ onMounted(() => {
                                     <p
                                         class="text-xs text-surface-500 dark:text-surface-400"
                                     >
-                                        Tekan tombol berurutan saat tidak sedang
-                                        mengetik di kolom input.
+                                        Daftar pintasan yang dapat langsung
+                                        digunakan di ruang kerja saat ini.
                                     </p>
                                 </div>
                             </div>
 
-                            <div class="mt-5 grid gap-2.5 sm:grid-cols-2">
+                            <div class="mt-4 grid gap-2.5 sm:grid-cols-2">
                                 <div
                                     v-for="shortcut in shortcuts"
                                     :key="shortcut.label"
-                                    class="flex items-center justify-between gap-3 rounded-xl bg-white p-3 shadow-2xs dark:bg-surface-900"
+                                    class="flex items-center justify-between gap-3 rounded-lg border border-surface-200/80 bg-white p-3 dark:border-surface-800 dark:bg-[#11161C]"
                                 >
                                     <div class="min-w-0">
                                         <p
-                                            class="text-xs font-semibold text-surface-800 dark:text-surface-200"
+                                            class="text-xs font-semibold text-surface-900 dark:text-surface-100"
                                         >
                                             {{ shortcut.label }}
                                         </p>
                                         <p
-                                            class="mt-0.5 text-[10px] text-surface-400 dark:text-surface-500"
+                                            class="mt-0.5 text-[11px] leading-snug text-surface-500 dark:text-surface-400"
                                         >
                                             {{ shortcut.description }}
                                         </p>
@@ -1880,7 +1844,7 @@ onMounted(() => {
                                                 +
                                             </span>
                                             <kbd
-                                                class="rounded border border-surface-200 bg-surface-50 px-1.5 py-0.5 font-bold dark:border-surface-700 dark:bg-surface-800"
+                                                class="rounded-md border border-surface-200/90 bg-surface-50 px-1.5 py-0.5 font-bold whitespace-nowrap text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200"
                                             >
                                                 {{ key }}
                                             </kbd>
@@ -1892,41 +1856,42 @@ onMounted(() => {
 
                         <div>
                             <h3
-                                class="mb-3 text-xs font-bold tracking-wider text-surface-500 uppercase dark:text-surface-400"
+                                class="mb-3 text-[10.5px] font-bold tracking-[0.1em] text-surface-500 uppercase dark:text-surface-400"
                             >
                                 Pertanyaan yang Sering Diajukan
                             </h3>
-                            <div class="space-y-2.5">
+                            <div
+                                class="divide-y divide-surface-100 overflow-hidden rounded-xl border border-surface-200/90 bg-white dark:divide-surface-800/80 dark:border-surface-800 dark:bg-[#0D1117]/40"
+                            >
                                 <div
                                     v-for="(faq, index) in faqs"
                                     :key="faq.question"
-                                    class="rounded-2xl border border-surface-200/80 bg-white transition-all dark:border-surface-800 dark:bg-surface-900"
                                 >
                                     <button
                                         type="button"
-                                        class="flex w-full items-center justify-between gap-3 p-4 text-left"
+                                        class="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-surface-50/70 dark:hover:bg-surface-800/30"
                                         :aria-expanded="openedFaq === index"
                                         @click="toggleFaq(index)"
                                     >
                                         <span
-                                            class="text-xs font-semibold text-surface-900 sm:text-sm dark:text-surface-100"
+                                            class="text-xs font-semibold text-surface-950 sm:text-[13px] dark:text-surface-50"
                                         >
                                             {{ faq.question }}
                                         </span>
-                                        <component
-                                            :is="
-                                                getIcon(
-                                                    openedFaq === index
-                                                        ? 'ChevronUp'
-                                                        : 'ChevronDown',
-                                                )
-                                            "
-                                            class="h-4 w-4 shrink-0 text-surface-400 transition-transform"
+                                        <ChevronUp
+                                            v-if="openedFaq === index"
+                                            class="h-4 w-4 shrink-0 text-surface-400"
+                                            aria-hidden="true"
+                                        />
+                                        <ChevronDown
+                                            v-else
+                                            class="h-4 w-4 shrink-0 text-surface-400"
+                                            aria-hidden="true"
                                         />
                                     </button>
                                     <div
                                         v-show="openedFaq === index"
-                                        class="border-t border-surface-100 px-4 pt-2.5 pb-4 text-xs leading-relaxed text-surface-600 dark:border-surface-800 dark:text-surface-300"
+                                        class="border-t border-surface-100 bg-surface-50/40 px-4 py-3 text-xs leading-relaxed text-surface-600 dark:border-surface-800/80 dark:bg-[#0D1117]/70 dark:text-surface-300"
                                     >
                                         {{ faq.answer }}
                                     </div>
@@ -1935,7 +1900,41 @@ onMounted(() => {
                         </div>
                     </div>
                 </div>
-            </main>
+            </section>
         </div>
+
+        <!-- Delete Avatar Confirmation Modal (Replaces browser window.confirm) -->
+        <Modal
+            :open="deleteAvatarModalOpen"
+            title="Hapus Foto Profil?"
+            size="sm"
+            @close="deleteAvatarModalOpen = false"
+        >
+            <p
+                class="text-xs leading-relaxed text-surface-600 dark:text-surface-300"
+            >
+                Foto profil Anda akan dihapus secara permanen dan avatar akan
+                kembali menampilkan inisial nama.
+            </p>
+
+            <template #footer>
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    :disabled="deleteAvatarForm.processing"
+                    @click="deleteAvatarModalOpen = false"
+                >
+                    Batal
+                </Button>
+                <Button
+                    variant="destructive"
+                    size="sm"
+                    :loading="deleteAvatarForm.processing"
+                    @click="confirmRemoveAvatar"
+                >
+                    Ya, Hapus Foto
+                </Button>
+            </template>
+        </Modal>
     </div>
 </template>

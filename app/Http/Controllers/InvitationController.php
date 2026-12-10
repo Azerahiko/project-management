@@ -65,6 +65,7 @@ class InvitationController extends Controller
             'token' => $token,
             'email' => $invitation->email,
             'name' => $invitation->name,
+            'role' => $invitation->role,
         ]);
     }
 

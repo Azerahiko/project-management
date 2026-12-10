@@ -329,6 +329,11 @@ export type NotificationData = {
     new_status?: string;
     role?: string;
     added_by_name?: string;
+    previous_owner_name?: string;
+    new_owner_name?: string;
+    transferred_by_name?: string;
+    changed_fields?: string;
+    updated_by_name?: string;
     event_id?: string;
     url: string;
 };
@@ -369,6 +374,12 @@ export type ProjectProgress = {
     id: number;
     name: string;
     description: string | null;
+    status?: ProjectStatus;
+    status_label?: string;
+    priority?: ProjectPriority;
+    priority_label?: string;
+    start_date?: string | null;
+    end_date?: string | null;
     tasks_count: number;
     completed_tasks_count: number;
     progress_percent: number;
@@ -444,3 +455,5 @@ export interface ChatResponse {
     messages: ChatMessage[];
     mentionable_users: ChatUser[];
 }
+
+export type ChatMessageFilter = 'all' | 'mentions' | 'replies' | 'mine';

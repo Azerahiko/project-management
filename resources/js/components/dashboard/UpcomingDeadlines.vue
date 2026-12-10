@@ -24,22 +24,22 @@ const urgencyColors: Record<
     { bg: string; text: string; icon: string }
 > = {
     overdue: {
-        bg: 'bg-accent-100 dark:bg-accent-900/30',
-        text: 'text-accent-700 dark:text-accent-300',
+        bg: 'border-dashed border-[#FFC107]/70 bg-[#FFFDF2] dark:border-[#FFC107]/45 dark:bg-[#FFC107]/14',
+        text: 'text-[#7A5200] dark:text-[#FFE082]',
         icon: 'AlertTriangle',
     },
     critical: {
-        bg: 'bg-accent-100 dark:bg-accent-900/30',
-        text: 'text-accent-700 dark:text-accent-300',
+        bg: 'border-[#FFC107]/55 bg-[#FFFDF2] dark:border-[#FFC107]/35 dark:bg-[#FFC107]/12',
+        text: 'text-[#8A5D00] dark:text-[#FFD54F]',
         icon: 'AlertTriangle',
     },
     warning: {
-        bg: 'bg-accent-100 dark:bg-accent-900/30',
-        text: 'text-accent-700 dark:text-accent-300',
+        bg: 'border-[#FFC107]/40 bg-[#FFFDF2] dark:border-[#FFC107]/25 dark:bg-[#FFC107]/10',
+        text: 'text-[#8A5D00] dark:text-[#FFD54F]',
         icon: 'Clock',
     },
     normal: {
-        bg: 'bg-surface-100 dark:bg-surface-800',
+        bg: 'border-surface-200 bg-surface-50 dark:border-surface-700 dark:bg-surface-800',
         text: 'text-surface-700 dark:text-surface-300',
         icon: 'Calendar',
     },
@@ -70,20 +70,18 @@ function navigateToTask(taskId: number): void {
 
 <template>
     <section class="card" v-if="upcoming_deadlines.length > 0">
-        <div
-            class="border-b border-white/20 px-6 py-4 dark:border-surface-700/30"
-        >
+        <div class="border-b border-surface-200 pb-4 dark:border-surface-800">
             <h2
                 class="text-lg font-semibold text-surface-900 dark:text-surface-100"
             >
                 Deadline Mendekat
             </h2>
         </div>
-        <div class="space-y-3 p-6">
+        <div class="mt-4 space-y-3">
             <div
                 v-for="task in upcoming_deadlines"
                 :key="task.id"
-                class="card-hover group cursor-pointer"
+                class="card card-hover group cursor-pointer p-4"
                 @click="navigateToTask(task.id)"
             >
                 <div class="flex items-start justify-between gap-4">
@@ -95,7 +93,7 @@ function navigateToTask(taskId: number): void {
                                 {{ task.title }}
                             </h3>
                             <span
-                                class="ml-2 inline-flex flex-shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
+                                class="ml-2 inline-flex flex-shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold"
                                 :class="
                                     urgencyColors[task.deadline_urgency].bg +
                                     ' ' +
@@ -153,7 +151,7 @@ function navigateToTask(taskId: number): void {
 
     <section v-else class="card">
         <div
-            class="border-b border-white/20 px-6 py-4 dark:border-surface-700/30"
+            class="mb-4 border-b border-surface-200 pb-4 dark:border-surface-800"
         >
             <h2
                 class="text-lg font-semibold text-surface-900 dark:text-surface-100"

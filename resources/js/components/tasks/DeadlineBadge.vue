@@ -37,9 +37,8 @@ const info = computed(() => {
             statusLabel: 'Selesai',
             icon: 'CheckCircle2',
             badgeClass:
-                'border-surface-200/80 bg-surface-50 text-surface-600 dark:border-surface-700/60 dark:bg-surface-800/40 dark:text-surface-300',
-            iconClass: 'text-primary-700 dark:text-primary-400',
-            dotClass: 'bg-primary-600',
+                'border-surface-200/90 bg-white text-surface-600 font-medium dark:border-surface-800 dark:bg-surface-900/60 dark:text-surface-300',
+            iconClass: 'text-[#35836C] dark:text-[#58B499]',
         };
     }
 
@@ -49,9 +48,8 @@ const info = computed(() => {
             statusLabel: 'Tanpa tenggat',
             icon: 'Calendar',
             badgeClass:
-                'border-surface-200/60 bg-surface-50/50 text-surface-400 dark:border-surface-800 dark:bg-surface-800/30 dark:text-surface-500',
+                'border-transparent bg-transparent text-surface-400 font-normal dark:text-surface-500',
             iconClass: 'text-surface-400 dark:text-surface-500',
-            dotClass: 'bg-surface-400',
         };
     }
 
@@ -72,9 +70,8 @@ const info = computed(() => {
                 diffDays === -1 ? 'Lewat kemarin' : `Lewat ${absDays} hari`,
             icon: 'AlertTriangle',
             badgeClass:
-                'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/50 dark:bg-rose-950/40 dark:text-rose-300 font-medium',
-            iconClass: 'text-rose-600 dark:text-rose-400',
-            dotClass: 'bg-rose-500',
+                'border-[#FFC107]/50 bg-[#FFFDF2] text-[#7A5200] font-semibold dark:border-[#FFC107]/30 dark:bg-[#FFC107]/10 dark:text-[#FFD54F]',
+            iconClass: 'text-[#C98E00] dark:text-[#FFC107]',
         };
     }
 
@@ -84,9 +81,8 @@ const info = computed(() => {
             statusLabel: 'Hari ini',
             icon: 'Clock',
             badgeClass:
-                'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/50 dark:bg-emerald-950/40 dark:text-emerald-300 font-semibold shadow-2xs',
-            iconClass: 'text-emerald-600 dark:text-emerald-400',
-            dotClass: 'bg-emerald-500',
+                'border-[#47A389]/40 bg-[#F4FBF8] text-[#1D5E4C] font-semibold dark:border-[#47A389]/35 dark:bg-[#47A389]/12 dark:text-[#7AD4BA]',
+            iconClass: 'text-[#35836C] dark:text-[#58B499]',
         };
     }
 
@@ -96,9 +92,8 @@ const info = computed(() => {
             statusLabel: diffDays === 1 ? 'Besok' : `${diffDays} hari lagi`,
             icon: 'Clock',
             badgeClass:
-                'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-300 font-medium',
-            iconClass: 'text-amber-600 dark:text-amber-400',
-            dotClass: 'bg-amber-500',
+                'border-surface-200/90 bg-white text-surface-800 font-semibold dark:border-surface-700 dark:bg-surface-900 dark:text-surface-200',
+            iconClass: 'text-[#C98E00] dark:text-[#FFC107]',
         };
     }
 
@@ -107,21 +102,20 @@ const info = computed(() => {
         statusLabel: formattedDate.value,
         icon: 'Calendar',
         badgeClass:
-            'border-surface-200/80 bg-surface-50 text-surface-600 dark:border-surface-700/60 dark:bg-surface-800/50 dark:text-surface-300',
+            'border-transparent bg-transparent text-surface-600 font-medium dark:text-surface-300',
         iconClass: 'text-surface-400 dark:text-surface-500',
-        dotClass: 'bg-surface-400',
     };
 });
 </script>
 
 <template>
     <div
-        class="inline-flex items-center gap-1.5 rounded-lg border transition-colors"
+        class="inline-flex max-w-full items-center gap-1.5 rounded-md border transition-colors"
         :class="[
             info.badgeClass,
-            size === 'xs' ? 'px-2 py-0.5 text-[11px]' : '',
-            size === 'sm' ? 'px-2.5 py-1 text-xs' : '',
-            size === 'md' ? 'px-3 py-1.5 text-sm' : '',
+            size === 'xs' ? 'px-2 py-1 text-[11px] leading-none' : '',
+            size === 'sm' ? 'px-2.5 py-1 text-xs leading-none' : '',
+            size === 'md' ? 'px-3 py-1.5 text-sm leading-none' : '',
         ]"
     >
         <component
@@ -136,14 +130,11 @@ const info = computed(() => {
             ]"
         />
 
-        <div class="flex items-center gap-1.5">
-            <span
-                v-if="showDate && dueDate && info.tone !== 'upcoming'"
-                class="opacity-80"
-            >
-                {{ formattedDate }} ·
-            </span>
+        <span class="truncate">
+            <template v-if="showDate && dueDate && info.tone !== 'upcoming'">
+                <span class="opacity-75">{{ formattedDate }} · </span>
+            </template>
             <span>{{ info.statusLabel }}</span>
-        </div>
+        </span>
     </div>
 </template>

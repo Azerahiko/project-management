@@ -3,11 +3,12 @@ import { computed } from 'vue';
 import { usePage, Link } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import Avatar from '@/components/ui/Avatar.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
 import {
     Users,
+    UsersRound,
     FolderKanban,
     ArrowUpRight,
-    ShieldCheck,
     UserCheck,
 } from '@lucide/vue';
 import projectsRoute from '@/routes/projects';
@@ -42,11 +43,12 @@ function initials(name: string): string {
 }
 
 const roleColors: Record<string, string> = {
-    owner: 'bg-primary-100 text-primary-800 dark:bg-primary-950/40 dark:text-primary-300',
-    manager: 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300',
+    owner: 'border border-[#47A389]/35 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#86D9C0]',
+    manager:
+        'border border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]',
     developer:
-        'bg-surface-100 text-surface-700 dark:bg-surface-800 dark:text-surface-300',
-    viewer: 'bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-400',
+        'border border-surface-200/90 bg-surface-50 text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200',
+    viewer: 'border border-surface-200/80 bg-surface-100/80 text-surface-600 dark:border-surface-700/80 dark:bg-surface-800/70 dark:text-surface-400',
 };
 
 const roleLabels: Record<string, string> = {
@@ -66,45 +68,27 @@ const totalMembersAllocated = computed(() => {
 <template>
     <div class="mx-auto max-w-7xl space-y-6">
         <!-- Header -->
-        <div
-            class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+        <PageHeader
+            eyebrow="STRUKTUR TIM"
+            title="Tim & Alokasi Proyek"
+            description="Distribusi anggota tim, struktur kepemilikan, dan peran kolaborator di setiap proyek."
+            :icon="UsersRound"
+            tone="teal"
         >
-            <div class="space-y-1">
-                <div class="flex items-center gap-2">
-                    <span
-                        class="inline-flex h-2 w-2 rounded-full bg-emerald-500"
-                    />
-                    <span
-                        class="text-xs font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400"
-                    >
-                        Ruang Kolaborasi Tim
-                    </span>
-                </div>
-                <h1
-                    class="text-xl font-bold tracking-tight text-surface-900 sm:text-2xl dark:text-surface-50"
-                >
-                    Tim & Alokasi Proyek
-                </h1>
-                <p class="text-xs text-surface-500 dark:text-surface-400">
-                    Distribusi anggota tim, struktur kepemilikan, dan peran
-                    kolaborator di setiap proyek.
-                </p>
-            </div>
-
-            <div class="flex items-center gap-2">
+            <template #actions>
                 <Link
                     :href="projectsRoute.index.url()"
-                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-surface-200 bg-white px-3 text-xs font-medium text-surface-700 shadow-2xs transition hover:bg-surface-50 dark:border-surface-800 dark:bg-surface-900 dark:text-surface-300 dark:hover:bg-surface-800"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-surface-200/90 bg-white px-3 text-xs font-medium text-surface-700 shadow-2xs transition hover:bg-surface-50 dark:border-surface-800 dark:bg-[#11161C] dark:text-surface-200 dark:hover:bg-surface-800"
                 >
                     <FolderKanban class="h-3.5 w-3.5 text-surface-400" />
                     <span>Daftar Proyek</span>
                 </Link>
-            </div>
-        </div>
+            </template>
+        </PageHeader>
 
         <!-- Telemetry Strip -->
         <div
-            class="grid grid-cols-1 divide-y divide-surface-200/80 overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card sm:grid-cols-3 sm:divide-x sm:divide-y-0 dark:divide-surface-800/80 dark:border-surface-800 dark:bg-surface-900/90"
+            class="grid grid-cols-1 divide-y divide-surface-200/80 overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card sm:grid-cols-3 sm:divide-x sm:divide-y-0 dark:divide-surface-800/80 dark:border-surface-800 dark:bg-[#11161C]"
         >
             <div class="p-4">
                 <div
@@ -115,15 +99,17 @@ const totalMembersAllocated = computed(() => {
                         >Total Proyek Tim</span
                     >
                     <FolderKanban
-                        class="h-3.5 w-3.5 text-primary-600 dark:text-primary-400"
+                        class="h-3.5 w-3.5 text-[#35836C] dark:text-[#7AD4BA]"
                     />
                 </div>
                 <div
-                    class="mt-2 font-mono text-2xl font-bold text-surface-900 dark:text-surface-50"
+                    class="mt-2 font-mono text-2xl font-bold text-surface-900 tabular-nums dark:text-surface-50"
                 >
                     {{ projects.length }}
                 </div>
-                <p class="mt-1 text-[11px] text-surface-400">
+                <p
+                    class="mt-1 text-[11px] text-surface-500 dark:text-surface-400"
+                >
                     Proyek terdaftar dalam workspace
                 </p>
             </div>
@@ -137,15 +123,17 @@ const totalMembersAllocated = computed(() => {
                         >Kolaborator Unik</span
                     >
                     <Users
-                        class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
+                        class="h-3.5 w-3.5 text-[#47A389] dark:text-[#7AD4BA]"
                     />
                 </div>
                 <div
-                    class="mt-2 font-mono text-2xl font-bold text-emerald-600 dark:text-emerald-400"
+                    class="mt-2 font-mono text-2xl font-bold text-[#2A6A58] tabular-nums dark:text-[#7AD4BA]"
                 >
                     {{ totalMembersAllocated }}
                 </div>
-                <p class="mt-1 text-[11px] text-surface-400">
+                <p
+                    class="mt-1 text-[11px] text-surface-500 dark:text-surface-400"
+                >
                     Anggota aktif teralokasi
                 </p>
             </div>
@@ -158,10 +146,12 @@ const totalMembersAllocated = computed(() => {
                         class="font-mono text-[11px] font-semibold tracking-wider uppercase"
                         >Rata-rata Tim</span
                     >
-                    <UserCheck class="h-3.5 w-3.5 text-blue-500" />
+                    <UserCheck
+                        class="h-3.5 w-3.5 text-[#C98E00] dark:text-[#FFD54F]"
+                    />
                 </div>
                 <div
-                    class="mt-2 font-mono text-2xl font-bold text-surface-900 dark:text-surface-50"
+                    class="mt-2 font-mono text-2xl font-bold text-surface-900 tabular-nums dark:text-surface-50"
                 >
                     {{
                         projects.length
@@ -174,7 +164,9 @@ const totalMembersAllocated = computed(() => {
                             : 0
                     }}
                 </div>
-                <p class="mt-1 text-[11px] text-surface-400">
+                <p
+                    class="mt-1 text-[11px] text-surface-500 dark:text-surface-400"
+                >
                     Anggota per proyek
                 </p>
             </div>
@@ -183,15 +175,21 @@ const totalMembersAllocated = computed(() => {
         <!-- Empty State -->
         <div
             v-if="projects.length === 0"
-            class="rounded-2xl border border-dashed border-surface-300 bg-white px-6 py-16 text-center dark:border-surface-700 dark:bg-surface-900/40"
+            class="rounded-xl border border-dashed border-surface-300 bg-white px-6 py-16 text-center shadow-card dark:border-surface-700 dark:bg-[#11161C]"
         >
-            <Users class="mx-auto h-10 w-10 text-surface-400" />
+            <span
+                class="mx-auto grid h-11 w-11 place-items-center rounded-lg border border-surface-200/80 bg-surface-50 text-surface-500 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-400"
+            >
+                <Users class="h-5 w-5" />
+            </span>
             <h2
                 class="mt-3 text-base font-bold text-surface-900 dark:text-surface-100"
             >
                 Belum ada proyek aktif
             </h2>
-            <p class="mx-auto mt-1 max-w-sm text-xs text-surface-500">
+            <p
+                class="mx-auto mt-1 max-w-sm text-xs text-surface-500 dark:text-surface-400"
+            >
                 Buat proyek terlebih dahulu di halaman Proyek untuk mulai
                 menyusun tim kerja.
             </p>
@@ -202,7 +200,7 @@ const totalMembersAllocated = computed(() => {
             <div
                 v-for="project in projects"
                 :key="project.id"
-                class="group flex flex-col justify-between rounded-xl border border-surface-200/90 bg-white p-5 shadow-card transition-all duration-180 hover:-translate-y-0.5 hover:border-surface-300 hover:shadow-panel dark:border-surface-800 dark:bg-surface-900/90 dark:hover:border-surface-700"
+                class="group flex flex-col justify-between rounded-xl border border-surface-200/90 bg-white p-5 shadow-card transition-all duration-180 hover:-translate-y-0.5 hover:border-surface-300 hover:shadow-panel dark:border-surface-800 dark:bg-[#11161C] dark:hover:border-surface-700"
             >
                 <div>
                     <!-- Card Top -->
@@ -211,12 +209,12 @@ const totalMembersAllocated = computed(() => {
                             :href="
                                 projectsRoute.show.url({ project: project.id })
                             "
-                            class="line-clamp-1 text-sm font-bold text-surface-900 transition-colors hover:text-primary-600 dark:text-surface-100 dark:hover:text-primary-400"
+                            class="line-clamp-1 text-sm font-bold text-surface-900 transition-colors hover:text-[#2A6A58] dark:text-surface-100 dark:hover:text-[#7AD4BA]"
                         >
                             {{ project.name }}
                         </Link>
                         <span
-                            class="inline-flex shrink-0 items-center rounded bg-surface-100 px-2 py-0.5 text-[10px] font-semibold text-surface-600 dark:bg-surface-800 dark:text-surface-300"
+                            class="inline-flex shrink-0 items-center rounded-md border border-surface-200/90 bg-surface-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-surface-600 tabular-nums dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
                         >
                             {{ project.members.length }} anggota
                         </span>
@@ -247,7 +245,7 @@ const totalMembersAllocated = computed(() => {
                             </div>
 
                             <span
-                                class="py-0.2 shrink-0 rounded px-1.5 text-[9.5px] font-semibold"
+                                class="shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold"
                                 :class="
                                     roleColors[developer.role] ||
                                     roleColors.developer
@@ -262,7 +260,7 @@ const totalMembersAllocated = computed(() => {
 
                     <div
                         v-else
-                        class="py-4 text-center text-xs text-surface-400 italic"
+                        class="py-4 text-center text-xs text-surface-500 italic dark:text-surface-400"
                     >
                         Belum ada anggota yang ditugaskan.
                     </div>
@@ -274,10 +272,10 @@ const totalMembersAllocated = computed(() => {
                 >
                     <Link
                         :href="projectsRoute.show.url({ project: project.id })"
-                        class="inline-flex items-center gap-1 text-[11px] font-medium text-primary-600 transition hover:text-primary-700 dark:text-primary-400"
+                        class="inline-flex items-center gap-1 text-xs font-semibold text-[#2A6A58] transition hover:text-[#1D5E4C] dark:text-[#7AD4BA] dark:hover:text-[#86D9C0]"
                     >
                         <span>Kelola Anggota</span>
-                        <ArrowUpRight class="h-3 w-3" />
+                        <ArrowUpRight class="h-3.5 w-3.5" />
                     </Link>
                 </div>
             </div>

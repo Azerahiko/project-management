@@ -21,21 +21,33 @@ function closeSidebar(): void {
     sidebarOpen.value = false;
 }
 
+const isChatWorkspace = computed(
+    () =>
+        page.component === 'Chat/Index' ||
+        (page.url || '').split('?')[0].split('#')[0] === '/chat',
+);
+
 function animateEnter(): void {
     if (!main.value) return;
 
     ctx?.revert();
 
     if (prefersReducedMotion()) {
-        gsap.set(main.value, { opacity: 1, y: 0 });
+        gsap.set(main.value, { opacity: 1, y: 0, clearProps: 'transform' });
         return;
     }
 
     ctx = gsap.context(() => {
         gsap.fromTo(
             main.value,
-            { opacity: 0, y: 10 },
-            { opacity: 1, y: 0, duration: 0.3, ease: 'power2.out' },
+            { opacity: 0, y: isChatWorkspace.value ? 0 : 10 },
+            {
+                opacity: 1,
+                y: 0,
+                duration: isChatWorkspace.value ? 0.2 : 0.3,
+                ease: 'power2.out',
+                clearProps: 'transform,opacity',
+            },
         );
     }, main.value);
 }
@@ -59,7 +71,8 @@ onBeforeUnmount(() => {
 
 <template>
     <div
-        class="min-h-screen bg-surface-50 font-sans text-surface-900 transition-colors duration-300 dark:bg-surface-950 dark:text-surface-50"
+        class="bg-surface-50 font-sans text-surface-900 transition-colors duration-300 dark:bg-surface-950 dark:text-surface-50"
+        :class="isChatWorkspace ? 'h-dvh overflow-hidden' : 'min-h-screen'"
     >
         <!-- Mobile Sidebar Backdrop -->
         <div
@@ -69,19 +82,30 @@ onBeforeUnmount(() => {
             aria-hidden="true"
         />
 
-        <div class="flex min-h-screen w-full">
+        <div
+            class="flex w-full"
+            :class="isChatWorkspace ? 'h-full overflow-hidden' : 'min-h-screen'"
+        >
             <!-- Modern Frosted Sidebar -->
             <Sidebar :open="sidebarOpen" @close="closeSidebar" />
 
             <!-- Main Content Canvas -->
             <div
                 class="flex min-w-0 flex-1 flex-col bg-surface-50 dark:bg-surface-950"
+                :class="isChatWorkspace ? 'h-full min-h-0 overflow-hidden' : ''"
             >
                 <TopBar
                     :sidebar-open="sidebarOpen"
                     @toggle-sidebar="toggleSidebar"
                 />
-                <main ref="main" class="flex-1 p-4 sm:p-6 lg:p-8">
+                <main
+                    ref="main"
+                    :class="
+                        isChatWorkspace
+                            ? 'flex min-h-0 flex-1 flex-col overflow-hidden bg-white dark:bg-[#0D1117]'
+                            : 'flex-1 p-4 sm:p-6 lg:p-8'
+                    "
+                >
                     <slot />
                 </main>
             </div>

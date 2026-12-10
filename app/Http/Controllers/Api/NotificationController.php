@@ -30,7 +30,10 @@ class NotificationController extends Controller
                 'comment',
                 'status_changed',
             ]),
-            'projects' => $query->where('data->action', 'project_member_added'),
+            'projects' => $query->whereIn('data->action', [
+                'project_member_added',
+                'project_ownership_transferred',
+            ]),
             default => null,
         };
 

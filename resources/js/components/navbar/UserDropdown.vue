@@ -81,31 +81,33 @@ onUnmounted(() => {
     <div ref="root" class="relative">
         <button
             type="button"
-            class="flex items-center gap-2 rounded-xl p-1 pr-2 transition-colors duration-150 hover:bg-surface-100 dark:hover:bg-surface-800"
+            class="flex h-8.5 items-center gap-2 rounded-lg border border-surface-200/90 bg-white py-0.5 pr-2.5 pl-1 shadow-2xs transition-all duration-150 hover:border-[#47A389]/50 hover:bg-[#F5FBF9] dark:border-surface-800 dark:bg-[#11161C] dark:hover:border-[#47A389]/45 dark:hover:bg-[#14231F]"
             :aria-expanded="open"
             aria-haspopup="menu"
             @click="toggle"
         >
-            <img
-                v-if="props.user.avatar"
-                :src="props.user.avatar"
-                :alt="props.user.name"
-                class="h-8 w-8 rounded-full object-cover ring-2 ring-primary-500/20"
-            />
-            <span
-                v-else
-                class="flex h-8 w-8 items-center justify-center rounded-full bg-primary-100 text-xs font-semibold text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
-            >
-                {{ props.user.initials }}
+            <span class="relative shrink-0">
+                <img
+                    v-if="props.user.avatar"
+                    :src="props.user.avatar"
+                    :alt="props.user.name"
+                    class="h-6.5 w-6.5 rounded-md object-cover ring-1 ring-[#47A389]/25"
+                />
+                <span
+                    v-else
+                    class="flex h-6.5 w-6.5 items-center justify-center rounded-md bg-[#35836C] font-mono text-[10px] font-bold text-white dark:bg-[#47A389] dark:text-[#071A14]"
+                >
+                    {{ props.user.initials }}
+                </span>
             </span>
             <span
-                class="hidden text-sm font-medium text-surface-700 sm:block dark:text-surface-300"
+                class="hidden max-w-[120px] truncate text-xs font-semibold text-surface-800 sm:block dark:text-surface-200"
             >
                 {{ props.user.name }}
             </span>
             <component
                 :is="getIcon('ChevronDown')"
-                class="h-4 w-4 text-surface-400 transition-transform duration-200"
+                class="h-3.5 w-3.5 text-surface-400 transition-transform duration-200"
                 :class="{ 'rotate-180': open }"
             />
         </button>
@@ -116,9 +118,7 @@ onUnmounted(() => {
             data-dropdown-content
             class="animate-scale-in dropdown absolute right-0 z-50 mt-2.5 min-w-[220px] origin-top-right"
         >
-            <div
-                class="border-b border-white/20 p-3 dark:border-surface-700/30"
-            >
+            <div class="p-3">
                 <p
                     class="truncate text-sm font-semibold text-surface-900 dark:text-surface-100"
                 >
@@ -136,7 +136,7 @@ onUnmounted(() => {
                     <span
                         v-for="role in props.user.roles"
                         :key="role"
-                        class="inline-flex items-center rounded-md border border-surface-200/80 bg-surface-50 px-2 py-0.5 text-[11px] font-medium text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
+                        class="inline-flex items-center rounded-md border border-[#47A389]/25 bg-[#EAF6F2] px-2 py-0.5 text-[11px] font-semibold text-[#226B56] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
                     >
                         {{ role }}
                     </span>
@@ -158,7 +158,7 @@ onUnmounted(() => {
             <button
                 type="button"
                 role="menuitem"
-                class="dropdown-item text-accent-700 dark:text-accent-300 w-full justify-start"
+                class="dropdown-item w-full justify-start text-surface-700 hover:bg-[#FFF8DF] hover:text-[#7A5400] dark:text-surface-300 dark:hover:bg-[#FFC107]/15 dark:hover:text-[#FFD54F]"
                 @click="handleLogout"
             >
                 <component :is="getIcon('LogOut')" class="h-4 w-4" />

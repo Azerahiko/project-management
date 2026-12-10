@@ -39,10 +39,10 @@ function handleSubmit(): void {
     <div class="space-y-6">
         <div class="text-center">
             <div
-                class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900"
+                class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#47A389]/25 bg-[#F2FAF7] dark:border-[#47A389]/30 dark:bg-[#47A389]/15"
             >
                 <svg
-                    class="h-6 w-6 text-blue-600 dark:text-blue-400"
+                    class="h-6 w-6 text-primary-600 dark:text-primary-400"
                     fill="none"
                     viewBox="0 0 24 24"
                     stroke="currentColor"
@@ -88,7 +88,7 @@ function handleSubmit(): void {
             />
 
             <div
-                class="rounded-lg bg-blue-50 p-4 text-sm text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+                class="rounded-lg border border-primary-200 bg-primary-50 p-4 text-sm text-primary-800 dark:border-primary-900/50 dark:bg-primary-950/30 dark:text-primary-200"
             >
                 <p class="font-medium">Persyaratan kata sandi:</p>
                 <ul class="mt-1 list-inside list-disc">

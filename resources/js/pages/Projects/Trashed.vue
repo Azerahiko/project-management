@@ -19,6 +19,8 @@ import Select from '@/components/ui/Select.vue';
 import Pagination from '@/components/ui/Pagination.vue';
 import Modal from '@/components/ui/Modal.vue';
 import Avatar from '@/components/ui/Avatar.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
+import { Trash2 } from '@lucide/vue';
 import type { Project, ProjectFilters } from '@/types';
 
 defineOptions({
@@ -102,15 +104,23 @@ function formatDate(value: string | null): string {
     });
 }
 
-const projectCoverGradients = [
-    'bg-gradient-to-br from-primary-200 via-primary-50 to-surface-100 dark:from-primary-900 dark:via-surface-900 dark:to-surface-950',
-    'bg-gradient-to-br from-surface-300 via-surface-100 to-primary-100 dark:from-surface-700 dark:via-surface-900 dark:to-primary-950',
-    'bg-gradient-to-br from-amber-200 via-surface-100 to-surface-200 dark:from-amber-900 dark:via-surface-900 dark:to-surface-950',
-    'bg-gradient-to-br from-sky-200 via-surface-100 to-surface-200 dark:from-sky-900 dark:via-surface-900 dark:to-surface-950',
-];
+function getPriorityBadgeClass(priority: string | null | undefined): string {
+    if (priority === 'critical') {
+        return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/12 dark:text-rose-300';
+    }
+    if (priority === 'high') {
+        return 'border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]';
+    }
+    if (priority === 'medium') {
+        return 'border-[#47A389]/35 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/14 dark:text-[#7AD4BA]';
+    }
+    return 'border-surface-200/90 bg-surface-50 text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300';
+}
 
-function getProjectCover(id: number): string {
-    return projectCoverGradients[id % projectCoverGradients.length];
+function resolveAvatar(
+    person?: { avatar_url?: string | null; avatar?: string | null } | null,
+): string | null {
+    return person?.avatar_url ?? person?.avatar ?? null;
 }
 
 function canUpdateProject(project: Project): boolean {
@@ -213,54 +223,32 @@ watch(
 </script>
 
 <template>
-    <div class="space-y-6">
+    <div class="mx-auto max-w-7xl space-y-6">
         <!-- Header -->
-        <div
-            class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"
+        <PageHeader
+            eyebrow="TEMPAT SAMPAH PROYEK"
+            title="Proyek yang Dihapus"
+            description="Kelola proyek yang dihapus secara tidak sengaja. Pulihkan atau biarkan mereka dihapus permanen."
+            :icon="Trash2"
+            tone="gold"
+            :back-href="projectsRoute.index.url()"
+            back-label="Kembali ke Proyek"
         >
-            <div>
+            <template v-if="!loading" #actions>
                 <span
-                    class="inline-flex h-6 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[10px] font-bold tracking-wider text-amber-700 uppercase dark:border-amber-700/40 dark:bg-amber-900/25 dark:text-amber-200"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-[#FFC107]/40 bg-[#FFFDF2] px-3 py-1.5 font-mono text-xs font-semibold text-[#8A5D00] tabular-nums dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]"
                 >
-                    <component :is="getIcon('Trash2')" class="h-3 w-3" />
-                    Sampah Proyek
-                </span>
-                <h1
-                    class="mt-2 text-2xl font-semibold tracking-tight text-surface-950 sm:text-3xl dark:text-surface-50"
-                >
-                    Proyek yang Dihapus
-                </h1>
-                <p
-                    class="mt-1 max-w-2xl text-sm leading-6 text-surface-700 dark:text-surface-200"
-                >
-                    Kelola proyek yang dihapus secara tidak sengaja. Pulihkan
-                    atau biarkan mereka dihapus permanen.
-                </p>
-            </div>
-
-            <div
-                class="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end"
-            >
-                <span
-                    v-if="!loading"
-                    class="hidden items-center gap-2 rounded-xl border border-surface-200 bg-white px-3 py-2 text-xs font-semibold text-surface-600 sm:inline-flex dark:border-surface-700 dark:bg-surface-900 dark:text-surface-300"
-                >
-                    <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                    <Trash2
+                        class="h-3.5 w-3.5 text-[#C98E00] dark:text-[#FFD54F]"
+                    />
                     {{ meta.total }} proyek dihapus
                 </span>
-                <Link
-                    :href="projectsRoute.index.url()"
-                    class="btn btn-secondary w-full sm:w-auto"
-                >
-                    <component :is="getIcon('ArrowLeft')" class="h-4 w-4" />
-                    Kembali ke Proyek
-                </Link>
-            </div>
-        </div>
+            </template>
+        </PageHeader>
 
         <!-- Filters -->
         <section
-            class="rounded-2xl border border-surface-200 bg-white p-3 shadow-xs sm:p-4 dark:border-surface-700 dark:bg-surface-900"
+            class="rounded-xl border border-surface-200/90 bg-white p-3.5 shadow-card sm:p-4 dark:border-surface-800 dark:bg-[#11161C]"
         >
             <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
                 <div class="relative min-w-0 flex-1">
@@ -273,11 +261,13 @@ watch(
                         v-model="search"
                         type="search"
                         placeholder="Cari proyek yang dihapus..."
-                        class="input pl-10"
+                        class="input !pl-10"
                     />
                 </div>
 
-                <div class="grid grid-cols-2 gap-2 lg:flex lg:items-center">
+                <div
+                    class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:items-center"
+                >
                     <Select
                         v-model="sortValue"
                         :options="sortOptions"
@@ -288,7 +278,7 @@ watch(
                 <button
                     v-if="hasActiveFilters"
                     type="button"
-                    class="self-start px-2 py-1 text-sm font-medium text-surface-500 transition-colors hover:text-surface-900 lg:self-auto dark:text-surface-400 dark:hover:text-surface-100"
+                    class="self-start rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#2A6A58] transition-colors hover:bg-surface-100 lg:self-auto dark:text-[#7AD4BA] dark:hover:bg-surface-800"
                     @click="resetFilters"
                 >
                     Reset
@@ -299,23 +289,23 @@ watch(
         <!-- Error -->
         <div
             v-if="error"
-            class="border-accent-200 bg-accent-50 dark:border-accent-700/40 dark:bg-accent-900/20 flex flex-col items-start gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between"
+            class="flex flex-col items-start gap-3 rounded-xl border border-rose-200 bg-rose-50/90 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-rose-500/30 dark:bg-rose-500/10"
             role="alert"
         >
             <div class="flex items-start gap-3">
                 <span
-                    class="text-accent-700 dark:text-accent-300 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/70 dark:bg-surface-900/40"
+                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
                 >
                     <component :is="getIcon('AlertTriangle')" class="h-4 w-4" />
                 </span>
                 <div>
                     <p
-                        class="text-accent-800 dark:text-accent-200 text-sm font-bold"
+                        class="text-sm font-bold text-rose-800 dark:text-rose-200"
                     >
                         Gagal memuat daftar proyek
                     </p>
                     <p
-                        class="text-accent-700 dark:text-accent-300 mt-0.5 text-xs"
+                        class="mt-0.5 text-xs text-rose-700/90 dark:text-rose-300/90"
                     >
                         {{ error }}
                     </p>
@@ -333,7 +323,7 @@ watch(
             class="flex items-center justify-between gap-2"
         >
             <p
-                class="text-sm font-medium text-surface-600 dark:text-surface-300"
+                class="text-sm font-medium text-surface-600 tabular-nums dark:text-surface-300"
             >
                 <template v-if="loading && projectList.length === 0">
                     Memuat daftar proyek...
@@ -341,13 +331,13 @@ watch(
                 <template v-else>
                     Menampilkan
                     <span
-                        class="font-bold text-surface-900 dark:text-surface-50"
+                        class="font-bold text-surface-950 dark:text-surface-50"
                     >
                         {{ projectList.length }}
                     </span>
                     dari
                     <span
-                        class="font-bold text-surface-900 dark:text-surface-50"
+                        class="font-bold text-surface-950 dark:text-surface-50"
                     >
                         {{ meta.total }}
                     </span>
@@ -356,10 +346,10 @@ watch(
             </p>
             <span
                 v-if="loading && projectList.length > 0"
-                class="inline-flex items-center gap-1.5 text-xs font-semibold text-primary-700 dark:text-primary-300"
+                class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2A6A58] dark:text-[#7AD4BA]"
             >
                 <span
-                    class="h-3 w-3 animate-spin rounded-full border-2 border-primary-600 border-t-transparent dark:border-primary-300 dark:border-t-transparent"
+                    class="h-3 w-3 animate-spin rounded-full border-2 border-[#47A389] border-t-transparent dark:border-[#7AD4BA] dark:border-t-transparent"
                 />
                 Memuat
             </span>
@@ -374,24 +364,24 @@ watch(
             <div
                 v-for="index in 6"
                 :key="index"
-                class="animate-pulse rounded-2xl border border-surface-200 bg-white p-5 dark:border-surface-700 dark:bg-surface-900"
+                class="animate-pulse rounded-xl border border-surface-200/90 bg-white p-5 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
             >
                 <div class="flex gap-2">
                     <div
-                        class="h-5 w-16 rounded-full bg-surface-100 dark:bg-surface-800"
+                        class="h-5 w-16 rounded-md bg-surface-100 dark:bg-surface-800"
                     />
                     <div
-                        class="h-5 w-14 rounded-full bg-surface-100 dark:bg-surface-800"
+                        class="h-5 w-14 rounded-md bg-surface-100 dark:bg-surface-800"
                     />
                 </div>
                 <div
-                    class="mt-5 h-4 w-3/4 rounded bg-surface-100 dark:bg-surface-800"
+                    class="mt-5 h-4 w-3/4 rounded-md bg-surface-100 dark:bg-surface-800"
                 />
                 <div
-                    class="mt-2 h-3 w-full rounded bg-surface-100 dark:bg-surface-800"
+                    class="mt-2 h-3 w-full rounded-md bg-surface-100 dark:bg-surface-800"
                 />
                 <div
-                    class="mt-1.5 h-3 w-4/5 rounded bg-surface-100 dark:bg-surface-800"
+                    class="mt-1.5 h-3 w-4/5 rounded-md bg-surface-100 dark:bg-surface-800"
                 />
             </div>
         </div>
@@ -406,203 +396,132 @@ watch(
             <article
                 v-for="project in projectList"
                 :key="project.id"
-                class="group relative z-0 flex min-h-[350px] flex-col p-1.5 transition-all duration-300 focus-within:z-30 hover:z-30 hover:-translate-y-2"
+                class="group flex flex-col justify-between rounded-xl border border-surface-200/90 bg-white p-5 shadow-card transition-all duration-180 hover:-translate-y-0.5 hover:border-surface-300 hover:shadow-panel dark:border-surface-800 dark:bg-[#11161C] dark:hover:border-surface-700"
             >
-                <!-- Outer Ambient Soft 3D Shadow -->
-                <div
-                    class="pointer-events-none absolute inset-x-3 top-12 bottom-0 rounded-[28px] bg-black/10 blur-xl transition-all duration-300 group-hover:bg-black/20 group-hover:blur-2xl dark:bg-black/35"
-                />
-
-                <!-- 1. BACK FOLDER LAYER with Fluid Marble Artwork & Top Tab -->
-                <div
-                    class="relative h-44 w-full overflow-hidden rounded-[26px] shadow-xs"
-                >
-                    <div
-                        :class="getProjectCover(project.id)"
-                        class="h-full w-full opacity-60 transition-transform duration-700 ease-out group-hover:scale-105"
-                        aria-hidden="true"
-                    />
-                    <!-- Subtle top sheen and dark gradient at bottom for depth -->
-                    <div
-                        class="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/10 via-transparent to-black/30"
-                    />
-                </div>
-
-                <!-- 2. DOCUMENT / PROJECT SHEET (Tucked inside folder, lifts up on hover!) -->
-                <div
-                    class="pointer-events-none absolute inset-x-6 top-5 z-5 flex h-44 flex-col justify-between rounded-t-[22px] border border-surface-200/90 bg-white p-4 shadow-md transition-transform duration-300 ease-out group-hover:-translate-y-5 dark:border-surface-700 dark:bg-surface-800"
-                >
-                    <div
-                        class="flex items-center justify-between border-b border-surface-100 pb-2 dark:border-surface-700"
-                    >
-                        <div
-                            class="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-surface-400 uppercase dark:text-surface-400"
-                        >
-                            <component
-                                :is="getIcon('FileText')"
-                                class="h-3.5 w-3.5 text-surface-500"
-                            />
-                            <span>Lembar Proyek</span>
-                        </div>
-                        <span
-                            class="rounded-full bg-surface-100 px-2 py-0.5 text-[10px] font-bold text-surface-700 dark:bg-surface-700 dark:text-surface-200"
-                        >
-                            {{ project.tasks_count ?? 0 }} Tugas
-                        </span>
-                    </div>
-                    <p
-                        class="line-clamp-2 text-xs leading-relaxed text-surface-600 dark:text-surface-300"
-                    >
-                        {{
-                            project.description ||
-                            'Ruang kerja proyek terkelola dengan alur tugas dan kolaborasi tim terintegrasi.'
-                        }}
-                    </p>
-                    <div
-                        class="flex items-center justify-between text-[11px] text-surface-500"
-                    >
-                        <span
-                            >Dihapus:
-                            <strong
-                                class="text-surface-700 dark:text-surface-300"
-                                >{{ formatDate(project.deleted_at) }}</strong
-                            ></span
-                        >
-                        <span
-                            class="font-semibold text-amber-600 dark:text-amber-400"
-                        >
-                            Terhapus
-                        </span>
-                    </div>
-                </div>
-
-                <!-- 3. FRONT FLAP (Frosted Glass Acrylic or Sleek Dark Matte) -->
-                <div
-                    class="pointer-events-auto relative z-30 -mt-16 flex flex-1 flex-col justify-between rounded-[26px] border border-white/70 bg-white/88 p-5 text-surface-900 shadow-[0_16px_36px_rgba(15,81,50,0.12)] backdrop-blur-2xl transition-all duration-300 dark:border-white/10 dark:bg-surface-900/90 dark:text-white"
-                >
-                    <!-- Specular Top Rim Refraction Edge -->
-                    <div
-                        class="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/80 to-transparent dark:via-white/30"
-                    />
-
-                    <div>
-                        <!-- Folder Tab Header: Deleted Date & Status -->
-                        <div class="flex items-center justify-between">
-                            <div
-                                class="text-xs font-medium tracking-tight text-surface-500 dark:text-surface-400"
-                            >
-                                <span>{{
-                                    formatRelativeTime(project.deleted_at)
-                                }}</span>
-                                <span class="mx-1.5 opacity-60">•</span>
-                                <span
-                                    class="font-semibold text-surface-800 dark:text-surface-200"
-                                >
-                                    Terhapus
-                                </span>
-                            </div>
-
+                <div class="space-y-3">
+                    <!-- Top Bar: Status, Priority & Deleted Time -->
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
                             <span
-                                class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                                class="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/12 dark:text-rose-300"
+                            >
+                                Terhapus
+                            </span>
+                            <span
+                                class="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold"
+                                :class="getPriorityBadgeClass(project.priority)"
                             >
                                 {{ project.priority_label }}
                             </span>
                         </div>
 
-                        <!-- Project Title -->
-                        <Link
-                            :href="
-                                projectsRoute.show.url({ project: project.id })
-                            "
-                            class="group/title mt-3 block"
+                        <span
+                            class="shrink-0 font-mono text-[11px] font-medium text-surface-400 tabular-nums dark:text-surface-500"
                         >
-                            <h2
-                                class="line-clamp-1 font-sans text-lg font-bold tracking-tight text-surface-950 transition group-hover/title:text-primary-700 dark:text-surface-50 dark:group-hover/title:text-primary-300"
-                            >
-                                {{ project.name }}
-                            </h2>
-                        </Link>
+                            {{ formatRelativeTime(project.deleted_at) }}
+                        </span>
+                    </div>
 
-                        <!-- Project Description preview -->
+                    <!-- Project Title & Description -->
+                    <div>
+                        <h2
+                            class="line-clamp-1 text-base font-bold tracking-tight text-surface-950 dark:text-surface-50"
+                        >
+                            {{ project.name }}
+                        </h2>
                         <p
-                            class="mt-1 line-clamp-2 text-xs leading-relaxed text-surface-500 dark:text-surface-400"
+                            class="mt-1.5 line-clamp-2 min-h-[2.5rem] text-xs leading-relaxed text-surface-600 dark:text-surface-400"
                         >
                             {{
                                 project.description ||
-                                'Tidak ada catatan tambahan untuk folder proyek ini.'
+                                'Tidak ada deskripsi tambahan untuk proyek ini.'
                             }}
                         </p>
                     </div>
 
-                    <!-- Bottom Flap Row: Avatar Stack on Left & Restore Button on Right -->
+                    <!-- Metadata Strip -->
                     <div
-                        class="mt-5 flex items-center justify-between gap-2 border-t border-surface-200/60 pt-3.5 dark:border-surface-800"
+                        class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-surface-200/70 bg-surface-50/70 px-3 py-2 text-[11px] text-surface-600 tabular-nums dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-400"
                     >
-                        <!-- Left: Circular Avatar Stack with +N count -->
-                        <div class="flex items-center -space-x-2">
-                            <template
-                                v-if="
-                                    project.members &&
-                                    project.members.length > 0
-                                "
+                        <span class="inline-flex items-center gap-1.5">
+                            <component
+                                :is="getIcon('FileText')"
+                                class="h-3.5 w-3.5 text-surface-400"
+                            />
+                            <strong
+                                class="font-mono font-semibold text-surface-800 dark:text-surface-200"
                             >
-                                <div
-                                    v-for="developer in project.members.slice(
-                                        0,
-                                        3,
-                                    )"
-                                    :key="developer.id"
-                                    class="relative inline-block rounded-full ring-2 ring-white dark:ring-surface-900"
-                                    :title="developer.user?.name"
-                                >
-                                    <Avatar
-                                        :initials="developer.user?.initials"
-                                        :src="developer.user?.avatar"
-                                        :alt="developer.user?.name"
-                                        size="sm"
-                                    />
-                                </div>
-                            </template>
+                                {{ project.tasks_count ?? 0 }}
+                            </strong>
+                            tugas
+                        </span>
+                        <span>
+                            Dihapus
+                            <strong
+                                class="font-semibold text-surface-800 dark:text-surface-200"
+                            >
+                                {{ formatDate(project.deleted_at) }}
+                            </strong>
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Footer: Avatar Stack & Restore Action -->
+                <div
+                    class="mt-4 flex items-center justify-between gap-2 border-t border-surface-100 pt-3.5 dark:border-surface-800"
+                >
+                    <div class="flex items-center -space-x-2">
+                        <template
+                            v-if="project.members && project.members.length > 0"
+                        >
                             <div
-                                v-else-if="project.owner"
-                                class="relative inline-block rounded-full ring-2 ring-white dark:ring-surface-900"
-                                :title="project.owner.name"
+                                v-for="developer in project.members.slice(0, 3)"
+                                :key="developer.id"
+                                class="relative inline-block rounded-full ring-2 ring-white dark:ring-[#11161C]"
+                                :title="developer.user?.name"
                             >
                                 <Avatar
-                                    :initials="project.owner.initials"
-                                    :src="project.owner.avatar"
-                                    :alt="project.owner.name"
+                                    :initials="developer.user?.initials"
+                                    :src="resolveAvatar(developer.user)"
+                                    :alt="developer.user?.name"
                                     size="sm"
                                 />
                             </div>
-                            <span
-                                v-if="
-                                    project.members &&
-                                    project.members.length > 3
-                                "
-                                class="ml-2.5 text-xs font-semibold text-surface-500 dark:text-surface-400"
-                            >
-                                +{{ project.members.length - 3 }}
-                            </span>
+                        </template>
+                        <div
+                            v-else-if="project.owner"
+                            class="relative inline-block rounded-full ring-2 ring-white dark:ring-[#11161C]"
+                            :title="project.owner.name"
+                        >
+                            <Avatar
+                                :initials="project.owner.initials"
+                                :src="resolveAvatar(project.owner)"
+                                :alt="project.owner.name"
+                                size="sm"
+                            />
                         </div>
-
-                        <!-- Right: restore action -->
-                        <div class="relative z-40">
-                            <button
-                                v-if="canUpdateProject(project)"
-                                type="button"
-                                class="grid h-9 w-9 place-items-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 shadow-2xs transition hover:border-emerald-300 hover:bg-emerald-100 hover:text-emerald-700 active:scale-95 dark:border-emerald-700/40 dark:bg-emerald-900/20 dark:text-emerald-400 dark:hover:bg-emerald-900/30 dark:hover:text-emerald-300"
-                                @click="confirmRestore(project)"
-                                :aria-label="`Pulihkan proyek ${project.name}`"
-                                title="Pulihkan proyek"
-                            >
-                                <component
-                                    :is="getIcon('RotateCcw')"
-                                    class="h-4 w-4"
-                                />
-                            </button>
-                        </div>
+                        <span
+                            v-if="project.members && project.members.length > 3"
+                            class="ml-2.5 font-mono text-xs font-semibold text-surface-500 tabular-nums dark:text-surface-400"
+                        >
+                            +{{ project.members.length - 3 }}
+                        </span>
                     </div>
+
+                    <button
+                        v-if="canUpdateProject(project)"
+                        type="button"
+                        class="inline-flex items-center gap-1.5 rounded-lg border border-[#47A389]/40 bg-[#F2FAF7] px-3 py-1.5 text-xs font-semibold text-[#1D5E4C] transition hover:border-[#47A389] hover:bg-[#EAF6F2] active:scale-98 dark:border-[#47A389]/35 dark:bg-[#47A389]/15 dark:text-[#7AD4BA] dark:hover:bg-[#47A389]/25"
+                        :aria-label="`Pulihkan proyek ${project.name}`"
+                        title="Pulihkan proyek"
+                        @click="confirmRestore(project)"
+                    >
+                        <component
+                            :is="getIcon('RotateCcw')"
+                            class="h-3.5 w-3.5"
+                        />
+                        <span>Pulihkan</span>
+                    </button>
                 </div>
             </article>
         </div>
@@ -610,10 +529,10 @@ watch(
         <!-- Empty state -->
         <div
             v-else-if="!loading && !error"
-            class="rounded-2xl border border-dashed border-surface-300 bg-white px-6 py-16 text-center dark:border-surface-700 dark:bg-surface-900"
+            class="rounded-xl border border-dashed border-surface-300 bg-white px-6 py-16 text-center shadow-card dark:border-surface-800 dark:bg-[#11161C]"
         >
             <div
-                class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-200"
+                class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#FFC107]/40 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/25 dark:bg-[#1E1A0E] dark:text-[#FFD54F]"
             >
                 <component :is="getIcon('Trash2')" class="h-6 w-6" />
             </div>
@@ -655,7 +574,7 @@ watch(
         <!-- Pagination -->
         <div
             v-if="meta.total > 0"
-            class="overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-xs dark:border-surface-700 dark:bg-surface-900"
+            class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
         >
             <Pagination
                 :current-page="meta.current_page"

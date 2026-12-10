@@ -1,14 +1,36 @@
 <script setup lang="ts">
-import { onMounted, computed, ref } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { computed, onMounted, ref } from 'vue';
+import { Link, router } from '@inertiajs/vue3';
 import { getIcon } from '@/components/sidebar/icons';
 import AppLayout from '@/layouts/AppLayout.vue';
+import FilterTabs, { type FilterTabItem } from '@/components/ui/FilterTabs.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
 import Pagination from '@/components/ui/Pagination.vue';
 import { useToast } from '@/composables/useToast';
 import {
     useNotifications,
     type NotificationFilter,
 } from '@/composables/useNotifications';
+import {
+    formatNotificationClock,
+    formatNotificationTime,
+    getNotificationPresentation,
+    groupNotificationsByDate,
+} from '@/lib/notifications';
+import {
+    ArrowRight,
+    Bell,
+    BellRing,
+    Check,
+    CheckCheck,
+    CheckSquare,
+    FolderKanban,
+    Inbox,
+    RefreshCw,
+    Search,
+    Settings,
+    X,
+} from '@lucide/vue';
 import type { Notification } from '@/types';
 
 defineOptions({
@@ -21,55 +43,114 @@ const {
     loading,
     error: loadError,
     unreadCount,
+    permissionStatus,
     fetchNotifications,
     markAsRead,
     markAllAsRead,
+    requestNotificationPermission,
 } = useNotifications();
-const { error: toastError } = useToast();
+const { success, error: toastError } = useToast();
 
 const activeTab = ref<NotificationFilter>('all');
+const searchQuery = ref('');
+const browserPromptDismissed = ref(false);
 const markingAll = ref(false);
+const markingIds = ref<Set<string>>(new Set());
 
-const tabs: Array<{ value: NotificationFilter; label: string }> = [
-    { value: 'all', label: 'Semua' },
-    { value: 'unread', label: 'Belum Dibaca' },
-    { value: 'tasks', label: 'Tugas' },
-    { value: 'projects', label: 'Proyek' },
-];
+const tabs = computed<FilterTabItem[]>(() => [
+    { value: 'all', label: 'Semua', icon: Inbox },
+    {
+        value: 'unread',
+        label: 'Belum Dibaca',
+        icon: BellRing,
+        count: unreadCount.value > 0 ? unreadCount.value : undefined,
+        tone: 'gold',
+    },
+    { value: 'tasks', label: 'Tugas', icon: CheckSquare, tone: 'teal' },
+    {
+        value: 'projects',
+        label: 'Proyek',
+        icon: FolderKanban,
+        tone: 'teal',
+    },
+]);
+
+const filteredNotifications = computed<Notification[]>(() => {
+    const query = searchQuery.value.trim().toLowerCase();
+    if (!query) return notifications.value;
+
+    return notifications.value.filter((item) => {
+        const metaInfo = getNotificationPresentation(item);
+        const haystack = [
+            metaInfo.title,
+            metaInfo.description,
+            metaInfo.quote ?? '',
+            metaInfo.contextBadge ?? '',
+            metaInfo.category,
+            item.data.task_title ?? '',
+            item.data.project_name ?? '',
+            item.data.author_name ?? '',
+        ]
+            .join(' ')
+            .toLowerCase();
+
+        return haystack.includes(query);
+    });
+});
+
+const groupedNotifications = computed(() =>
+    groupNotificationsByDate(filteredNotifications.value),
+);
+
+const isSearching = computed(() => searchQuery.value.trim() !== '');
 
 const emptyCopy = computed(() => {
+    if (isSearching.value) {
+        return {
+            title: 'Tidak ada pemberitahuan yang cocok',
+            description:
+                'Coba gunakan kata kunci lain atau hapus pencarian untuk menampilkan daftar pada tab ini.',
+            icon: 'Search',
+            showResetSearch: true,
+        };
+    }
+
     if (activeTab.value === 'unread') {
         return {
-            title: 'Semua sudah dibaca.',
+            title: 'Semua sudah dibaca',
             description:
-                'Tidak ada notifikasi yang belum dibaca saat ini. Anda sudah menyusul semua pembaruan tim.',
+                'Tidak ada pemberitahuan yang belum dibaca saat ini. Anda sudah mengikuti seluruh pembaruan tim.',
             icon: 'CheckCheck',
+            showResetSearch: false,
         };
     }
 
     if (activeTab.value === 'tasks') {
         return {
-            title: 'Belum ada notifikasi tugas.',
+            title: 'Belum ada pemberitahuan tugas',
             description:
                 'Penugasan baru, komentar, dan perubahan status tugas akan muncul di sini.',
             icon: 'CheckSquare',
+            showResetSearch: false,
         };
     }
 
     if (activeTab.value === 'projects') {
         return {
-            title: 'Belum ada notifikasi proyek.',
+            title: 'Belum ada pemberitahuan proyek',
             description:
-                'Pembaruan keanggotaan dan aktivitas proyek akan muncul di sini.',
+                'Pembaruan keanggotaan dan pengalihan kepemilikan proyek akan muncul di sini.',
             icon: 'FolderKanban',
+            showResetSearch: false,
         };
     }
 
     return {
-        title: 'Semua sudah selesai.',
+        title: 'Belum ada pemberitahuan',
         description:
-            'Tidak ada pemberitahuan baru yang memerlukan perhatian Anda saat ini.',
+            'Pemberitahuan penugasan, komentar, perubahan status, dan proyek Anda akan tampil rapi di sini.',
         icon: 'CheckCheck',
+        showResetSearch: false,
     };
 });
 
@@ -93,7 +174,7 @@ async function selectTab(tab: NotificationFilter): Promise<void> {
 }
 
 onMounted(() => {
-    loadNotifications(1);
+    void loadNotifications(1);
 });
 
 async function handleNotificationClick(
@@ -122,9 +203,15 @@ async function handleNotificationClick(
 
 async function handleMarkSingleRead(
     notification: Notification,
-    e: Event,
+    event: Event,
 ): Promise<void> {
-    e.stopPropagation();
+    event.stopPropagation();
+
+    if (markingIds.value.has(notification.id)) {
+        return;
+    }
+
+    markingIds.value = new Set(markingIds.value).add(notification.id);
 
     try {
         await markAsRead(notification.id);
@@ -137,11 +224,15 @@ async function handleMarkSingleRead(
             'Gagal memperbarui notifikasi',
             'Status baca tidak dapat disimpan. Coba lagi.',
         );
+    } finally {
+        const next = new Set(markingIds.value);
+        next.delete(notification.id);
+        markingIds.value = next;
     }
 }
 
 async function handleMarkAllRead(): Promise<void> {
-    if (markingAll.value) {
+    if (markingAll.value || unreadCount.value === 0) {
         return;
     }
 
@@ -149,6 +240,7 @@ async function handleMarkAllRead(): Promise<void> {
 
     try {
         await markAllAsRead();
+        success('Semua notifikasi ditandai telah dibaca');
 
         if (activeTab.value !== 'all') {
             await loadNotifications(1);
@@ -163,360 +255,550 @@ async function handleMarkAllRead(): Promise<void> {
     }
 }
 
-function formatTime(dateString: string): string {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMs / 3600000);
-    const diffDays = Math.floor(diffMs / 86400000);
-
-    if (diffMins < 1) return 'Baru saja';
-    if (diffMins < 60) return `${diffMins} menit lalu`;
-    if (diffHours < 24) return `${diffHours} jam lalu`;
-    if (diffDays === 1) return 'Kemarin';
-    if (diffDays < 7) return `${diffDays} hari lalu`;
-    return date.toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-    });
-}
-
-function getNotificationHeadline(notification: Notification): {
-    title: string;
-    description: string;
-    icon: string;
-    category: string;
-} {
-    const action = notification.data.action;
-    switch (action) {
-        case 'assigned':
-            return {
-                title: 'Tugas Baru Ditugaskan',
-                description: `Tugas "${notification.data.task_title || 'Tugas'}" dalam proyek ${notification.data.project_name || 'Tim'} ditugaskan kepada Anda.`,
-                icon: 'CheckSquare',
-                category: 'Tugas Tim',
-            };
-        case 'comment':
-            return {
-                title: 'Komentar Baru pada Tugas',
-                description: `${notification.data.author_name || 'Rekan'} menambahkan komentar pada "${notification.data.task_title || 'Tugas'}"${notification.data.comment_preview ? `: "${notification.data.comment_preview}"` : ''}`,
-                icon: 'MessageSquare',
-                category: 'Kolaborasi',
-            };
-        case 'status_changed':
-            return {
-                title: 'Perubahan Status Alur Kerja',
-                description: `Status tugas "${notification.data.task_title || 'Tugas'}" telah diperbarui.`,
-                icon: 'RefreshCw',
-                category: 'Alur Tugas',
-            };
-        case 'project_member_added':
-            return {
-                title: 'Ditambahkan ke Proyek Baru',
-                description: `Anda resmi ditambahkan sebagai anggota dalam proyek "${notification.data.project_name || 'Proyek'}".`,
-                icon: 'FolderKanban',
-                category: 'Proyek Tim',
-            };
-        default:
-            return {
-                title: 'Pemberitahuan Sistem',
-                description:
-                    'Aktivitas terbaru tercatat pada akun workspace Anda.',
-                icon: 'Bell',
-                category: 'Sistem',
-            };
+async function enableBrowserNotifications(): Promise<void> {
+    const result = await requestNotificationPermission();
+    if (result === 'granted') {
+        success(
+            'Notifikasi browser aktif',
+            'Pemberitahuan penting akan muncul meski tab berada di latar belakang.',
+        );
     }
 }
 
+function iconTileClasses(
+    tone: 'teal' | 'gold' | 'neutral',
+    isUnread: boolean,
+): string {
+    if (!isUnread) {
+        return 'border-surface-200/80 bg-surface-50 text-surface-500 dark:border-surface-800 dark:bg-surface-900 dark:text-surface-400';
+    }
+    if (tone === 'gold') {
+        return 'border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/14 dark:text-[#FFD54F]';
+    }
+    if (tone === 'neutral') {
+        return 'border-surface-300 bg-surface-100 text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200';
+    }
+    return 'border-[#47A389]/30 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#7AD4BA]';
+}
+
 function handlePageChange(pageNum: number): void {
-    loadNotifications(pageNum);
+    void loadNotifications(pageNum);
 }
 </script>
 
 <template>
-    <div class="space-y-6">
-        <!-- 1. Header Section -->
-        <div
-            class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+    <div class="mx-auto max-w-7xl space-y-5 pb-10">
+        <!-- 1. Branded Page Header (Illustration preserved 100%) -->
+        <PageHeader
+            banner="announce"
+            eyebrow="PUSAT NOTIFIKASI"
+            title="Pemberitahuan & Aktivitas"
+            description="Pantau pembaruan tugas, komentar, dan aktivitas proyek secara kronologis dalam satu kotak masuk."
+            :icon="Bell"
         >
-            <div>
-                <span
-                    class="inline-flex h-6 items-center gap-1.5 rounded-full border border-primary-200 bg-primary-50 px-2.5 text-[10px] font-bold tracking-wider text-primary-700 uppercase dark:border-primary-700/40 dark:bg-primary-900/25 dark:text-primary-200"
-                >
-                    <component :is="getIcon('Bell')" class="h-3 w-3" />
-                    Pusat Notifikasi
-                </span>
-                <h1
-                    class="mt-2 text-2xl font-semibold tracking-tight text-surface-950 sm:text-3xl dark:text-surface-50"
-                >
-                    Pemberitahuan & Aktivitas
-                </h1>
-                <p
-                    class="mt-1 max-w-xl text-xs text-surface-600 sm:text-sm dark:text-surface-400"
-                >
-                    Pantau pembaruan tugas, penugasan baru, dan umpan balik tim
-                    secara terpusat.
-                </p>
-            </div>
-
-            <!-- Actions Header -->
-            <div class="flex flex-wrap items-center gap-3">
-                <div
-                    v-if="unreadCount > 0"
-                    class="flex items-center gap-2 text-xs font-medium text-surface-700 dark:text-surface-300"
-                >
-                    <span
-                        class="h-2 w-2 rounded-full bg-primary-600 dark:bg-primary-400"
-                    />
-                    <span>{{ unreadCount }} belum dibaca</span>
-                </div>
+            <template #actions>
                 <button
                     v-if="unreadCount > 0"
                     type="button"
                     :disabled="markingAll"
-                    class="btn btn-primary btn-sm"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#35836C] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#2A6A58] active:scale-[0.98] disabled:opacity-55 dark:bg-[#47A389] dark:text-[#071A14] dark:hover:bg-[#58B499]"
                     @click="handleMarkAllRead"
                 >
-                    <component
-                        :is="getIcon('CheckCheck')"
-                        class="h-3.5 w-3.5"
-                    />
+                    <CheckCheck class="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{{
-                        markingAll ? 'Memproses...' : 'Tandai Semua Dibaca'
+                        markingAll
+                            ? 'Memproses...'
+                            : `Tandai Semua Dibaca (${unreadCount})`
                     }}</span>
                 </button>
-            </div>
-        </div>
 
-        <!-- 2. Segmented Filter Tabs -->
+                <Link
+                    href="/settings"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-surface-200/90 bg-white px-3.5 text-xs font-semibold text-surface-700 shadow-2xs transition hover:border-[#47A389]/50 hover:bg-[#F5FBF9] hover:text-[#1D5E4C] dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-200 dark:hover:border-[#47A389]/50 dark:hover:text-[#7AD4BA]"
+                >
+                    <Settings
+                        class="h-3.5 w-3.5 text-surface-500 dark:text-surface-400"
+                        aria-hidden="true"
+                    />
+                    <span>Preferensi</span>
+                </Link>
+            </template>
+        </PageHeader>
+
+        <!-- Optional Compact Browser Notification Prompt -->
         <div
-            class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-surface-200 bg-white p-2.5 shadow-xs dark:border-surface-800 dark:bg-surface-900"
+            v-if="permissionStatus === 'default' && !browserPromptDismissed"
+            class="flex flex-col gap-2.5 rounded-xl border border-[#47A389]/30 bg-[#F2FAF7] px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-[#47A389]/30 dark:bg-[#10231D]"
         >
             <div
-                class="no-scrollbar flex w-full gap-1 overflow-x-auto rounded-xl border border-surface-200 bg-surface-100 p-1 sm:w-auto sm:flex-nowrap sm:overflow-visible sm:rounded-full dark:border-surface-800 dark:bg-surface-800"
+                class="flex items-center gap-2.5 text-xs text-[#184B3D] dark:text-[#86D9C0]"
             >
-                <button
-                    v-for="tab in tabs"
-                    :key="tab.value"
-                    type="button"
-                    class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition active:scale-95"
-                    :class="
-                        activeTab === tab.value
-                            ? 'bg-primary-700 text-white shadow-2xs dark:bg-primary-300 dark:text-primary-950'
-                            : 'text-surface-600 hover:text-surface-900 dark:text-surface-400 dark:hover:text-white'
-                    "
-                    :aria-pressed="activeTab === tab.value"
-                    @click="selectTab(tab.value)"
-                >
-                    <span>{{ tab.label }}</span>
-                    <span
-                        v-if="tab.value === 'unread' && unreadCount > 0"
-                        class="rounded-md px-1.5 text-[10px] font-bold"
-                        :class="
-                            activeTab === tab.value
-                                ? 'bg-white/20 text-white dark:bg-primary-950/15 dark:text-primary-950'
-                                : 'bg-surface-200 text-surface-600 dark:bg-surface-700 dark:text-surface-200'
-                        "
-                    >
-                        {{ unreadCount }}
-                    </span>
-                </button>
-            </div>
-
-            <div class="flex items-center gap-2 px-3 text-xs text-surface-400">
-                <span
-                    v-if="loading && notifications.length > 0"
-                    class="h-3 w-3 animate-spin rounded-full border-2 border-primary-700 border-t-transparent dark:border-primary-300 dark:border-t-transparent"
+                <Bell
+                    class="h-4 w-4 shrink-0 text-[#35836C] dark:text-[#7AD4BA]"
+                    aria-hidden="true"
                 />
-                Menampilkan {{ meta.total }} pemberitahuan
+                <span>
+                    Aktifkan notifikasi browser agar pembaruan tugas dan review
+                    segera muncul meski tab di latar belakang.
+                </span>
             </div>
-        </div>
-
-        <!-- 3. Notification List (Calm 08 NOTIFICATION Style) -->
-        <div v-if="loadError && notifications.length === 0 && !loading">
-            <div
-                class="flex flex-col items-start gap-3 rounded-3xl border border-rose-200 bg-rose-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-rose-900/40 dark:bg-rose-950/20"
-                role="alert"
-            >
-                <div class="flex items-start gap-3">
-                    <span
-                        class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/70 text-rose-600 dark:bg-surface-900/40 dark:text-rose-300"
-                    >
-                        <component
-                            :is="getIcon('AlertTriangle')"
-                            class="h-4 w-4"
-                        />
-                    </span>
-                    <div>
-                        <p
-                            class="text-sm font-semibold text-rose-800 dark:text-rose-200"
-                        >
-                            Gagal memuat notifikasi
-                        </p>
-                        <p
-                            class="mt-0.5 text-xs text-rose-700 dark:text-rose-300"
-                        >
-                            {{ loadError }}
-                        </p>
-                    </div>
-                </div>
+            <div class="flex shrink-0 items-center gap-2 self-end sm:self-auto">
                 <button
                     type="button"
-                    class="inline-flex items-center gap-1.5 rounded-full border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200"
-                    @click="loadNotifications(1)"
+                    class="rounded-lg bg-[#35836C] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#2A6A58] dark:bg-[#47A389] dark:text-[#071A14] dark:hover:bg-[#58B499]"
+                    @click="enableBrowserNotifications"
                 >
-                    <component :is="getIcon('RefreshCw')" class="h-3.5 w-3.5" />
-                    Coba lagi
+                    Izinkan
+                </button>
+                <button
+                    type="button"
+                    class="grid h-7 w-7 place-items-center rounded-lg text-[#2A6A58] transition hover:bg-[#47A389]/15 dark:text-[#7AD4BA]"
+                    aria-label="Tutup banner izin notifikasi"
+                    @click="browserPromptDismissed = true"
+                >
+                    <X class="h-3.5 w-3.5" />
                 </button>
             </div>
         </div>
 
-        <div
-            v-else-if="loading && notifications.length === 0"
-            class="flex justify-center py-20"
+        <!-- 2. Unified Single-Row Filter & Search Toolbar -->
+        <section
+            class="flex flex-col gap-3 rounded-xl border border-surface-200/90 bg-white p-3.5 shadow-card lg:flex-row lg:items-center lg:justify-between dark:border-surface-800 dark:bg-[#11161C]"
         >
-            <div
-                class="h-8 w-8 animate-spin rounded-full border-3 border-primary-700 border-t-transparent dark:border-primary-300 dark:border-t-transparent"
+            <FilterTabs
+                :model-value="activeTab"
+                :items="tabs"
+                aria-label="Filter pemberitahuan"
+                @change="(val) => selectTab(val as NotificationFilter)"
             />
-        </div>
 
-        <!-- Empty State (Calm Style) -->
-        <div
-            v-else-if="notifications.length === 0"
-            class="flex flex-col items-center justify-center rounded-3xl border border-surface-200/80 bg-white p-10 text-center shadow-xs sm:p-16 dark:border-surface-800 dark:bg-surface-900"
-        >
             <div
-                class="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-200"
+                class="flex flex-col gap-2.5 sm:flex-row sm:items-center lg:min-w-[360px]"
             >
-                <component :is="getIcon(emptyCopy.icon)" class="h-7 w-7" />
+                <div class="relative flex-1">
+                    <Search
+                        class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-surface-400"
+                        aria-hidden="true"
+                    />
+                    <input
+                        v-model="searchQuery"
+                        type="search"
+                        placeholder="Cari tugas, proyek, atau isi..."
+                        aria-label="Cari pemberitahuan"
+                        class="h-9 w-full rounded-lg border border-surface-200/90 bg-[#F6F8FA] pr-8 pl-8.5 text-xs text-surface-900 placeholder-surface-400 transition focus:border-[#47A389] focus:bg-white focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-100 dark:placeholder-surface-500 dark:focus:border-[#47A389]"
+                    />
+                    <button
+                        v-if="searchQuery"
+                        type="button"
+                        class="absolute top-1/2 right-2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-surface-400 transition hover:bg-surface-200/70 hover:text-surface-700 dark:hover:bg-surface-800 dark:hover:text-surface-200"
+                        aria-label="Hapus pencarian"
+                        @click="searchQuery = ''"
+                    >
+                        <X class="h-3 w-3" />
+                    </button>
+                </div>
+
+                <div
+                    class="flex shrink-0 items-center justify-between gap-2 sm:justify-end"
+                >
+                    <span
+                        class="font-mono text-[11px] font-medium text-surface-500 tabular-nums dark:text-surface-400"
+                    >
+                        <template v-if="isSearching">
+                            {{ filteredNotifications.length }} dari
+                            {{ notifications.length }}
+                        </template>
+                        <template v-else>
+                            {{ meta.total }} pemberitahuan
+                        </template>
+                    </span>
+
+                    <button
+                        type="button"
+                        class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-surface-200/90 bg-white text-surface-500 transition hover:border-[#47A389]/50 hover:text-[#1D5E4C] dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-400 dark:hover:border-[#47A389]/50 dark:hover:text-[#7AD4BA]"
+                        aria-label="Muat ulang notifikasi"
+                        title="Muat ulang"
+                        @click="loadNotifications(meta.current_page)"
+                    >
+                        <RefreshCw
+                            class="h-3.5 w-3.5"
+                            :class="
+                                loading ? 'animate-spin text-[#47A389]' : ''
+                            "
+                        />
+                    </button>
+                </div>
             </div>
-            <h3
-                class="mt-4 text-lg font-bold text-surface-950 dark:text-surface-50"
-            >
-                {{ emptyCopy.title }}
-            </h3>
-            <p
-                class="mt-1 max-w-sm text-xs leading-5 text-surface-500 dark:text-surface-400"
-            >
-                {{ emptyCopy.description }}
-            </p>
+        </section>
+
+        <!-- 3. Error State -->
+        <div
+            v-if="loadError && notifications.length === 0 && !loading"
+            class="flex flex-col items-start gap-3 rounded-xl border border-[#FFC107]/50 bg-[#FFFDF2] p-4 sm:flex-row sm:items-center sm:justify-between dark:border-[#FFC107]/30 dark:bg-[#1E1A0E]"
+            role="alert"
+        >
+            <div class="flex items-start gap-3">
+                <span
+                    class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[#FFC107]/40 bg-[#FFF8DF] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/15 dark:text-[#FFD54F]"
+                >
+                    <component :is="getIcon('AlertTriangle')" class="h-4 w-4" />
+                </span>
+                <div>
+                    <p
+                        class="text-sm font-semibold text-[#7A5200] dark:text-[#FFE082]"
+                    >
+                        Gagal memuat notifikasi
+                    </p>
+                    <p
+                        class="mt-0.5 text-xs text-[#8A5D00] dark:text-[#FFD54F]"
+                    >
+                        {{ loadError }}
+                    </p>
+                </div>
+            </div>
             <button
-                v-if="activeTab !== 'all'"
                 type="button"
-                class="btn btn-secondary btn-sm mt-4"
-                @click="selectTab('all')"
+                class="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#FFC107]/50 bg-white px-3 text-xs font-semibold text-[#7A5200] shadow-2xs transition hover:bg-[#FFF8DF] dark:border-[#FFC107]/35 dark:bg-[#11161C] dark:text-[#FFE082] dark:hover:bg-[#FFC107]/15"
+                @click="loadNotifications(1)"
             >
-                Lihat semua notifikasi
+                <RefreshCw class="h-3.5 w-3.5" />
+                <span>Coba lagi</span>
             </button>
         </div>
 
-        <!-- Notification Cards -->
-        <div v-else class="space-y-3">
-            <article
-                v-for="notification in notifications"
-                :key="notification.id"
-                class="group relative flex cursor-pointer flex-col justify-between gap-4 rounded-2xl border p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary-600/40 focus-visible:outline-hidden sm:flex-row sm:items-center sm:p-5"
-                :class="
-                    !notification.read_at
-                        ? 'border-primary-700/25 bg-white dark:border-primary-500/30 dark:bg-surface-900'
-                        : 'border-surface-200 bg-surface-50/60 hover:bg-white dark:border-surface-800 dark:bg-surface-900/40 dark:hover:bg-surface-900'
-                "
-                role="button"
-                tabindex="0"
-                :aria-label="`Buka notifikasi: ${getNotificationHeadline(notification).title}`"
-                @click="handleNotificationClick(notification)"
-                @keydown.enter="handleNotificationClick(notification)"
-                @keydown.space.prevent="handleNotificationClick(notification)"
+        <!-- 4. Skeleton Loading Panel -->
+        <div
+            v-else-if="loading && notifications.length === 0"
+            class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+            aria-busy="true"
+            aria-label="Memuat daftar notifikasi"
+        >
+            <div
+                class="border-b border-surface-100 bg-[#F8FAFC] px-5 py-2.5 dark:border-surface-800 dark:bg-[#0D1117]"
             >
-                <div class="flex min-w-0 flex-1 items-start gap-3.5 sm:gap-4">
+                <div
+                    class="h-3 w-20 animate-pulse rounded bg-surface-200 dark:bg-surface-800"
+                />
+            </div>
+            <div class="divide-y divide-surface-100 dark:divide-surface-800/80">
+                <div
+                    v-for="i in 4"
+                    :key="i"
+                    class="flex items-start gap-3.5 px-5 py-4"
+                >
                     <div
-                        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition"
-                        :class="
-                            !notification.read_at
-                                ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-200'
-                                : 'bg-surface-200/70 text-surface-500 dark:bg-surface-800 dark:text-surface-400'
-                        "
-                    >
-                        <component
-                            :is="
-                                getIcon(
-                                    getNotificationHeadline(notification).icon,
-                                )
-                            "
-                            class="h-5 w-5"
+                        class="h-9 w-9 shrink-0 animate-pulse rounded-lg bg-surface-100 dark:bg-surface-800"
+                    />
+                    <div class="flex-1 space-y-2">
+                        <div
+                            class="h-3 w-40 animate-pulse rounded bg-surface-100 dark:bg-surface-800"
+                        />
+                        <div
+                            class="h-4 w-2/3 animate-pulse rounded bg-surface-200/80 dark:bg-surface-800"
+                        />
+                        <div
+                            class="h-3 w-1/2 animate-pulse rounded bg-surface-100 dark:bg-surface-800"
                         />
                     </div>
-
-                    <!-- Notification Content -->
-                    <div class="min-w-0 flex-1">
-                        <div
-                            class="flex flex-wrap items-center gap-2 text-xs font-medium text-surface-400"
-                        >
-                            <span>{{
-                                getNotificationHeadline(notification).category
-                            }}</span>
-                            <span class="text-surface-300 dark:text-surface-700"
-                                >·</span
-                            >
-                            <span>{{
-                                formatTime(notification.created_at)
-                            }}</span>
-                            <!-- Unread Indicator Dot -->
-                            <span
-                                v-if="!notification.read_at"
-                                class="inline-flex items-center gap-1 font-semibold text-primary-700 dark:text-primary-300"
-                            >
-                                <span
-                                    class="h-1.5 w-1.5 rounded-full bg-primary-700 dark:bg-primary-300"
-                                />
-                                <span>Baru</span>
-                            </span>
-                        </div>
-
-                        <h2
-                            class="mt-1 text-sm font-semibold tracking-tight text-surface-950 transition group-hover:text-primary-700 dark:text-surface-50 dark:group-hover:text-primary-300"
-                        >
-                            {{ getNotificationHeadline(notification).title }}
-                        </h2>
-
-                        <p
-                            class="mt-1 text-xs leading-relaxed text-surface-600 dark:text-surface-300"
-                        >
-                            {{
-                                getNotificationHeadline(notification)
-                                    .description
-                            }}
-                        </p>
-                    </div>
                 </div>
-
-                <!-- Right Action / Link -->
-                <div
-                    class="flex shrink-0 flex-wrap items-center gap-2 sm:self-center"
-                >
-                    <button
-                        v-if="!notification.read_at"
-                        type="button"
-                        class="rounded-full border border-surface-300 bg-white px-3 py-1 text-xs font-medium text-surface-700 shadow-2xs hover:bg-surface-50 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
-                        title="Tandai sudah dibaca"
-                        @click="handleMarkSingleRead(notification, $event)"
-                    >
-                        Tandai Dibaca
-                    </button>
-                    <span
-                        v-if="notification.data.url"
-                        class="inline-flex items-center gap-1 text-xs font-medium text-primary-700 transition group-hover:underline dark:text-primary-300"
-                    >
-                        <span>Buka</span>
-                        <span>→</span>
-                    </span>
-                </div>
-            </article>
+            </div>
         </div>
 
-        <!-- 4. Pagination -->
+        <!-- 5. Empty State -->
+        <div
+            v-else-if="filteredNotifications.length === 0"
+            class="flex flex-col items-center justify-center rounded-xl border border-surface-200/90 bg-white px-6 py-16 text-center shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+        >
+            <span
+                class="grid h-12 w-12 place-items-center rounded-xl border border-[#47A389]/25 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
+            >
+                <component :is="getIcon(emptyCopy.icon)" class="h-5 w-5" />
+            </span>
+            <h2
+                class="mt-4 text-base font-bold tracking-tight text-surface-950 dark:text-surface-50"
+            >
+                {{ emptyCopy.title }}
+            </h2>
+            <p
+                class="mt-1.5 max-w-md text-xs leading-relaxed text-surface-500 dark:text-surface-400"
+            >
+                {{ emptyCopy.description }}
+            </p>
+            <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
+                <button
+                    v-if="emptyCopy.showResetSearch"
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    @click="searchQuery = ''"
+                >
+                    Hapus pencarian
+                </button>
+                <button
+                    v-if="activeTab !== 'all'"
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    @click="selectTab('all')"
+                >
+                    Lihat semua notifikasi
+                </button>
+            </div>
+        </div>
+
+        <!-- 6. Chronological Grouped Inbox Panel -->
+        <div
+            v-else
+            class="overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+        >
+            <section
+                v-for="(group, gIdx) in groupedNotifications"
+                :key="group.key"
+                :class="
+                    gIdx > 0
+                        ? 'border-t border-surface-200/90 dark:border-surface-800'
+                        : ''
+                "
+            >
+                <!-- Time Group Sticky Header -->
+                <div
+                    class="flex items-center justify-between border-b border-surface-100 bg-[#F8FAFC] px-4 py-2 sm:px-5 dark:border-surface-800/90 dark:bg-[#0E131A]"
+                >
+                    <h2
+                        class="text-[11px] font-bold tracking-[0.12em] text-surface-500 uppercase dark:text-surface-400"
+                    >
+                        {{ group.label }}
+                    </h2>
+                    <span
+                        class="font-mono text-[10.5px] font-semibold text-surface-400 tabular-nums dark:text-surface-500"
+                    >
+                        {{ group.items.length }} item
+                    </span>
+                </div>
+
+                <!-- Grouped Rows -->
+                <div
+                    class="divide-y divide-surface-100 dark:divide-surface-800/80"
+                >
+                    <article
+                        v-for="notification in group.items"
+                        :key="notification.id"
+                        role="button"
+                        tabindex="0"
+                        :aria-label="`Buka notifikasi: ${getNotificationPresentation(notification).title}`"
+                        class="group relative flex cursor-pointer flex-col gap-3 px-4 py-4 transition-colors focus-visible:ring-2 focus-visible:ring-[#47A389]/45 focus-visible:outline-hidden focus-visible:ring-inset sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5"
+                        :class="
+                            !notification.read_at
+                                ? 'bg-[#F5FBF9]/70 hover:bg-[#EAF6F2]/75 dark:bg-[#47A389]/[0.07] dark:hover:bg-[#47A389]/[0.12]'
+                                : 'bg-white hover:bg-[#F8FAFC] dark:bg-[#11161C] dark:hover:bg-[#151C25]'
+                        "
+                        @click="handleNotificationClick(notification)"
+                        @keydown.enter="handleNotificationClick(notification)"
+                        @keydown.space.prevent="
+                            handleNotificationClick(notification)
+                        "
+                    >
+                        <!-- Signature 3px Emerald Unread Indicator -->
+                        <span
+                            v-if="!notification.read_at"
+                            class="absolute inset-y-0 left-0 w-[3px] bg-[#47A389]"
+                            aria-hidden="true"
+                        />
+
+                        <!-- Left Icon + Main Content -->
+                        <div class="flex min-w-0 flex-1 items-start gap-3.5">
+                            <span
+                                class="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg border transition-colors"
+                                :class="
+                                    iconTileClasses(
+                                        getNotificationPresentation(
+                                            notification,
+                                        ).tone,
+                                        !notification.read_at,
+                                    )
+                                "
+                                aria-hidden="true"
+                            >
+                                <component
+                                    :is="
+                                        getIcon(
+                                            getNotificationPresentation(
+                                                notification,
+                                            ).icon,
+                                        )
+                                    "
+                                    class="h-4 w-4"
+                                />
+                            </span>
+
+                            <div class="min-w-0 flex-1">
+                                <!-- Top Meta Line -->
+                                <div
+                                    class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px]"
+                                >
+                                    <span
+                                        class="font-semibold text-surface-600 dark:text-surface-300"
+                                    >
+                                        {{
+                                            getNotificationPresentation(
+                                                notification,
+                                            ).category
+                                        }}
+                                    </span>
+
+                                    <span
+                                        v-if="
+                                            getNotificationPresentation(
+                                                notification,
+                                            ).contextBadge
+                                        "
+                                        class="inline-flex max-w-[200px] items-center truncate rounded-md border border-surface-200/80 bg-surface-50 px-1.5 py-0.5 text-[10.5px] font-medium text-surface-600 dark:border-surface-700/80 dark:bg-surface-800/80 dark:text-surface-300"
+                                    >
+                                        {{
+                                            getNotificationPresentation(
+                                                notification,
+                                            ).contextBadge
+                                        }}
+                                    </span>
+
+                                    <span
+                                        v-if="!notification.read_at"
+                                        class="inline-flex items-center gap-1 rounded-md border border-[#47A389]/35 bg-[#EAF6F2] px-1.5 py-0.5 text-[10px] font-bold text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/18 dark:text-[#7AD4BA]"
+                                    >
+                                        <span
+                                            class="h-1.5 w-1.5 rounded-full bg-[#47A389]"
+                                        />
+                                        Baru
+                                    </span>
+
+                                    <span
+                                        class="font-mono text-[11px] text-surface-400 tabular-nums dark:text-surface-500"
+                                        :title="
+                                            formatNotificationClock(
+                                                notification.created_at,
+                                            )
+                                        "
+                                    >
+                                        ·
+                                        {{
+                                            formatNotificationTime(
+                                                notification.created_at,
+                                            )
+                                        }}
+                                    </span>
+                                </div>
+
+                                <!-- Title -->
+                                <h3
+                                    class="mt-1 text-[13.5px] leading-snug tracking-tight transition-colors group-hover:text-[#1D5E4C] dark:group-hover:text-[#7AD4BA]"
+                                    :class="
+                                        !notification.read_at
+                                            ? 'font-bold text-surface-950 dark:text-white'
+                                            : 'font-semibold text-surface-800 dark:text-surface-200'
+                                    "
+                                >
+                                    {{
+                                        getNotificationPresentation(
+                                            notification,
+                                        ).title
+                                    }}
+                                </h3>
+
+                                <!-- Description -->
+                                <p
+                                    class="mt-0.5 text-xs leading-relaxed text-surface-600 dark:text-surface-400"
+                                >
+                                    {{
+                                        getNotificationPresentation(
+                                            notification,
+                                        ).description
+                                    }}
+                                </p>
+
+                                <!-- Translated Status Transition Pill -->
+                                <div
+                                    v-if="
+                                        getNotificationPresentation(
+                                            notification,
+                                        ).statusTransition
+                                    "
+                                    class="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-surface-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold dark:border-surface-700/80 dark:bg-[#0D1117]"
+                                >
+                                    <span
+                                        class="text-surface-500 dark:text-surface-400"
+                                    >
+                                        {{
+                                            getNotificationPresentation(
+                                                notification,
+                                            ).statusTransition?.from
+                                        }}
+                                    </span>
+                                    <ArrowRight
+                                        class="h-3 w-3 text-[#47A389]"
+                                        aria-hidden="true"
+                                    />
+                                    <span
+                                        class="text-[#1D5E4C] dark:text-[#7AD4BA]"
+                                    >
+                                        {{
+                                            getNotificationPresentation(
+                                                notification,
+                                            ).statusTransition?.to
+                                        }}
+                                    </span>
+                                </div>
+
+                                <!-- Comment Quote Preview -->
+                                <blockquote
+                                    v-if="
+                                        getNotificationPresentation(
+                                            notification,
+                                        ).quote
+                                    "
+                                    class="mt-2 line-clamp-2 rounded-lg border-l-2 border-[#47A389] bg-surface-50/90 px-3 py-1.5 text-xs text-surface-600 dark:bg-[#0D1117]/80 dark:text-surface-300"
+                                >
+                                    “{{
+                                        getNotificationPresentation(
+                                            notification,
+                                        ).quote
+                                    }}”
+                                </blockquote>
+                            </div>
+                        </div>
+
+                        <!-- Right Quick Actions -->
+                        <div
+                            class="flex shrink-0 items-center justify-end gap-2 pl-12 sm:pl-0"
+                        >
+                            <button
+                                v-if="!notification.read_at"
+                                type="button"
+                                :disabled="markingIds.has(notification.id)"
+                                class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-surface-200/90 bg-white px-2.5 text-[11.5px] font-semibold text-surface-700 transition hover:border-[#47A389]/50 hover:bg-[#EAF6F2]/70 hover:text-[#1D5E4C] disabled:opacity-50 dark:border-surface-700 dark:bg-[#0D1117] dark:text-surface-200 dark:hover:border-[#47A389]/50 dark:hover:text-[#7AD4BA]"
+                                title="Tandai sudah dibaca"
+                                @click="
+                                    handleMarkSingleRead(notification, $event)
+                                "
+                            >
+                                <Check class="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Tandai dibaca</span>
+                            </button>
+
+                            <span
+                                v-if="notification.data.url"
+                                class="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#2A6A58] transition group-hover:bg-[#EAF6F2]/80 dark:text-[#7AD4BA] dark:group-hover:bg-[#47A389]/15"
+                            >
+                                <span>Buka</span>
+                                <ArrowRight
+                                    class="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                                    aria-hidden="true"
+                                />
+                            </span>
+                        </div>
+                    </article>
+                </div>
+            </section>
+        </div>
+
+        <!-- 7. Pagination -->
         <Pagination
             v-if="meta.last_page > 1"
             :current-page="meta.current_page"

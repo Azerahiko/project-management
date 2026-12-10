@@ -215,7 +215,7 @@ class WorkspaceOverviewController extends Controller
 
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
-            'type' => ['nullable', 'in:task,comment'],
+            'type' => ['nullable', 'in:task,workflow,comment'],
         ]);
 
         $search = trim((string) ($validated['search'] ?? ''));
@@ -242,11 +242,19 @@ class WorkspaceOverviewController extends Controller
             'contributors' => (clone $baseQuery)->whereNotNull('user_id')->distinct()->count('user_id'),
             'tasks' => (clone $baseQuery)->distinct()->count('task_id'),
             'task_activities' => (clone $baseQuery)->where('activity_type', 'like', 'task.%')->count(),
+            'workflow_activities' => (clone $baseQuery)
+                ->where('activity_type', 'not like', 'task.%')
+                ->where('activity_type', 'not like', 'comment.%')
+                ->count(),
             'comment_activities' => (clone $baseQuery)->where('activity_type', 'like', 'comment.%')->count(),
         ];
 
         $activities = $baseQuery
-            ->when($type !== null, fn ($query) => $query->where('activity_type', 'like', "{$type}.%"))
+            ->when($type === 'task', fn ($query) => $query->where('activity_type', 'like', 'task.%'))
+            ->when($type === 'comment', fn ($query) => $query->where('activity_type', 'like', 'comment.%'))
+            ->when($type === 'workflow', fn ($query) => $query
+                ->where('activity_type', 'not like', 'task.%')
+                ->where('activity_type', 'not like', 'comment.%'))
             ->with(['user:id,name,avatar', 'task:id,project_id,title'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')

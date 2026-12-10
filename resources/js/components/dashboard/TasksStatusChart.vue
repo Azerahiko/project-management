@@ -34,14 +34,14 @@ const statusColors: Record<
         border: 'border-primary-200 dark:border-primary-800',
     },
     review: {
-        bg: 'bg-accent-100 dark:bg-accent-900/30',
-        text: 'text-accent-700 dark:text-accent-300',
-        border: 'border-accent-200 dark:border-accent-800',
+        bg: 'bg-amber-100 dark:bg-amber-950/40',
+        text: 'text-amber-700 dark:text-amber-300',
+        border: 'border-amber-200 dark:border-amber-800/60',
     },
     done: {
-        bg: 'bg-primary-100 dark:bg-primary-900/30',
-        text: 'text-primary-700 dark:text-primary-400',
-        border: 'border-primary-200 dark:border-primary-800',
+        bg: 'bg-emerald-100 dark:bg-emerald-950/40',
+        text: 'text-emerald-700 dark:text-emerald-300',
+        border: 'border-emerald-200 dark:border-emerald-800/60',
     },
 };
 
@@ -77,16 +77,14 @@ const chartData = computed(() =>
 
 <template>
     <section class="card" v-if="totalTasks > 0">
-        <div
-            class="border-b border-white/20 px-6 py-4 dark:border-surface-700/30"
-        >
+        <div class="border-b border-surface-200 pb-4 dark:border-surface-800">
             <h2
                 class="text-lg font-semibold text-surface-900 dark:text-surface-100"
             >
                 Tugas Berdasarkan Status
             </h2>
         </div>
-        <div class="space-y-4 p-6">
+        <div class="mt-4 space-y-4">
             <!-- Stacked horizontal bar chart -->
             <div
                 class="h-8 w-full overflow-hidden rounded-lg bg-surface-100 dark:bg-surface-800"
@@ -179,7 +177,7 @@ const chartData = computed(() =>
 
     <section v-else class="card">
         <div
-            class="border-b border-white/20 px-6 py-4 dark:border-surface-700/30"
+            class="mb-4 border-b border-surface-200 pb-4 dark:border-surface-800"
         >
             <h2
                 class="text-lg font-semibold text-surface-900 dark:text-surface-100"

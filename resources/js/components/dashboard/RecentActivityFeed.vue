@@ -84,10 +84,10 @@ function getFieldLabel(field: string | null): string {
 
 function getActivityColor(type: string): string {
     if (type.startsWith('comment.'))
-        return 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400';
+        return 'bg-[#F2FAF7] text-[#1D5E4C] dark:bg-[#47A389]/15 dark:text-[#7AD4BA]';
     if (type === 'task.deleted')
-        return 'bg-accent-100 text-accent-700 dark:bg-accent-900/30 dark:text-accent-300';
-    return 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400';
+        return 'bg-[#FFFDF2] text-[#7A5200] dark:bg-[#FFC107]/14 dark:text-[#FFD54F]';
+    return 'bg-[#F2FAF7] text-[#1D5E4C] dark:bg-[#47A389]/15 dark:text-[#7AD4BA]';
 }
 
 function navigateToTask(task: RecentActivity['task']): void {
@@ -99,16 +99,14 @@ function navigateToTask(task: RecentActivity['task']): void {
 
 <template>
     <section class="card" v-if="recent_activities.length > 0">
-        <div
-            class="border-b border-white/20 px-6 py-4 dark:border-surface-700/30"
-        >
+        <div class="border-b border-surface-200 pb-4 dark:border-surface-800">
             <h2
                 class="text-lg font-semibold text-surface-900 dark:text-surface-100"
             >
                 Aktivitas Terbaru
             </h2>
         </div>
-        <div class="space-y-4 p-6">
+        <div class="mt-4 space-y-4">
             <div
                 v-for="activity in recent_activities"
                 :key="activity.id"
@@ -119,7 +117,7 @@ function navigateToTask(task: RecentActivity['task']): void {
                     class="absolute top-0 bottom-0 left-3 w-0.5 bg-surface-200 dark:bg-surface-700"
                 />
                 <div
-                    class="absolute top-3 left-0 h-2 w-2 rounded-full border-2 border-surface-100 dark:border-surface-900"
+                    class="absolute top-3 left-[9px] h-2 w-2 rounded-full border-2 border-surface-100 dark:border-surface-900"
                     :class="getActivityColor(activity.activity_type)"
                 />
 
@@ -183,7 +181,7 @@ function navigateToTask(task: RecentActivity['task']): void {
                                 </span>
                                 <span
                                     v-if="activity.old_value"
-                                    class="text-accent-700 dark:text-accent-300 line-through"
+                                    class="text-surface-500 line-through dark:text-surface-400"
                                 >
                                     {{
                                         formatActivityValue(
@@ -238,7 +236,7 @@ function navigateToTask(task: RecentActivity['task']): void {
 
     <section v-else class="card">
         <div
-            class="border-b border-white/20 px-6 py-4 dark:border-surface-700/30"
+            class="mb-4 border-b border-surface-200 pb-4 dark:border-surface-800"
         >
             <h2
                 class="text-lg font-semibold text-surface-900 dark:text-surface-100"

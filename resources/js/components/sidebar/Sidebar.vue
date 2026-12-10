@@ -9,7 +9,7 @@ import {
 } from 'vue';
 import { usePage, Link, router } from '@inertiajs/vue3';
 import { getIcon } from './icons';
-import { LogOut, X, Sparkles, ChevronDown, Plus, Search } from '@lucide/vue';
+import { LogOut, X, Sparkles, Plus, Search } from '@lucide/vue';
 import { gsap } from 'gsap';
 import { prefersReducedMotion } from '@/lib/motion';
 import { useNotifications } from '@/composables/useNotifications';
@@ -303,49 +303,37 @@ watch(
 <template>
     <aside
         data-sidebar
-        class="fixed inset-y-0 left-0 z-50 flex h-full w-[250px] shrink-0 flex-col overflow-hidden border-r border-surface-200/90 bg-white/95 px-3 py-4 backdrop-blur-md transition-transform duration-200 select-none lg:sticky lg:top-0 lg:z-30 lg:h-screen lg:translate-x-0 dark:border-surface-800/80 dark:bg-surface-950/90"
+        class="fixed inset-y-0 left-0 z-50 flex h-full w-[250px] shrink-0 flex-col overflow-hidden border-r border-surface-200/90 bg-white px-3 pb-3.5 transition-transform duration-200 select-none lg:sticky lg:top-0 lg:z-30 lg:h-screen lg:translate-x-0 dark:border-surface-800/90 dark:bg-[#0D1117]"
         aria-label="Navigasi Utama"
     >
-        <!-- Top: Workspace Header & Navigation Menus -->
-        <div class="flex min-h-0 flex-1 flex-col gap-3.5">
-            <!-- Workspace Selector Header (Linear/Vercel style) -->
-            <div class="flex shrink-0 items-center justify-between pb-1">
+        <!-- Continuous 2px Brand Top Hairline (aligns seamlessly with TopBar) -->
+        <div
+            class="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[#47A389]"
+            aria-hidden="true"
+        />
+
+        <!-- Top: Brand Header & Navigation Menus -->
+        <div class="flex min-h-0 flex-1 flex-col">
+            <!-- Brand Logo Header (aligned 56px with TopBar) -->
+            <div
+                class="-mx-3 flex h-14 shrink-0 items-center justify-between border-b border-surface-200/90 px-4 dark:border-surface-800/90"
+            >
                 <Link
                     href="/dashboard"
-                    class="group flex w-full items-center justify-between rounded-xl p-1.5 transition-colors hover:bg-surface-200/60 dark:hover:bg-surface-900"
+                    class="flex min-w-0 items-center rounded-md py-1 transition-opacity hover:opacity-85"
+                    :aria-label="page.props.app.name"
                 >
-                    <div class="flex min-w-0 items-center gap-2.5">
-                        <div
-                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-600 text-xs font-semibold tracking-tight text-white shadow-xs dark:bg-primary-500 dark:text-surface-950"
-                        >
-                            {{
-                                (page.props.app.shortName || 'PX')
-                                    .slice(0, 2)
-                                    .toUpperCase()
-                            }}
-                        </div>
-                        <div class="flex min-w-0 flex-col text-left">
-                            <span
-                                class="truncate text-xs font-semibold text-surface-900 dark:text-surface-100"
-                            >
-                                {{ page.props.app.name }}
-                            </span>
-                            <span
-                                class="text-[10px] font-medium tracking-wide text-surface-400"
-                            >
-                                Workspace Tim
-                            </span>
-                        </div>
-                    </div>
-                    <ChevronDown
-                        class="h-3.5 w-3.5 text-surface-400 transition-transform group-hover:text-surface-600 dark:group-hover:text-surface-300"
+                    <img
+                        src="/images/logo.png"
+                        :alt="page.props.app.name"
+                        class="h-6 w-auto max-w-[172px] object-contain object-left dark:brightness-125"
                     />
                 </Link>
 
                 <!-- Mobile Close Button -->
                 <button
                     type="button"
-                    class="rounded-lg p-1.5 text-surface-400 hover:bg-surface-200 hover:text-surface-700 lg:hidden dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-white"
+                    class="grid h-7 w-7 place-items-center rounded-md text-surface-400 transition hover:bg-surface-100 hover:text-surface-700 lg:hidden dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-white"
                     @click="$emit('close')"
                     aria-label="Tutup menu"
                 >
@@ -353,18 +341,20 @@ watch(
                 </button>
             </div>
 
-            <!-- Quick Action Button -->
-            <div class="shrink-0 px-0.5">
+            <!-- Quick Jump Control -->
+            <div class="shrink-0 pt-3.5 pb-2">
                 <Link
                     :href="tasks.index.url()"
-                    class="flex h-8 w-full items-center justify-between rounded-lg border border-surface-200/90 bg-white px-2.5 text-xs font-medium text-surface-600 shadow-2xs transition-all hover:border-primary-300 hover:text-surface-900 dark:border-surface-800 dark:bg-surface-900/60 dark:text-surface-300 dark:hover:border-primary-800 dark:hover:text-white"
+                    class="group flex h-8.5 w-full items-center justify-between rounded-lg border border-surface-200/90 bg-surface-50/80 px-2.5 text-xs font-medium text-surface-500 transition-all hover:border-[#47A389]/50 hover:bg-[#F5FBF9] hover:text-surface-900 dark:border-surface-800 dark:bg-[#11161C] dark:text-surface-400 dark:hover:border-[#47A389]/45 dark:hover:bg-[#13231E] dark:hover:text-surface-100"
                 >
                     <div class="flex items-center gap-2">
-                        <Search class="h-3.5 w-3.5 text-surface-400" />
+                        <Search
+                            class="h-3.5 w-3.5 text-surface-400 transition-colors group-hover:text-[#35836C] dark:group-hover:text-[#7AD4BA]"
+                        />
                         <span>Cari cepat...</span>
                     </div>
                     <kbd
-                        class="py-0.2 rounded border border-surface-200 bg-surface-100 px-1 text-[9px] font-semibold text-surface-400 dark:border-surface-700 dark:bg-surface-800"
+                        class="rounded border border-surface-200/90 bg-white px-1.5 py-0.5 font-mono text-[9px] font-semibold text-surface-400 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-400"
                     >
                         ⌘K
                     </kbd>
@@ -373,16 +363,21 @@ watch(
 
             <!-- Categorized Navigation Groups -->
             <nav
-                class="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pt-1"
+                class="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-1.5"
             >
                 <div
-                    v-for="section in menuSections"
+                    v-for="(section, sIdx) in menuSections"
                     :key="section.title"
                     class="flex flex-col gap-0.5"
+                    :class="
+                        sIdx > 0
+                            ? 'border-t border-surface-100 pt-3 dark:border-surface-800/70'
+                            : ''
+                    "
                 >
                     <!-- Category Header -->
                     <div
-                        class="px-2 pb-1 text-[10px] font-semibold tracking-wider text-surface-400 uppercase dark:text-surface-500"
+                        class="px-2.5 pb-1.5 text-[10px] font-bold tracking-[0.12em] text-surface-400 uppercase dark:text-surface-500"
                     >
                         {{ section.title }}
                     </div>
@@ -391,18 +386,18 @@ watch(
                     <template v-for="item in section.items" :key="item.label">
                         <Link
                             :href="item.href!"
-                            class="group relative flex h-8 items-center justify-between rounded-lg px-2 text-xs transition-all duration-150"
+                            class="group relative flex h-9 items-center justify-between rounded-lg px-2.5 text-[13px] transition-all duration-150"
                             :class="
                                 isActive(item.href)
-                                    ? 'bg-primary-600/10 font-semibold text-primary-900 dark:bg-primary-400/15 dark:text-primary-200'
-                                    : 'font-medium text-surface-600 hover:bg-surface-200/50 hover:text-surface-900 dark:text-surface-300 dark:hover:bg-surface-900/60 dark:hover:text-white'
+                                    ? 'bg-[#EAF6F2] font-semibold text-[#184B3D] dark:bg-[#47A389]/15 dark:text-[#86D9C0]'
+                                    : 'font-medium text-surface-600 hover:bg-surface-100/80 hover:text-surface-950 dark:text-surface-400 dark:hover:bg-surface-800/55 dark:hover:text-surface-100'
                             "
                             @click="isMobile() ? $emit('close') : undefined"
                         >
                             <!-- Active Accent Indicator -->
                             <span
                                 v-if="isActive(item.href)"
-                                class="absolute top-1.5 bottom-1.5 left-0 w-1 rounded-r-sm bg-primary-600 dark:bg-primary-400"
+                                class="absolute inset-y-1.5 left-0 w-[3px] rounded-r-sm bg-[#47A389]"
                             />
 
                             <div class="flex min-w-0 items-center gap-2.5">
@@ -411,14 +406,14 @@ watch(
                                     class="h-4 w-4 shrink-0 transition-colors"
                                     :class="
                                         isActive(item.href)
-                                            ? 'text-primary-700 dark:text-primary-300'
-                                            : 'text-surface-400 group-hover:text-surface-700 dark:text-surface-400 dark:group-hover:text-surface-200'
+                                            ? 'text-[#2A6A58] dark:text-[#7AD4BA]'
+                                            : 'text-surface-400 group-hover:text-surface-700 dark:text-surface-500 dark:group-hover:text-surface-200'
                                     "
                                 />
                                 <span class="truncate">{{ item.label }}</span>
                             </div>
 
-                            <!-- Count Badge -->
+                            <!-- Count Indicator (Square-corner, non-pill) -->
                             <div
                                 v-if="
                                     item.badge !== undefined &&
@@ -428,11 +423,13 @@ watch(
                                 class="flex items-center"
                             >
                                 <span
-                                    class="py-0.2 rounded px-1.5 text-[10px] font-bold tabular-nums transition-colors"
+                                    class="min-w-[20px] rounded-md px-1.5 py-0.5 text-center font-mono text-[10px] font-bold tabular-nums transition-colors"
                                     :class="
                                         isActive(item.href)
-                                            ? 'bg-primary-600 text-white dark:bg-primary-400 dark:text-surface-950'
-                                            : 'bg-surface-200/70 text-surface-600 dark:bg-surface-800 dark:text-surface-400'
+                                            ? 'bg-[#35836C] text-white dark:bg-[#47A389] dark:text-[#071A14]'
+                                            : item.href === '/notifications'
+                                              ? 'border border-[#FFC107]/45 bg-[#FFF8DF] text-[#7A5400] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/15 dark:text-[#FFD54F]'
+                                              : 'border border-surface-200/80 bg-surface-50 text-surface-600 dark:border-surface-800 dark:bg-surface-900 dark:text-surface-400'
                                     "
                                 >
                                     {{ item.badge }}
@@ -444,28 +441,28 @@ watch(
             </nav>
         </div>
 
-        <!-- Bottom: User Card Footer -->
+        <!-- Bottom: User Profile Card Footer -->
         <div
-            class="mt-4 shrink-0 border-t border-surface-200/80 pt-2.5 dark:border-surface-800/80"
+            class="mt-2 shrink-0 border-t border-surface-200/80 pt-3 dark:border-surface-800/80"
         >
             <div
                 v-if="user"
-                class="flex items-center justify-between rounded-xl p-1.5 transition-colors hover:bg-surface-200/50 dark:hover:bg-surface-900/60"
+                class="flex items-center justify-between gap-2 rounded-xl border border-surface-200/80 bg-surface-50/80 p-2 transition-colors hover:border-[#47A389]/40 dark:border-surface-800/90 dark:bg-[#11161C] dark:hover:border-[#47A389]/40"
             >
                 <Link
                     href="/settings"
-                    class="flex min-w-0 flex-1 items-center gap-2"
+                    class="flex min-w-0 flex-1 items-center gap-2.5"
                 >
                     <div class="relative shrink-0">
                         <img
                             v-if="user.avatar"
                             :src="user.avatar"
                             :alt="user.name"
-                            class="h-7 w-7 rounded-full object-cover ring-1 ring-surface-200 dark:ring-surface-700"
+                            class="h-8 w-8 rounded-lg object-cover ring-1 ring-surface-200 dark:ring-surface-700"
                         />
                         <div
                             v-else
-                            class="flex h-7 w-7 items-center justify-center rounded-full bg-primary-700 text-[10px] font-bold text-white shadow-2xs dark:bg-primary-600"
+                            class="flex h-8 w-8 items-center justify-center rounded-lg bg-[#35836C] font-mono text-[11px] font-bold text-white dark:bg-[#47A389] dark:text-[#071A14]"
                         >
                             {{
                                 user.initials ||
@@ -473,26 +470,34 @@ watch(
                             }}
                         </div>
                         <span
-                            class="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-surface-950"
+                            class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-[#47A389] ring-2 ring-white dark:ring-[#11161C]"
                             title="Online"
                         />
                     </div>
                     <div class="flex min-w-0 flex-col leading-tight">
                         <span
-                            class="truncate text-xs font-medium text-surface-900 dark:text-surface-100"
+                            class="truncate text-xs font-semibold text-surface-900 dark:text-surface-100"
                         >
                             {{ user.name }}
                         </span>
-                        <span class="truncate text-[10px] text-surface-400">
-                            {{ user.roles?.[0] || 'Developer' }}
+                        <span
+                            class="mt-0.5 truncate text-[10px] font-medium text-surface-500 capitalize dark:text-surface-400"
+                        >
+                            {{
+                                (user.roles?.[0] || 'Developer').replace(
+                                    /_/g,
+                                    ' ',
+                                )
+                            }}
                         </span>
                     </div>
                 </Link>
 
                 <button
                     type="button"
-                    class="rounded-lg p-1.5 text-surface-400 transition hover:bg-surface-200 hover:text-rose-600 dark:hover:bg-surface-800 dark:hover:text-rose-400"
+                    class="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-surface-400 transition hover:bg-[#FFF8DF] hover:text-[#8A5D00] dark:hover:bg-[#FFC107]/15 dark:hover:text-[#FFD54F]"
                     title="Keluar"
+                    aria-label="Keluar"
                     @click="handleLogout"
                 >
                     <LogOut class="h-3.5 w-3.5 stroke-[2]" />
@@ -507,12 +512,12 @@ watch(
             @click.self="closeComingSoon"
         >
             <div
-                class="w-full max-w-sm rounded-2xl bg-white p-5 text-surface-900 shadow-xl dark:bg-surface-900 dark:text-white"
+                class="w-full max-w-sm rounded-xl border border-surface-200/90 bg-white p-5 text-surface-900 shadow-floating dark:border-surface-800 dark:bg-[#11161C] dark:text-white"
             >
                 <div class="flex items-center justify-between pb-3">
                     <div class="flex items-center gap-2">
                         <span
-                            class="flex h-7 w-7 items-center justify-center rounded-lg bg-primary-50 text-primary-600 dark:bg-primary-950/20 dark:text-primary-400"
+                            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EAF6F2] text-[#2A6A58] dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
                         >
                             <Sparkles class="h-4 w-4" />
                         </span>

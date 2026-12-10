@@ -3,10 +3,28 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import Avatar from '@/components/ui/Avatar.vue';
+import FilterTabs, { type FilterTabItem } from '@/components/ui/FilterTabs.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
 import Pagination from '@/components/ui/Pagination.vue';
 import { getIcon } from '@/components/sidebar/icons';
 import tasksRoute from '@/routes/tasks';
 import { formatActivityText, getActivityLabel } from '@/lib/activity';
+import {
+    Activity,
+    ArrowUpRight,
+    BarChart3,
+    Calendar,
+    CheckSquare,
+    Clock,
+    GitMerge,
+    MessageSquare,
+    RefreshCw,
+    Search,
+    Shield,
+    Sparkles,
+    Users,
+    X,
+} from '@lucide/vue';
 
 defineOptions({
     layout: AppLayout,
@@ -30,6 +48,7 @@ interface ActivityStats {
     contributors: number;
     tasks: number;
     task_activities: number;
+    workflow_activities: number;
     comment_activities: number;
 }
 
@@ -53,7 +72,7 @@ interface ActivityGroup {
     items: ActivityLogItem[];
 }
 
-type ActivityTypeFilter = 'all' | 'task' | 'comment';
+type ActivityTypeFilter = 'all' | 'workflow' | 'task' | 'comment';
 
 const page = usePage();
 
@@ -97,6 +116,7 @@ const defaultStats: ActivityStats = {
     contributors: 0,
     tasks: 0,
     task_activities: 0,
+    workflow_activities: 0,
     comment_activities: 0,
 };
 
@@ -121,35 +141,79 @@ const canViewTasks = computed(() => Boolean(page.props.can_view_tasks));
 const search = ref(serverFilters.value.search);
 const activeType = ref<ActivityTypeFilter>(
     serverFilters.value.type === 'task' ||
+        serverFilters.value.type === 'workflow' ||
         serverFilters.value.type === 'comment'
         ? serverFilters.value.type
         : 'all',
 );
+const isRefreshing = ref(false);
 
 const hasActiveFilters = computed(
     () => search.value.trim() !== '' || activeType.value !== 'all',
 );
 
-const typeFilters = computed<
-    { value: ActivityTypeFilter; label: string; icon: string; count: number }[]
->(() => [
+const statStrip = computed(() => [
+    {
+        label: 'Total Aktivitas',
+        value: stats.value.total,
+        hint: 'Seluruh riwayat tercatat',
+        icon: Sparkles,
+        iconClass:
+            'border border-[#47A389]/25 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]',
+    },
+    {
+        label: 'Hari Ini',
+        value: stats.value.today,
+        hint: 'Pembaruan sejak 00:00',
+        icon: Clock,
+        iconClass:
+            'border border-[#2A6A58]/25 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/18 dark:text-[#86D9C0]',
+    },
+    {
+        label: 'Kontributor',
+        value: stats.value.contributors,
+        hint: 'Anggota tim terlibat',
+        icon: Users,
+        iconClass:
+            'border border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]',
+    },
+    {
+        label: 'Tugas Terdampak',
+        value: stats.value.tasks,
+        hint: 'Tugas dalam riwayat log',
+        icon: CheckSquare,
+        iconClass:
+            'border border-surface-200/90 bg-surface-50 text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200',
+    },
+]);
+
+const typeFilters = computed<FilterTabItem[]>(() => [
     {
         value: 'all',
         label: 'Semua',
-        icon: 'Activity',
+        icon: Activity,
         count: stats.value.total,
     },
     {
+        value: 'workflow',
+        label: 'Alur Kerja',
+        icon: GitMerge,
+        count: stats.value.workflow_activities,
+        tone: 'teal',
+    },
+    {
         value: 'task',
-        label: 'Perubahan tugas',
-        icon: 'CheckSquare',
+        label: 'Tugas',
+        icon: CheckSquare,
         count: stats.value.task_activities,
+        tone: 'teal',
     },
     {
         value: 'comment',
         label: 'Komentar',
-        icon: 'MessageSquare',
+        icon: MessageSquare,
         count: stats.value.comment_activities,
+        tone: 'gold',
     },
 ]);
 
@@ -158,24 +222,34 @@ const typeSummary = computed(() => {
 
     return [
         {
+            key: 'workflow',
+            label: 'Alur kerja & review',
+            description: 'Mulai kerja, review, persetujuan, dan status',
+            count: stats.value.workflow_activities,
+            icon: GitMerge,
+            bar: 'bg-[#2A6A58] dark:bg-[#58B499]',
+            iconClass:
+                'border border-[#2A6A58]/25 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/18 dark:text-[#86D9C0]',
+        },
+        {
             key: 'task',
             label: 'Perubahan tugas',
-            description: 'Status, prioritas, dan detail tugas',
+            description: 'Pembuatan, pembaruan, dan penugasan',
             count: stats.value.task_activities,
-            icon: 'CheckSquare',
-            bar: 'bg-primary-600',
+            icon: CheckSquare,
+            bar: 'bg-[#47A389]',
             iconClass:
-                'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300',
+                'border border-[#47A389]/25 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]',
         },
         {
             key: 'comment',
             label: 'Komentar & diskusi',
-            description: 'Catatan dan feedback tim',
+            description: 'Catatan dan umpan balik tim',
             count: stats.value.comment_activities,
-            icon: 'MessageSquare',
-            bar: 'bg-sky-400',
+            icon: MessageSquare,
+            bar: 'bg-[#FFC107]',
             iconClass:
-                'bg-sky-50 text-sky-800 dark:bg-sky-950/40 dark:text-sky-200',
+                'border border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]',
         },
     ].map((item) => ({
         ...item,
@@ -295,7 +369,13 @@ function resetFilters(): void {
 }
 
 function refreshActivities(): void {
-    router.reload();
+    if (isRefreshing.value) return;
+    isRefreshing.value = true;
+    router.reload({
+        onFinish: () => {
+            isRefreshing.value = false;
+        },
+    });
 }
 
 function changePage(pageNumber: number): void {
@@ -318,99 +398,99 @@ function typeMeta(type: string): ActivityTypeMeta {
             return {
                 label: 'Tugas dibuat',
                 icon: 'Plus',
-                badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200',
-                marker: 'bg-emerald-600 text-white',
+                badge: 'border border-[#2A6A58]/30 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#86D9C0]',
+                marker: 'bg-[#35836C] text-white dark:bg-[#47A389] dark:text-[#071A14]',
             };
         case 'task.updated':
             return {
                 label: 'Tugas diperbarui',
                 icon: 'Pencil',
-                badge: 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-200',
-                marker: 'bg-primary-600 text-white',
+                badge: 'border border-[#47A389]/30 bg-[#F2FAF7] text-[#2A6A58] dark:border-[#47A389]/30 dark:bg-[#47A389]/14 dark:text-[#7AD4BA]',
+                marker: 'bg-[#47A389] text-white dark:bg-[#47A389] dark:text-[#071A14]',
             };
         case 'task.deleted':
             return {
                 label: 'Tugas dihapus',
                 icon: 'Trash2',
-                badge: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-200',
-                marker: 'bg-rose-600 text-white',
+                badge: 'border border-dashed border-[#FFC107]/65 bg-[#FFF8DF] text-[#7A5200] dark:border-[#FFC107]/40 dark:bg-[#1E1A0E] dark:text-[#FFE082]',
+                marker: 'bg-[#8A5D00] text-[#FFFDF2] dark:bg-[#FFC107] dark:text-[#1E1A0E]',
             };
         case 'comment.created':
             return {
                 label: 'Komentar baru',
                 icon: 'MessageSquare',
-                badge: 'bg-sky-50 text-sky-800 dark:bg-sky-950/40 dark:text-sky-200',
-                marker: 'bg-sky-700 text-white',
+                badge: 'border border-surface-300/80 bg-surface-100 text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200',
+                marker: 'bg-surface-700 text-white dark:bg-surface-300 dark:text-surface-950',
             };
         case 'comment.updated':
             return {
                 label: 'Komentar diperbarui',
                 icon: 'MessageSquare',
-                badge: 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-                marker: 'bg-amber-500 text-white',
+                badge: 'border border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]',
+                marker: 'bg-[#FFC107] text-[#1E1A0E]',
             };
         case 'comment.deleted':
             return {
                 label: 'Komentar dihapus',
                 icon: 'MessageSquare',
-                badge: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-200',
-                marker: 'bg-rose-600 text-white',
+                badge: 'border border-dashed border-[#FFC107]/65 bg-[#FFF8DF] text-[#7A5200] dark:border-[#FFC107]/40 dark:bg-[#1E1A0E] dark:text-[#FFE082]',
+                marker: 'bg-[#8A5D00] text-[#FFFDF2] dark:bg-[#FFC107] dark:text-[#1E1A0E]',
             };
         case 'started':
             return {
                 label: getActivityLabel('started'),
                 icon: 'Play',
-                badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200',
-                marker: 'bg-emerald-600 text-white',
+                badge: 'border border-[#47A389]/35 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]',
+                marker: 'bg-[#47A389] text-white dark:bg-[#47A389] dark:text-[#071A14]',
             };
         case 'submitted_review':
             return {
                 label: getActivityLabel('submitted_review'),
                 icon: 'Send',
-                badge: 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-                marker: 'bg-amber-600 text-white',
+                badge: 'border border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]',
+                marker: 'bg-[#FFC107] text-[#1E1A0E]',
             };
         case 'approved':
             return {
                 label: getActivityLabel('approved'),
                 icon: 'CheckCircle',
-                badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200',
-                marker: 'bg-emerald-600 text-white',
+                badge: 'border border-[#2A6A58]/35 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#86D9C0]',
+                marker: 'bg-[#2A6A58] text-white dark:bg-[#58B499] dark:text-[#071A14]',
             };
         case 'revision_requested':
             return {
                 label: getActivityLabel('revision_requested'),
                 icon: 'RefreshCw',
-                badge: 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-                marker: 'bg-amber-600 text-white',
+                badge: 'border border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]',
+                marker: 'bg-[#FFC107] text-[#1E1A0E]',
             };
         case 'rejected':
             return {
                 label: getActivityLabel('rejected'),
                 icon: 'XCircle',
-                badge: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-200',
-                marker: 'bg-rose-600 text-white',
+                badge: 'border border-dashed border-[#FFC107]/65 bg-[#FFF8DF] text-[#7A5200] dark:border-[#FFC107]/40 dark:bg-[#1E1A0E] dark:text-[#FFE082]',
+                marker: 'bg-[#8A5D00] text-[#FFFDF2] dark:bg-[#FFC107] dark:text-[#1E1A0E]',
             };
         case 'task.reassigned':
             return {
                 label: getActivityLabel('task.reassigned'),
                 icon: 'UserCheck',
-                badge: 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-200',
-                marker: 'bg-primary-600 text-white',
+                badge: 'border border-[#47A389]/30 bg-[#F2FAF7] text-[#2A6A58] dark:border-[#47A389]/30 dark:bg-[#47A389]/14 dark:text-[#7AD4BA]',
+                marker: 'bg-[#35836C] text-white dark:bg-[#47A389] dark:text-[#071A14]',
             };
         case 'status_changed':
             return {
                 label: getActivityLabel('status_changed'),
                 icon: 'GitMerge',
-                badge: 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-200',
-                marker: 'bg-primary-600 text-white',
+                badge: 'border border-[#47A389]/30 bg-[#F2FAF7] text-[#2A6A58] dark:border-[#47A389]/30 dark:bg-[#47A389]/14 dark:text-[#7AD4BA]',
+                marker: 'bg-[#35836C] text-white dark:bg-[#47A389] dark:text-[#071A14]',
             };
         default:
             return {
                 label: 'Aktivitas',
                 icon: 'Activity',
-                badge: 'bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-300',
-                marker: 'bg-surface-500 text-white',
+                badge: 'border border-surface-200 bg-surface-100 text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300',
+                marker: 'bg-surface-600 text-white dark:bg-surface-500 dark:text-white',
             };
     }
 }
@@ -454,7 +534,7 @@ function dateGroupLabel(key: string): string {
     );
 
     if (difference === 0) {
-        return 'Hari ini';
+        return 'Hari Ini';
     }
 
     if (difference === 1) {
@@ -482,232 +562,141 @@ function contributorPercent(count: number): number {
 </script>
 
 <template>
-    <div class="space-y-5">
-        <!-- Header -->
-        <div
-            class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"
+    <div class="mx-auto max-w-7xl space-y-5 pb-10">
+        <!-- 1. Branded Page Header (Illustration preserved 100%, real actions only) -->
+        <PageHeader
+            banner="announce"
+            eyebrow="AUDIT & RIWAYAT"
+            title="Log Aktivitas"
+            description="Pantau setiap transisi alur kerja, pembaruan tugas, dan diskusi tim secara kronologis dalam satu jejak audit."
+            :icon="Activity"
         >
-            <div>
-                <span
-                    class="inline-flex h-6 items-center gap-1.5 rounded-full border border-primary-200 bg-primary-50 px-2.5 text-[10px] font-bold tracking-wider text-primary-700 uppercase dark:border-primary-700/40 dark:bg-primary-900/25 dark:text-primary-200"
-                >
-                    <component :is="getIcon('Sparkles')" class="h-3 w-3" />
-                    Jejak Aktivitas
-                </span>
-                <h1
-                    class="mt-2 text-2xl font-semibold tracking-tight text-surface-950 sm:text-3xl dark:text-surface-50"
-                >
-                    Log Aktivitas
-                </h1>
-                <p
-                    class="mt-1 max-w-2xl text-sm leading-6 text-surface-700 dark:text-surface-200"
-                >
-                    Pantau setiap perubahan tugas dan diskusi tim dalam satu
-                    alur kronologis yang mudah ditelusuri.
-                </p>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-                <span
-                    class="inline-flex items-center gap-2 rounded-xl border border-surface-200 bg-white px-3 py-2 text-xs font-semibold text-surface-600 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-300"
-                >
-                    <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    Log aktif
-                </span>
+            <template #actions>
                 <button
                     type="button"
-                    class="inline-flex items-center gap-2 rounded-xl border border-surface-200 bg-white px-3 py-2 text-xs font-semibold text-surface-700 transition hover:border-surface-300 hover:bg-surface-50 active:scale-95 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-200 dark:hover:border-surface-600 dark:hover:bg-surface-800"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-surface-200/90 bg-white px-3.5 text-xs font-semibold text-surface-700 shadow-2xs transition hover:border-surface-300 hover:bg-surface-50 active:scale-[0.98] disabled:opacity-60 dark:border-surface-700 dark:bg-[#161D25] dark:text-surface-200 dark:hover:border-surface-600 dark:hover:bg-surface-800"
+                    :disabled="isRefreshing"
                     @click="refreshActivities"
                 >
-                    <component :is="getIcon('RefreshCw')" class="h-3.5 w-3.5" />
-                    Segarkan
-                </button>
-            </div>
-        </div>
-
-        <!-- Stats -->
-        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <div class="card flex items-start gap-4 !p-4">
-                <span
-                    class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
-                >
-                    <component :is="getIcon('Sparkles')" class="h-5 w-5" />
-                </span>
-                <div class="min-w-0">
-                    <p
-                        class="text-xs font-medium text-surface-500 dark:text-surface-400"
-                    >
-                        Total aktivitas
-                    </p>
-                    <p
-                        class="mt-1 text-2xl font-bold text-surface-950 dark:text-surface-50"
-                    >
-                        {{ stats.total }}
-                    </p>
-                    <p class="mt-0.5 text-[11px] text-surface-400">
-                        seluruh riwayat
-                    </p>
-                </div>
-            </div>
-
-            <div class="card flex items-start gap-4 !p-4">
-                <span
-                    class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-800 dark:bg-sky-950/40 dark:text-sky-200"
-                >
-                    <component :is="getIcon('Clock')" class="h-5 w-5" />
-                </span>
-                <div class="min-w-0">
-                    <p
-                        class="text-xs font-medium text-surface-500 dark:text-surface-400"
-                    >
-                        Hari ini
-                    </p>
-                    <p
-                        class="mt-1 text-2xl font-bold text-surface-950 dark:text-surface-50"
-                    >
-                        {{ stats.today }}
-                    </p>
-                    <p class="mt-0.5 text-[11px] text-surface-400">
-                        aktivitas tercatat
-                    </p>
-                </div>
-            </div>
-
-            <div class="card flex items-start gap-4 !p-4">
-                <span
-                    class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-                >
-                    <component :is="getIcon('Users')" class="h-5 w-5" />
-                </span>
-                <div class="min-w-0">
-                    <p
-                        class="text-xs font-medium text-surface-500 dark:text-surface-400"
-                    >
-                        Kontributor
-                    </p>
-                    <p
-                        class="mt-1 text-2xl font-bold text-surface-950 dark:text-surface-50"
-                    >
-                        {{ stats.contributors }}
-                    </p>
-                    <p class="mt-0.5 text-[11px] text-surface-400">
-                        anggota terlibat
-                    </p>
-                </div>
-            </div>
-
-            <div class="card flex items-start gap-4 !p-4">
-                <span
-                    class="bg-accent-100 text-accent-700 dark:bg-accent-900/30 dark:text-accent-300 grid h-11 w-11 shrink-0 place-items-center rounded-xl"
-                >
-                    <component :is="getIcon('CheckSquare')" class="h-5 w-5" />
-                </span>
-                <div class="min-w-0">
-                    <p
-                        class="text-xs font-medium text-surface-500 dark:text-surface-400"
-                    >
-                        Tugas terdampak
-                    </p>
-                    <p
-                        class="mt-1 text-2xl font-bold text-surface-950 dark:text-surface-50"
-                    >
-                        {{ stats.tasks }}
-                    </p>
-                    <p class="mt-0.5 text-[11px] text-surface-400">
-                        tugas dalam log
-                    </p>
-                </div>
-            </div>
-        </div>
-
-        <!-- Filters -->
-        <div class="card !p-3 sm:!p-4">
-            <div
-                class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between"
-            >
-                <form
-                    class="relative w-full xl:max-w-md"
-                    role="search"
-                    @submit.prevent="applyFilters"
-                >
-                    <span
-                        class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-surface-400"
-                    >
-                        <component :is="getIcon('Search')" class="h-4 w-4" />
-                    </span>
-                    <input
-                        v-model="search"
-                        type="search"
-                        placeholder="Cari aktivitas, pengguna, atau tugas..."
-                        class="h-10 w-full rounded-xl border border-surface-200 bg-surface-50/80 pr-10 pl-9 text-sm text-surface-900 placeholder-surface-400 transition focus:border-primary-600 focus:bg-white focus:ring-2 focus:ring-primary-600/15 focus:outline-hidden dark:border-surface-700 dark:bg-surface-800/60 dark:text-surface-100 dark:placeholder-surface-400 dark:focus:border-primary-400"
-                        aria-label="Cari aktivitas"
+                    <RefreshCw
+                        class="h-3.5 w-3.5"
+                        :class="{ 'animate-spin': isRefreshing }"
+                        aria-hidden="true"
                     />
-                    <button
-                        v-if="search.length > 0"
-                        type="button"
-                        class="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-surface-400 transition hover:text-surface-700 dark:hover:text-surface-200"
-                        aria-label="Hapus pencarian"
-                        @click="clearSearch"
-                    >
-                        <component :is="getIcon('X')" class="h-4 w-4" />
-                    </button>
-                </form>
+                    <span>{{
+                        isRefreshing ? 'Menyegarkan...' : 'Segarkan'
+                    }}</span>
+                </button>
+                <Link
+                    v-if="canViewTasks"
+                    :href="tasksRoute.index.url()"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#35836C] px-4 text-xs font-semibold text-white shadow-xs transition hover:bg-[#2A6A58] active:scale-[0.98] dark:bg-[#47A389] dark:text-[#071A14] dark:hover:bg-[#58B499]"
+                >
+                    <CheckSquare class="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Daftar Tugas</span>
+                </Link>
+            </template>
+        </PageHeader>
 
-                <div class="flex flex-wrap items-center gap-1.5">
-                    <button
-                        v-for="filter in typeFilters"
-                        :key="filter.value"
-                        type="button"
-                        class="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition"
-                        :class="
-                            activeType === filter.value
-                                ? 'border-primary-200 bg-primary-50 text-primary-800 shadow-2xs dark:border-primary-700/50 dark:bg-primary-900/30 dark:text-primary-200'
-                                : 'border-surface-200 bg-white text-surface-600 hover:border-surface-300 hover:bg-surface-50 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-300 dark:hover:bg-surface-800'
-                        "
-                        @click="setType(filter.value)"
-                    >
-                        <component
-                            :is="getIcon(filter.icon)"
-                            class="h-3.5 w-3.5"
-                        />
-                        {{ filter.label }}
-                        <span
-                            class="rounded-md px-1.5 py-0.5 text-[10px] font-bold"
-                            :class="
-                                activeType === filter.value
-                                    ? 'bg-primary-600 text-white dark:bg-primary-500 dark:text-surface-950'
-                                    : 'bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-300'
-                            "
-                        >
-                            {{ filter.count }}
-                        </span>
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-            <!-- Timeline feed -->
+        <!-- 2. Aligned 4-Metric Strip -->
+        <section
+            class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-surface-200/90 bg-surface-200/75 shadow-card sm:grid-cols-4 dark:border-surface-800 dark:bg-surface-800"
+            aria-label="Ringkasan statistik aktivitas"
+        >
             <div
-                class="overflow-hidden rounded-[24px] border border-surface-200 bg-white shadow-sm dark:border-surface-700 dark:bg-surface-900"
+                v-for="item in statStrip"
+                :key="item.label"
+                class="flex flex-col justify-between bg-white px-3.5 py-3.5 sm:px-5 sm:py-4 dark:bg-[#11161C]"
+            >
+                <p
+                    class="text-[10px] leading-tight font-bold tracking-[0.07em] text-surface-500 uppercase sm:text-[10.5px] sm:tracking-[0.09em] dark:text-surface-400"
+                >
+                    {{ item.label }}
+                </p>
+                <div class="mt-2.5 flex items-end justify-between gap-2">
+                    <p
+                        class="font-mono text-2xl leading-none font-bold text-surface-950 tabular-nums sm:text-[28px] dark:text-surface-50"
+                    >
+                        {{ item.value }}
+                    </p>
+                    <span
+                        class="grid h-8 w-8 shrink-0 place-items-center rounded-lg"
+                        :class="item.iconClass"
+                        aria-hidden="true"
+                    >
+                        <component :is="item.icon" class="h-4 w-4" />
+                    </span>
+                </div>
+                <p
+                    class="mt-2 truncate text-[11px] text-surface-500 dark:text-surface-400"
+                >
+                    {{ item.hint }}
+                </p>
+            </div>
+        </section>
+
+        <!-- 3. Single-Row Unified FilterTabs + Search Toolbar -->
+        <section
+            class="flex flex-col gap-3 rounded-xl border border-surface-200/90 bg-white p-3.5 shadow-card lg:flex-row lg:items-center lg:justify-between dark:border-surface-800 dark:bg-[#11161C]"
+        >
+            <FilterTabs
+                :model-value="activeType"
+                :items="typeFilters"
+                aria-label="Filter jenis aktivitas"
+                @change="(val) => setType(val as ActivityTypeFilter)"
+            />
+
+            <form
+                class="relative w-full lg:w-72 xl:w-80"
+                role="search"
+                @submit.prevent="applyFilters"
+            >
+                <Search
+                    class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-surface-400"
+                    aria-hidden="true"
+                />
+                <input
+                    v-model="search"
+                    type="search"
+                    placeholder="Cari aktivitas, anggota, atau tugas..."
+                    aria-label="Cari aktivitas"
+                    class="h-9 w-full rounded-lg border border-surface-200/90 bg-[#F6F8FA] pr-8 pl-9 text-xs text-surface-900 placeholder-surface-400 transition focus:border-[#47A389] focus:bg-white focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-100 dark:placeholder-surface-500 dark:focus:border-[#47A389]"
+                />
+                <button
+                    v-if="search.length > 0"
+                    type="button"
+                    class="absolute top-1/2 right-2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-md text-surface-400 transition hover:bg-surface-100 hover:text-surface-700 dark:hover:bg-surface-800 dark:hover:text-surface-200"
+                    aria-label="Hapus pencarian"
+                    @click="clearSearch"
+                >
+                    <X class="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+            </form>
+        </section>
+
+        <!-- 4. Main Content Grid: Timeline Feed (Left) + Analytical Rail (Right) -->
+        <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <!-- Timeline Feed -->
+            <section
+                class="min-w-0 overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
             >
                 <div
-                    class="flex flex-col gap-2 border-b border-surface-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5 dark:border-surface-800"
+                    class="flex flex-wrap items-center justify-between gap-2 border-b border-surface-200/80 px-5 py-4 dark:border-surface-800"
                 >
                     <div>
                         <h2
-                            class="text-base font-semibold text-surface-950 dark:text-surface-50"
+                            class="text-sm font-semibold text-surface-950 sm:text-[15px] dark:text-surface-50"
                         >
-                            Riwayat aktivitas
+                            Riwayat Aktivitas
                         </h2>
                         <p
                             class="mt-0.5 text-xs text-surface-500 dark:text-surface-400"
                         >
-                            Aktivitas terbaru dari proyek yang dapat Anda akses.
+                            Urutan kronologis dari proyek yang dapat Anda akses.
                         </p>
                     </div>
                     <span
-                        class="inline-flex w-fit items-center gap-1.5 rounded-full bg-surface-100 px-2.5 py-1 text-[10px] font-bold text-surface-500 dark:bg-surface-800 dark:text-surface-300"
+                        class="inline-flex items-center rounded-md border border-surface-200/90 bg-surface-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-surface-600 tabular-nums dark:border-surface-700 dark:bg-[#0D1117] dark:text-surface-300"
                     >
                         {{ meta.total }} aktivitas
                     </span>
@@ -720,29 +709,29 @@ function contributorPercent(count: number): number {
                     >
                         <div class="flex items-center gap-3">
                             <span
-                                class="inline-flex items-center gap-1.5 rounded-full bg-surface-100 px-2.5 py-1 text-[10px] font-bold tracking-wider text-surface-600 uppercase dark:bg-surface-800 dark:text-surface-300"
+                                class="inline-flex items-center gap-1.5 rounded-md border border-surface-200/90 bg-surface-50 px-2.5 py-1 text-[10px] font-bold tracking-[0.07em] text-surface-700 uppercase dark:border-surface-700 dark:bg-[#0D1117] dark:text-surface-200"
                             >
-                                <component
-                                    :is="getIcon('Calendar')"
-                                    class="h-3 w-3"
+                                <Calendar
+                                    class="h-3 w-3 text-[#47A389]"
+                                    aria-hidden="true"
                                 />
                                 {{ group.label }}
                             </span>
                             <span
-                                class="text-[11px] font-medium text-surface-400"
+                                class="font-mono text-[11px] font-medium text-surface-500 tabular-nums dark:text-surface-400"
                             >
-                                {{ group.items.length }} aktivitas
+                                {{ group.items.length }} item
                             </span>
                             <span
-                                class="h-px flex-1 bg-surface-100 dark:bg-surface-800"
+                                class="h-px flex-1 bg-surface-200/75 dark:bg-surface-800"
                             />
                         </div>
 
-                        <ol class="mt-3">
+                        <ol class="mt-3.5">
                             <li
                                 v-for="(activity, index) in group.items"
                                 :key="activity.id"
-                                class="relative flex gap-3 sm:gap-4"
+                                class="relative flex gap-3 sm:gap-3.5"
                             >
                                 <div
                                     class="flex w-8 shrink-0 flex-col items-center"
@@ -760,7 +749,7 @@ function contributorPercent(count: number): number {
                                             :alt="activity.user_name"
                                         />
                                         <span
-                                            class="absolute -right-1 -bottom-1 grid h-5 w-5 place-items-center rounded-full ring-2 ring-white dark:ring-surface-900"
+                                            class="absolute -right-1 -bottom-1 grid h-4.5 w-4.5 place-items-center rounded-md ring-2 ring-white dark:ring-[#11161C]"
                                             :class="
                                                 typeMeta(activity.activity_type)
                                                     .marker
@@ -780,24 +769,24 @@ function contributorPercent(count: number): number {
                                     </div>
                                     <span
                                         v-if="index < group.items.length - 1"
-                                        class="mt-1 w-px flex-1 bg-surface-200 dark:bg-surface-700"
+                                        class="mt-1.5 w-px flex-1 bg-surface-200 dark:bg-surface-800"
                                         aria-hidden="true"
                                     />
                                 </div>
 
                                 <div
-                                    class="mb-3 min-w-0 flex-1 rounded-2xl border border-surface-100 bg-surface-50/60 p-3.5 transition-colors hover:border-surface-200 hover:bg-surface-50 sm:p-4 dark:border-surface-800 dark:bg-surface-800/20 dark:hover:border-surface-700 dark:hover:bg-surface-800/40"
+                                    class="mb-3 min-w-0 flex-1 rounded-xl border border-surface-200/80 bg-surface-50/45 p-3.5 transition-colors hover:border-surface-300 hover:bg-surface-50/80 sm:px-4 sm:py-3.5 dark:border-surface-800 dark:bg-[#0D1117]/65 dark:hover:border-surface-700 dark:hover:bg-[#0D1117]"
                                 >
                                     <div
                                         class="flex flex-wrap items-center gap-x-2 gap-y-1"
                                     >
                                         <span
-                                            class="text-sm font-semibold text-surface-900 dark:text-surface-100"
+                                            class="text-[13px] font-semibold text-surface-950 dark:text-surface-50"
                                         >
                                             {{ activity.user_name }}
                                         </span>
                                         <span
-                                            class="rounded-full px-2 py-0.5 text-[9.5px] font-bold tracking-wide uppercase"
+                                            class="rounded-md px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase"
                                             :class="
                                                 typeMeta(activity.activity_type)
                                                     .badge
@@ -809,11 +798,11 @@ function contributorPercent(count: number): number {
                                             }}
                                         </span>
                                         <span
-                                            class="ml-auto inline-flex items-center gap-1 text-[11px] text-surface-400"
+                                            class="ml-auto inline-flex items-center gap-1 font-mono text-[11px] text-surface-500 tabular-nums dark:text-surface-400"
                                         >
-                                            <component
-                                                :is="getIcon('Clock')"
+                                            <Clock
                                                 class="h-3 w-3"
+                                                aria-hidden="true"
                                             />
                                             {{
                                                 formatTime(activity.created_at)
@@ -822,7 +811,7 @@ function contributorPercent(count: number): number {
                                     </div>
 
                                     <p
-                                        class="mt-1.5 text-sm leading-6 text-surface-700 dark:text-surface-200"
+                                        class="mt-1.5 text-[13px] leading-relaxed text-surface-700 dark:text-surface-200"
                                     >
                                         {{ actionText(activity) }}
                                     </p>
@@ -834,27 +823,27 @@ function contributorPercent(count: number): number {
                                                 task: activity.task_id,
                                             })
                                         "
-                                        class="mt-2.5 inline-flex max-w-full items-center gap-2 rounded-xl border border-surface-200 bg-white px-2.5 py-1.5 text-xs font-medium text-surface-700 transition hover:border-primary-300 hover:text-primary-700 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-200 dark:hover:border-primary-700 dark:hover:text-primary-300"
+                                        class="mt-2.5 inline-flex max-w-full items-center gap-2 rounded-lg border border-surface-200/90 bg-white px-2.5 py-1 text-xs font-medium text-surface-700 transition hover:border-[#47A389]/50 hover:text-[#1D5E4C] dark:border-surface-700 dark:bg-[#11161C] dark:text-surface-200 dark:hover:border-[#47A389]/50 dark:hover:text-[#7AD4BA]"
                                     >
-                                        <component
-                                            :is="getIcon('CheckSquare')"
-                                            class="h-3.5 w-3.5 shrink-0 text-primary-600 dark:text-primary-300"
+                                        <CheckSquare
+                                            class="h-3.5 w-3.5 shrink-0 text-[#35836C] dark:text-[#7AD4BA]"
+                                            aria-hidden="true"
                                         />
                                         <span class="truncate">{{
                                             activity.task_title
                                         }}</span>
-                                        <component
-                                            :is="getIcon('ArrowUpRight')"
+                                        <ArrowUpRight
                                             class="h-3.5 w-3.5 shrink-0 opacity-60"
+                                            aria-hidden="true"
                                         />
                                     </Link>
                                     <span
                                         v-else
-                                        class="mt-2.5 inline-flex max-w-full items-center gap-2 rounded-xl border border-surface-200 bg-white px-2.5 py-1.5 text-xs font-medium text-surface-700 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-200"
+                                        class="mt-2.5 inline-flex max-w-full items-center gap-2 rounded-lg border border-surface-200/90 bg-white px-2.5 py-1 text-xs font-medium text-surface-700 dark:border-surface-700 dark:bg-[#11161C] dark:text-surface-200"
                                     >
-                                        <component
-                                            :is="getIcon('CheckSquare')"
-                                            class="h-3.5 w-3.5 shrink-0 text-primary-600 dark:text-primary-300"
+                                        <CheckSquare
+                                            class="h-3.5 w-3.5 shrink-0 text-[#35836C] dark:text-[#7AD4BA]"
+                                            aria-hidden="true"
                                         />
                                         <span class="truncate">{{
                                             activity.task_title
@@ -866,63 +855,47 @@ function contributorPercent(count: number): number {
                     </section>
                 </div>
 
+                <!-- Empty State -->
                 <div
                     v-else
                     class="flex flex-col items-center justify-center px-6 py-16 text-center"
                 >
                     <span
-                        class="grid h-14 w-14 place-items-center rounded-2xl bg-surface-100 text-surface-400 dark:bg-surface-800 dark:text-surface-500"
+                        class="grid h-11 w-11 place-items-center rounded-xl border border-surface-200/80 bg-surface-50 text-surface-500 dark:border-surface-700 dark:bg-[#0D1117] dark:text-surface-400"
                     >
                         <component
-                            :is="
-                                getIcon(
-                                    hasActiveFilters ? 'Search' : 'Sparkles',
-                                )
-                            "
-                            class="h-6 w-6"
+                            :is="hasActiveFilters ? Search : Sparkles"
+                            class="h-5 w-5"
+                            aria-hidden="true"
                         />
                     </span>
                     <h3
-                        class="mt-4 text-base font-semibold text-surface-900 dark:text-surface-100"
+                        class="mt-3.5 text-sm font-semibold text-surface-900 dark:text-surface-100"
                     >
                         {{
                             hasActiveFilters
                                 ? 'Tidak ada aktivitas yang cocok'
-                                : 'Belum ada aktivitas'
+                                : 'Belum ada aktivitas tercatat'
                         }}
                     </h3>
                     <p
-                        class="mt-1 max-w-sm text-sm leading-6 text-surface-500 dark:text-surface-400"
+                        class="mt-1 max-w-sm text-xs leading-relaxed text-surface-500 dark:text-surface-400"
                     >
                         {{
                             hasActiveFilters
                                 ? 'Coba kata kunci lain atau hapus filter untuk melihat seluruh riwayat aktivitas.'
-                                : 'Perubahan tugas dan komentar tim akan muncul di sini setelah aktivitas pertama tercatat.'
+                                : 'Perubahan tugas, alur kerja review, dan komentar tim akan muncul di sini.'
                         }}
                     </p>
                     <button
                         v-if="hasActiveFilters"
                         type="button"
-                        class="mt-4 inline-flex items-center gap-2 rounded-xl bg-primary-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-primary-800 active:scale-95 dark:bg-primary-600 dark:hover:bg-primary-500"
+                        class="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#35836C] px-4 text-xs font-semibold text-white transition hover:bg-[#2A6A58] active:scale-[0.98] dark:bg-[#47A389] dark:text-[#071A14] dark:hover:bg-[#58B499]"
                         @click="resetFilters"
                     >
-                        <component
-                            :is="getIcon('RefreshCw')"
-                            class="h-3.5 w-3.5"
-                        />
-                        Hapus filter
+                        <RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Hapus Filter</span>
                     </button>
-                    <Link
-                        v-else-if="canViewTasks"
-                        :href="tasksRoute.index.url()"
-                        class="mt-4 inline-flex items-center gap-2 rounded-xl bg-primary-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-primary-800 active:scale-95 dark:bg-primary-600 dark:hover:bg-primary-500"
-                    >
-                        <component
-                            :is="getIcon('CheckSquare')"
-                            class="h-3.5 w-3.5"
-                        />
-                        Lihat tugas
-                    </Link>
                 </div>
 
                 <Pagination
@@ -934,44 +907,62 @@ function contributorPercent(count: number): number {
                     :total="meta.total"
                     @change="changePage"
                 />
-            </div>
+            </section>
 
-            <!-- Side summaries -->
-            <div class="space-y-5 xl:sticky xl:top-24 xl:self-start">
-                <div class="card">
+            <!-- Right Rail: Exhaustive Composition + Active Contributors -->
+            <aside class="space-y-5 xl:sticky xl:top-20 xl:self-start">
+                <!-- Exhaustive 100% Activity Composition -->
+                <div
+                    class="rounded-xl border border-surface-200/90 bg-white p-5 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+                >
                     <div class="flex items-start justify-between gap-3">
                         <div>
                             <h2
-                                class="text-base font-semibold text-surface-950 dark:text-surface-50"
+                                class="text-sm font-semibold text-surface-950 sm:text-[15px] dark:text-surface-50"
                             >
-                                Komposisi aktivitas
+                                Komposisi Aktivitas
                             </h2>
                             <p
                                 class="mt-0.5 text-xs text-surface-500 dark:text-surface-400"
                             >
-                                Perbandingan jenis aktivitas yang tercatat.
+                                Distribusi 100% dari seluruh aktivitas tercatat.
                             </p>
                         </div>
                         <span
-                            class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-300"
+                            class="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-surface-200/80 bg-surface-50 text-surface-500 dark:border-surface-700 dark:bg-[#0D1117] dark:text-surface-400"
+                            aria-hidden="true"
                         >
-                            <component
-                                :is="getIcon('BarChart3')"
-                                class="h-4 w-4"
-                            />
+                            <BarChart3 class="h-4 w-4" />
                         </span>
                     </div>
 
-                    <div class="mt-5 space-y-4">
+                    <!-- Stacked Composition Bar -->
+                    <div
+                        v-if="stats.total > 0"
+                        class="mt-4 flex h-2 overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
+                    >
+                        <div
+                            v-for="item in typeSummary"
+                            v-show="item.count > 0"
+                            :key="item.key"
+                            class="h-full transition-all"
+                            :class="item.bar"
+                            :style="{ width: `${item.percent}%` }"
+                            :title="`${item.label}: ${item.count} (${item.percent}%)`"
+                        />
+                    </div>
+
+                    <div class="mt-4 space-y-3.5">
                         <div v-for="item in typeSummary" :key="item.key">
                             <div class="flex items-center gap-2.5">
                                 <span
                                     class="grid h-8 w-8 shrink-0 place-items-center rounded-lg"
                                     :class="item.iconClass"
+                                    aria-hidden="true"
                                 >
                                     <component
-                                        :is="getIcon(item.icon)"
-                                        class="h-4 w-4"
+                                        :is="item.icon"
+                                        class="h-3.5 w-3.5"
                                     />
                                 </span>
                                 <div class="min-w-0 flex-1">
@@ -981,24 +972,26 @@ function contributorPercent(count: number): number {
                                         {{ item.label }}
                                     </p>
                                     <p
-                                        class="truncate text-[10px] text-surface-400"
+                                        class="truncate text-[11px] text-surface-500 dark:text-surface-400"
                                     >
                                         {{ item.description }}
                                     </p>
                                 </div>
-                                <div class="text-right">
+                                <div class="text-right font-mono tabular-nums">
                                     <p
-                                        class="text-sm font-bold text-surface-900 dark:text-surface-100"
+                                        class="text-xs font-bold text-surface-950 dark:text-surface-50"
                                     >
                                         {{ item.count }}
                                     </p>
-                                    <p class="text-[10px] text-surface-400">
+                                    <p
+                                        class="text-[10.5px] text-surface-500 dark:text-surface-400"
+                                    >
                                         {{ item.percent }}%
                                     </p>
                                 </div>
                             </div>
                             <div
-                                class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
+                                class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
                             >
                                 <div
                                     class="h-full rounded-full transition-all"
@@ -1008,40 +1001,33 @@ function contributorPercent(count: number): number {
                             </div>
                         </div>
                     </div>
-
-                    <p
-                        class="mt-4 border-t border-surface-100 pt-3 text-[11px] leading-5 text-surface-400 dark:border-surface-800 dark:text-surface-500"
-                    >
-                        Dihitung dari aktivitas yang sesuai dengan pencarian
-                        saat ini.
-                    </p>
                 </div>
 
-                <div class="card">
+                <!-- Active Contributors on Current Page -->
+                <div
+                    class="rounded-xl border border-surface-200/90 bg-white p-5 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
+                >
                     <div class="flex items-start justify-between gap-3">
                         <div>
                             <h2
-                                class="text-base font-semibold text-surface-950 dark:text-surface-50"
+                                class="text-sm font-semibold text-surface-950 sm:text-[15px] dark:text-surface-50"
                             >
-                                Kontributor
+                                Kontributor Aktif
                             </h2>
                             <p
                                 class="mt-0.5 text-xs text-surface-500 dark:text-surface-400"
                             >
-                                Anggota paling aktif di halaman ini.
+                                Anggota paling aktif pada halaman ini.
                             </p>
                         </div>
                         <span
-                            class="rounded-full bg-surface-100 px-2 py-0.5 text-[10px] font-bold text-surface-500 dark:bg-surface-800 dark:text-surface-300"
+                            class="rounded-md border border-surface-200/90 bg-surface-50 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-surface-600 tabular-nums dark:border-surface-700 dark:bg-[#0D1117] dark:text-surface-300"
                         >
                             {{ contributors.length }} orang
                         </span>
                     </div>
 
-                    <div
-                        v-if="contributors.length > 0"
-                        class="mt-4 space-y-3.5"
-                    >
+                    <div v-if="contributors.length > 0" class="mt-4 space-y-3">
                         <div
                             v-for="contributor in contributors"
                             :key="contributor.name"
@@ -1063,16 +1049,16 @@ function contributorPercent(count: number): number {
                                         {{ contributor.name }}
                                     </p>
                                     <span
-                                        class="shrink-0 text-[10px] font-bold text-surface-500 dark:text-surface-400"
+                                        class="shrink-0 font-mono text-[10.5px] font-semibold text-surface-500 tabular-nums dark:text-surface-400"
                                     >
-                                        {{ contributor.count }} aktivitas
+                                        {{ contributor.count }}
                                     </span>
                                 </div>
                                 <div
                                     class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
                                 >
                                     <div
-                                        class="h-full rounded-full bg-primary-500 transition-all dark:bg-primary-400"
+                                        class="h-full rounded-full bg-[#47A389] transition-all dark:bg-[#58B499]"
                                         :style="{
                                             width: `${contributorPercent(contributor.count)}%`,
                                         }"
@@ -1084,30 +1070,28 @@ function contributorPercent(count: number): number {
 
                     <p
                         v-else
-                        class="mt-4 rounded-xl bg-surface-50 px-3 py-4 text-center text-xs text-surface-500 dark:bg-surface-800/40 dark:text-surface-400"
+                        class="mt-4 rounded-lg border border-surface-200/80 bg-surface-50 px-3 py-4 text-center text-xs text-surface-500 dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-400"
                     >
                         Belum ada kontributor pada halaman ini.
                     </p>
                 </div>
 
+                <!-- Compact Scope Notice -->
                 <div
-                    class="rounded-[24px] border border-primary-200/70 bg-primary-50/70 p-4 dark:border-primary-700/40 dark:bg-primary-900/20"
+                    class="flex items-start gap-2.5 rounded-xl border border-[#47A389]/25 bg-[#F2FAF7] px-4 py-3.5 dark:border-[#47A389]/30 dark:bg-[#47A389]/10"
                 >
-                    <div
-                        class="flex items-center gap-2 text-primary-800 dark:text-primary-200"
-                    >
-                        <component :is="getIcon('Shield')" class="h-4 w-4" />
-                        <p class="text-xs font-bold">Akses terbatas</p>
-                    </div>
+                    <Shield
+                        class="mt-0.5 h-4 w-4 shrink-0 text-[#1D5E4C] dark:text-[#7AD4BA]"
+                        aria-hidden="true"
+                    />
                     <p
-                        class="mt-1.5 text-[11px] leading-5 text-primary-700/80 dark:text-primary-200/70"
+                        class="text-[11px] leading-relaxed text-[#2A6A58] dark:text-[#86D9C0]"
                     >
-                        Log hanya menampilkan aktivitas dari proyek yang dapat
-                        Anda akses. Aktivitas baru muncul otomatis setelah
-                        perubahan tersimpan.
+                        Log hanya menampilkan aktivitas dari proyek yang sesuai
+                        dengan hak akses akun Anda.
                     </p>
                 </div>
-            </div>
+            </aside>
         </div>
     </div>
 </template>

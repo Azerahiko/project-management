@@ -82,7 +82,7 @@ Route::middleware(['auth'])->group(function () {
                 'reviewers' => User::whereHas('roles', fn ($q) => $q->where('name', 'reviewer'))
                     ->where('is_active', true)
                     ->orderBy('name')
-                    ->get(['id', 'name', 'email', 'avatar']),
+                    ->get(['id', 'name', 'email', 'avatar', 'avatar_path']),
             ]);
         })->name('projects.create');
     });
@@ -94,7 +94,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/projects/{project}', function (Project $project, Request $request) {
             abort_unless($request->user()->can('view', $project), 403);
 
-            $project->load(['owner', 'projectMembers.user', 'activeTasks.assignee:id,name,avatar']);
+            $project->load(['owner', 'projectMembers.user', 'activeTasks.assignee:id,name,avatar,avatar_path']);
 
             if ($request->user()->can('tasks.view')) {
                 $project->load('tasks.assignee');
@@ -133,13 +133,13 @@ Route::middleware(['auth'])->group(function () {
                 })
                     ->where('is_active', true)
                     ->orderBy('name')
-                    ->get(['id', 'name', 'email', 'avatar']),
+                    ->get(['id', 'name', 'email', 'avatar', 'avatar_path']),
                 'reviewers' => User::whereHas('roles', function ($query) {
                     $query->where('name', 'reviewer');
                 })
                     ->where('is_active', true)
                     ->orderBy('name')
-                    ->get(['id', 'name', 'email', 'avatar']),
+                    ->get(['id', 'name', 'email', 'avatar', 'avatar_path']),
             ]);
         })->name('projects.edit');
     });

@@ -32,7 +32,7 @@ const hintId = props.hint ? `${selectId}-hint` : undefined;
         </label>
         <select
             :id="selectId"
-            :value="modelValue"
+            :value="loading ? '' : modelValue"
             :disabled="disabled || loading"
             :aria-invalid="!!error"
             :aria-busy="loading"
@@ -48,6 +48,7 @@ const hintId = props.hint ? `${selectId}-hint` : undefined;
                     v-for="opt in options"
                     :key="opt.value"
                     :value="opt.value"
+                    :selected="opt.value === modelValue"
                 >
                     {{ opt.label }}
                 </option>

@@ -460,13 +460,14 @@ test('filters notifications by tab', function () {
     $comment = $createNotification('comment');
     $statusChanged = $createNotification('status_changed');
     $projectAdded = $createNotification('project_member_added');
+    $projectTransferred = $createNotification('project_ownership_transferred');
     $readAssigned = $createNotification('assigned', true);
 
     $this->actingAs($this->member1);
 
     $this->getJson('/api/notifications?filter=unread')
         ->assertOk()
-        ->assertJsonCount(4, 'data')
+        ->assertJsonCount(5, 'data')
         ->assertJsonMissing(['id' => (string) $readAssigned->id]);
 
     $taskIds = collect(
@@ -481,16 +482,19 @@ test('filters notifications by tab', function () {
             (string) $statusChanged->id,
             (string) $readAssigned->id,
         )
-        ->not->toContain((string) $projectAdded->id);
+        ->not->toContain((string) $projectAdded->id, (string) $projectTransferred->id);
 
-    $this->getJson('/api/notifications?filter=projects')
-        ->assertOk()
-        ->assertJsonCount(1, 'data')
-        ->assertJsonPath('data.0.id', (string) $projectAdded->id);
+    $projectIds = collect(
+        $this->getJson('/api/notifications?filter=projects')->assertOk()->json('data'),
+    )->pluck('id');
+
+    expect($projectIds)
+        ->toHaveCount(2)
+        ->toContain((string) $projectAdded->id, (string) $projectTransferred->id);
 
     $this->getJson('/api/notifications')
         ->assertOk()
-        ->assertJsonCount(5, 'data');
+        ->assertJsonCount(6, 'data');
 });
 
 test('clamps invalid notification pagination parameters', function () {

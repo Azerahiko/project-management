@@ -2,8 +2,22 @@
 import { computed, ref } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { getIcon } from '@/components/sidebar/icons';
+import PageHeader from '@/components/ui/PageHeader.vue';
+import FilterTabs, { type FilterTabItem } from '@/components/ui/FilterTabs.vue';
 import projectsRoute from '@/routes/projects';
+import {
+    Activity,
+    ArrowUpRight,
+    BarChart3,
+    CheckCircle2,
+    CheckSquare,
+    Clock,
+    Eye,
+    FolderKanban,
+    PauseCircle,
+    Search,
+    X,
+} from '@lucide/vue';
 
 defineOptions({
     layout: AppLayout,
@@ -24,15 +38,17 @@ interface TaskCounts {
     done?: number;
 }
 
+type TaskStageKey = 'todo' | 'in_progress' | 'review' | 'done';
+
 const page = usePage();
 const projects = computed(() => (page.props.projects as ReportProject[]) ?? []);
 const taskCounts = computed(() => (page.props.task_counts as TaskCounts) ?? {});
 const canViewProjects = computed(() => Boolean(page.props.can_view_projects));
 
-// Search, status filter, and sorting for projects list
 const projectSearch = ref('');
 const selectedStatusFilter = ref<string>('all');
 const sortBy = ref<'progress' | 'tasks' | 'name'>('progress');
+const hoveredStage = ref<TaskStageKey | null>(null);
 
 const statusLabels: Record<string, string> = {
     draft: 'Draft',
@@ -43,14 +59,14 @@ const statusLabels: Record<string, string> = {
 };
 
 const projectStatusBadgeClasses: Record<string, string> = {
-    active: 'bg-primary-50 text-primary-800 border-primary-200/80 dark:bg-primary-950/40 dark:text-primary-300 dark:border-primary-800/40',
+    active: 'border-[#47A389]/35 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]',
     completed:
-        'bg-emerald-50 text-emerald-800 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40',
+        'border-[#2A6A58]/35 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/35 dark:bg-[#47A389]/18 dark:text-[#86D9C0]',
     on_hold:
-        'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40',
-    draft: 'bg-surface-100 text-surface-700 border-surface-200 dark:bg-surface-800 dark:text-surface-300 dark:border-surface-700',
+        'border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#FFC107]/12 dark:text-[#FFD54F]',
+    draft: 'border-surface-200/90 bg-surface-50 text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300',
     archived:
-        'bg-surface-100 text-surface-500 border-surface-200 dark:bg-surface-800 dark:text-surface-400 dark:border-surface-700',
+        'border-surface-200/90 bg-surface-100 text-surface-500 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-400',
 };
 
 const totalTasks = computed(() =>
@@ -70,9 +86,58 @@ const activeProjectsCount = computed(
         projects.value.filter((project) => project.status === 'active').length,
 );
 
+const completedProjectsCount = computed(
+    () =>
+        projects.value.filter((project) => project.status === 'completed')
+            .length,
+);
+
+const otherProjectsCount = computed(
+    () =>
+        projects.value.filter(
+            (project) => !['active', 'completed'].includes(project.status),
+        ).length,
+);
+
+const statusFilterTabs = computed<FilterTabItem[]>(() => [
+    {
+        value: 'all',
+        label: 'Semua',
+        icon: FolderKanban,
+        count: projects.value.length,
+    },
+    {
+        value: 'active',
+        label: 'Aktif',
+        icon: Activity,
+        count: activeProjectsCount.value,
+        tone: 'teal',
+    },
+    {
+        value: 'completed',
+        label: 'Selesai',
+        icon: CheckCircle2,
+        count: completedProjectsCount.value,
+        tone: 'teal',
+    },
+    {
+        value: 'other',
+        label: 'Lainnya',
+        icon: PauseCircle,
+        count: otherProjectsCount.value,
+        tone: 'gold',
+    },
+]);
+
 const completionRate = computed(() =>
     totalTasks.value > 0
         ? Math.round((totalCompleted.value / totalTasks.value) * 100)
+        : 0,
+);
+
+const inProgressRate = computed(() =>
+    totalTasks.value > 0
+        ? Math.round((totalInProgress.value / totalTasks.value) * 100)
         : 0,
 );
 
@@ -100,128 +165,129 @@ const averageProjectProgress = computed(() => {
     );
 });
 
-// 4 Cohesive Calm System KPI Cards
-const statCards = computed(() => [
+const statStrip = computed(() => [
     {
         label: 'Total Tugas',
         value: totalTasks.value,
-        subtext: `Dari ${projects.value.length} proyek terdaftar`,
-        icon: 'CheckSquare',
-        badge: `${totalTodo.value} antrean`,
-        iconBg: 'bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-300',
-        progress: undefined,
+        hint: `${projects.value.length} proyek · ${totalTodo.value} belum mulai`,
+        icon: CheckSquare,
+        iconClass:
+            'border border-surface-200/90 bg-surface-50 text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200',
     },
     {
         label: 'Tugas Selesai',
         value: totalCompleted.value,
-        subtext: `${completionRate.value}% dari seluruh tugas ruang kerja`,
-        icon: 'CheckCircle2',
-        badge: `${completionRate.value}% tuntas`,
-        iconBg: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-        progress: completionRate.value,
+        hint: `${completionRate.value}% dari seluruh tugas`,
+        icon: CheckCircle2,
+        iconClass:
+            'border border-[#2A6A58]/25 bg-[#EAF6F2] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/18 dark:text-[#86D9C0]',
     },
     {
-        label: 'Sedang Berjalan',
+        label: 'Sedang Proses',
         value: totalInProgress.value,
-        subtext: 'Dalam pengerjaan aktif oleh tim',
-        icon: 'Clock',
-        badge: 'Aktif',
-        iconBg: 'bg-primary-50 text-primary-800 dark:bg-primary-950/50 dark:text-primary-300',
-        progress: undefined,
+        hint: `${inProgressRate.value}% dalam pengerjaan aktif`,
+        icon: Clock,
+        iconClass:
+            'border border-[#47A389]/25 bg-[#F2FAF7] text-[#1D5E4C] dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]',
     },
     {
         label: 'Menunggu Review',
         value: totalReview.value,
-        subtext:
+        hint:
             totalReview.value > 0
-                ? 'Perlu verifikasi & peninjauan hasil'
+                ? 'Perlu verifikasi reviewer'
                 : 'Semua tugas telah ditinjau',
-        icon: 'Eye',
-        badge: totalReview.value > 0 ? 'Perlu respon' : 'Selesai',
-        iconBg: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-        progress: undefined,
+        icon: Eye,
+        iconClass:
+            'border border-[#FFC107]/45 bg-[#FFFDF2] text-[#8A5D00] dark:border-[#FFC107]/30 dark:bg-[#1E1A0E] dark:text-[#FFD54F]',
     },
 ]);
 
-// Status Breakdown for Tasks
+// Crisp SVG Donut Ring geometry (r=62, C=389.557)
+const DONUT_RADIUS = 62;
+const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
+
 const statusBreakdown = computed(() => {
     const total = totalTasks.value;
-    const stages = [
-        {
-            key: 'todo',
-            label: 'Belum Mulai (To Do)',
-            color: '#cbd5e1',
-            bgClass: 'bg-surface-300',
-        },
-        {
-            key: 'in_progress',
-            label: 'Sedang Berjalan',
-            color: '#86efac',
-            bgClass: 'bg-primary-300',
-        },
-        {
-            key: 'review',
-            label: 'Peninjauan (Review)',
-            color: '#22c55e',
-            bgClass: 'bg-primary-500',
-        },
-        {
-            key: 'done',
-            label: 'Selesai (Done)',
-            color: '#16a34a',
-            bgClass: 'bg-primary-600',
-        },
-    ] as const;
+    const stages: {
+        key: TaskStageKey;
+        label: string;
+        color: string;
+    }[] = [
+        { key: 'done', label: 'Selesai', color: '#2A6A58' },
+        { key: 'in_progress', label: 'Sedang Proses', color: '#47A389' },
+        { key: 'review', label: 'Peninjauan', color: '#FFC107' },
+        { key: 'todo', label: 'Belum Mulai', color: '#CBD3DF' },
+    ];
 
-    return stages.map((item) => {
-        const count = taskCounts.value[item.key] ?? 0;
-
+    const populated = stages.map((stage) => {
+        const count = taskCounts.value[stage.key] ?? 0;
         return {
-            ...item,
+            ...stage,
             count,
             percent: total > 0 ? Math.round((count / total) * 100) : 0,
         };
     });
+
+    const nonZeroCount = populated.filter((item) => item.count > 0).length;
+    const gap = nonZeroCount > 1 ? 2.5 : 0;
+    let cumulative = 0;
+
+    return populated.map((item) => {
+        const rawLength =
+            total > 0 ? (item.count / total) * DONUT_CIRCUMFERENCE : 0;
+        const dashLength = item.count > 0 ? Math.max(rawLength - gap, 2) : 0;
+        const dashOffset = -cumulative;
+        cumulative += rawLength;
+
+        return {
+            ...item,
+            dashArray: `${dashLength} ${DONUT_CIRCUMFERENCE - dashLength}`,
+            dashOffset,
+        };
+    });
 });
 
-const donutGradient = computed(() => {
-    const total = totalTasks.value;
-
-    if (total === 0) {
-        return 'conic-gradient(#e2e8f0 0% 100%)';
+const donutCenterReadout = computed(() => {
+    if (hoveredStage.value) {
+        const active = statusBreakdown.value.find(
+            (stage) => stage.key === hoveredStage.value,
+        );
+        if (active) {
+            return {
+                primary: `${active.percent}%`,
+                secondary: active.label,
+                detail: `${active.count} dari ${totalTasks.value} tugas`,
+            };
+        }
     }
 
-    let cumulative = 0;
-    const stops = statusBreakdown.value.map((status) => {
-        const start = cumulative;
-        cumulative += (status.count / total) * 100;
-
-        return `${status.color} ${start}% ${cumulative}%`;
-    });
-
-    return `conic-gradient(${stops.join(', ')})`;
+    return {
+        primary: `${completionRate.value}%`,
+        secondary: 'Tuntas',
+        detail: `${totalCompleted.value} dari ${totalTasks.value} tugas selesai`,
+    };
 });
 
-// Project Status Summary breakdown
 const projectStatusSummary = computed(() =>
     [
         {
             key: 'active',
             label: 'Aktif',
-            dot: 'bg-primary-600 dark:bg-primary-400',
-            bar: 'bg-primary-600 dark:bg-primary-500',
+            dot: 'bg-[#47A389]',
+            bar: 'bg-[#47A389]',
         },
         {
             key: 'completed',
             label: 'Selesai',
-            dot: 'bg-emerald-600 dark:bg-emerald-400',
-            bar: 'bg-emerald-600 dark:bg-emerald-500',
+            dot: 'bg-[#2A6A58] dark:bg-[#58B499]',
+            bar: 'bg-[#2A6A58] dark:bg-[#58B499]',
         },
         {
             key: 'on_hold',
             label: 'Ditahan',
-            dot: 'bg-amber-500',
-            bar: 'bg-amber-500',
+            dot: 'bg-[#FFC107]',
+            bar: 'bg-[#FFC107]',
         },
         {
             key: 'draft',
@@ -251,11 +317,9 @@ const projectStatusSummary = computed(() =>
     }),
 );
 
-// Filtered and sorted projects
 const filteredProjects = computed(() => {
     let result = [...projects.value];
 
-    // Status filter
     if (selectedStatusFilter.value !== 'all') {
         if (selectedStatusFilter.value === 'other') {
             result = result.filter(
@@ -268,13 +332,11 @@ const filteredProjects = computed(() => {
         }
     }
 
-    // Search query
     const query = projectSearch.value.trim().toLowerCase();
     if (query) {
         result = result.filter((p) => p.name.toLowerCase().includes(query));
     }
 
-    // Sorting
     result.sort((first, second) => {
         if (sortBy.value === 'progress') {
             return (
@@ -293,351 +355,290 @@ const filteredProjects = computed(() => {
 
     return result;
 });
+
+function progressBarClass(project: ReportProject): string {
+    if (project.status === 'on_hold') {
+        return 'bg-[#FFC107]';
+    }
+    if (projectProgress(project) === 100) {
+        return 'bg-[#2A6A58] dark:bg-[#58B499]';
+    }
+    return 'bg-[#47A389]';
+}
+
+function resetFilters(): void {
+    projectSearch.value = '';
+    selectedStatusFilter.value = 'all';
+}
 </script>
 
 <template>
-    <div class="space-y-6 pb-12">
-        <!-- 1. Page Header with Calm System Aesthetics -->
-        <header
-            class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+    <div class="mx-auto max-w-7xl space-y-5 pb-10">
+        <!-- 1. Branded Page Header (Illustration preserved 100%) -->
+        <PageHeader
+            banner="analytics"
+            eyebrow="ANALITIK & LAPORAN"
+            title="Laporan Kinerja Proyek"
+            description="Pantau kemajuan pengerjaan proyek, alokasi tugas, dan tingkat penyelesaian tim dalam satu ringkasan terukur."
+            :icon="BarChart3"
         >
-            <div>
-                <span
-                    class="inline-flex h-6 items-center gap-1.5 rounded-full border border-primary-200/80 bg-primary-50 px-2.5 text-[10px] font-bold tracking-wider text-primary-800 uppercase dark:border-primary-800/40 dark:bg-primary-950/40 dark:text-primary-300"
-                >
-                    <component :is="getIcon('BarChart3')" class="h-3 w-3" />
-                    Analitik & KPI Ruang Kerja
-                </span>
-                <h1
-                    class="mt-2 text-2xl font-semibold tracking-tight text-surface-950 sm:text-3xl dark:text-surface-50"
-                >
-                    Laporan Kinerja Proyek
-                </h1>
-                <p
-                    class="mt-1 max-w-2xl text-sm leading-relaxed text-surface-600 dark:text-surface-300"
-                >
-                    Pantau kemajuan pengerjaan proyek, alokasi tugas, dan
-                    tingkat penyelesaian tim dalam satu tempat.
-                </p>
-            </div>
-
-            <!-- Action Button / Summary -->
-            <div class="flex items-center gap-3">
+            <template v-if="canViewProjects" #actions>
                 <Link
-                    v-if="canViewProjects"
                     :href="projectsRoute.index.url()"
-                    class="btn btn-secondary text-xs shadow-2xs"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-surface-200/90 bg-white px-3.5 text-xs font-semibold text-surface-700 shadow-2xs transition hover:border-surface-300 hover:bg-surface-50 dark:border-surface-700 dark:bg-[#161D25] dark:text-surface-200 dark:hover:border-surface-600 dark:hover:bg-surface-800"
                 >
-                    <component :is="getIcon('FolderKanban')" class="h-4 w-4" />
+                    <FolderKanban class="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Daftar Semua Proyek</span>
                 </Link>
-            </div>
-        </header>
+            </template>
+        </PageHeader>
 
-        <!-- 2. Row of 4 Metric Cards -->
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <!-- 2. Aligned 4-Metric Strip (Identical height across all cells) -->
+        <section
+            class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-surface-200/90 bg-surface-200/75 shadow-card sm:grid-cols-4 dark:border-surface-800 dark:bg-surface-800"
+            aria-label="Ringkasan metrik tugas"
+        >
             <div
-                v-for="stat in statCards"
+                v-for="stat in statStrip"
                 :key="stat.label"
-                class="rounded-3xl border border-surface-200/80 bg-white p-5 shadow-xs transition hover:border-surface-300 dark:border-surface-800 dark:bg-surface-900 dark:hover:border-surface-700"
+                class="flex flex-col justify-between bg-white px-3.5 py-3.5 sm:px-5 sm:py-4 dark:bg-[#11161C]"
             >
-                <div class="flex items-start justify-between gap-3">
+                <p
+                    class="text-[10px] leading-tight font-bold tracking-[0.07em] text-surface-500 uppercase sm:text-[10.5px] sm:tracking-[0.09em] dark:text-surface-400"
+                >
+                    {{ stat.label }}
+                </p>
+                <div class="mt-2.5 flex items-end justify-between gap-2">
                     <p
-                        class="text-xs font-semibold tracking-wide text-surface-500 uppercase dark:text-surface-400"
-                    >
-                        {{ stat.label }}
-                    </p>
-                    <span
-                        class="grid h-10 w-10 shrink-0 place-items-center rounded-2xl"
-                        :class="stat.iconBg"
-                    >
-                        <component :is="getIcon(stat.icon)" class="h-5 w-5" />
-                    </span>
-                </div>
-
-                <div class="mt-2 flex items-baseline gap-2">
-                    <p
-                        class="font-serif text-3xl font-normal text-surface-950 sm:text-4xl dark:text-surface-50"
+                        class="font-mono text-2xl leading-none font-bold text-surface-950 tabular-nums sm:text-[28px] dark:text-surface-50"
                     >
                         {{ stat.value }}
                     </p>
                     <span
-                        class="rounded-full bg-surface-100 px-2 py-0.5 text-[10px] font-semibold text-surface-600 dark:bg-surface-800 dark:text-surface-300"
+                        class="grid h-8 w-8 shrink-0 place-items-center rounded-lg"
+                        :class="stat.iconClass"
+                        aria-hidden="true"
                     >
-                        {{ stat.badge }}
+                        <component :is="stat.icon" class="h-4 w-4" />
                     </span>
                 </div>
-
-                <p class="mt-1 text-xs text-surface-500 dark:text-surface-400">
-                    {{ stat.subtext }}
-                </p>
-
-                <!-- Subtle progress indicator if available -->
-                <div
-                    v-if="stat.progress !== undefined"
-                    class="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
+                <p
+                    class="mt-2 truncate text-[11px] text-surface-500 dark:text-surface-400"
                 >
-                    <div
-                        class="h-full rounded-full bg-primary-600 transition-all duration-700 dark:bg-primary-400"
-                        :style="{ width: `${stat.progress}%` }"
-                    />
-                </div>
+                    {{ stat.hint }}
+                </p>
             </div>
-        </div>
+        </section>
 
-        <!-- 3. Main Content: Project List (Left) + Analytical Summary (Right) -->
-        <div
-            class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start"
+        <!-- 3. Single-Row Unified Toolbar (FilterTabs + Search + Sort) -->
+        <section
+            class="flex flex-col gap-3 rounded-xl border border-surface-200/90 bg-white p-3.5 shadow-card lg:flex-row lg:items-center lg:justify-between dark:border-surface-800 dark:bg-[#11161C]"
         >
-            <!-- Left: Project Performance Section -->
+            <FilterTabs
+                v-model="selectedStatusFilter"
+                :items="statusFilterTabs"
+                aria-label="Filter status proyek"
+            />
+
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div class="relative w-full sm:w-56">
+                    <Search
+                        class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-surface-400"
+                        aria-hidden="true"
+                    />
+                    <input
+                        v-model="projectSearch"
+                        type="search"
+                        placeholder="Cari nama proyek..."
+                        aria-label="Cari nama proyek"
+                        class="h-9 w-full rounded-lg border border-surface-200/90 bg-[#F6F8FA] pr-8 pl-9 text-xs text-surface-900 placeholder-surface-400 transition focus:border-[#47A389] focus:bg-white focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-100 dark:placeholder-surface-500 dark:focus:border-[#47A389]"
+                    />
+                    <button
+                        v-if="projectSearch.length > 0"
+                        type="button"
+                        aria-label="Hapus pencarian proyek"
+                        class="absolute top-1/2 right-2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-md text-surface-400 transition hover:bg-surface-100 hover:text-surface-700 dark:hover:bg-surface-800 dark:hover:text-surface-200"
+                        @click="projectSearch = ''"
+                    >
+                        <X class="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                </div>
+
+                <select
+                    v-model="sortBy"
+                    aria-label="Urutkan proyek"
+                    class="h-9 rounded-lg border border-surface-200/90 bg-[#F6F8FA] px-3 text-xs font-medium text-surface-700 transition focus:border-[#47A389] focus:bg-white focus:ring-2 focus:ring-[#47A389]/15 focus:outline-hidden dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-200 dark:focus:border-[#47A389]"
+                >
+                    <option value="progress">Progres Tertinggi</option>
+                    <option value="tasks">Tugas Terbanyak</option>
+                    <option value="name">Nama (A–Z)</option>
+                </select>
+            </div>
+        </section>
+
+        <!-- 4. Main Content: Project Comparison (Left) + Analytical Summaries (Right) -->
+        <div
+            class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_350px] xl:items-start"
+        >
+            <!-- Left: Project Performance Table Card -->
             <section
-                class="min-w-0 overflow-hidden rounded-3xl border border-surface-200/80 bg-white shadow-xs dark:border-surface-800 dark:bg-surface-900"
+                class="min-w-0 overflow-hidden rounded-xl border border-surface-200/90 bg-white shadow-card dark:border-surface-800 dark:bg-[#11161C]"
             >
                 <!-- Card Header -->
                 <div
-                    class="border-b border-surface-200/80 p-5 sm:p-6 dark:border-surface-800"
+                    class="flex flex-wrap items-center justify-between gap-3 border-b border-surface-200/80 px-5 py-4 dark:border-surface-800"
                 >
-                    <div
-                        class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                        <div>
-                            <h2
-                                class="text-base font-semibold text-surface-950 dark:text-surface-50"
-                            >
-                                Kinerja & Progres Proyek
-                            </h2>
-                            <p
-                                class="mt-0.5 text-xs text-surface-500 dark:text-surface-400"
-                            >
-                                Evaluasi persentase penyelesaian tugas pada
-                                setiap proyek.
-                            </p>
-                        </div>
-
-                        <!-- Status Filter Pills -->
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            <button
-                                type="button"
-                                class="rounded-xl px-2.5 py-1 text-xs font-semibold transition"
-                                :class="
-                                    selectedStatusFilter === 'all'
-                                        ? 'bg-primary-600 text-white shadow-2xs dark:bg-primary-600'
-                                        : 'bg-surface-100 text-surface-600 hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300'
-                                "
-                                @click="selectedStatusFilter = 'all'"
-                            >
-                                Semua ({{ projects.length }})
-                            </button>
-                            <button
-                                type="button"
-                                class="rounded-xl px-2.5 py-1 text-xs font-semibold transition"
-                                :class="
-                                    selectedStatusFilter === 'active'
-                                        ? 'bg-primary-600 text-white shadow-2xs dark:bg-primary-600'
-                                        : 'bg-surface-100 text-surface-600 hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300'
-                                "
-                                @click="selectedStatusFilter = 'active'"
-                            >
-                                Aktif ({{ activeProjectsCount }})
-                            </button>
-                            <button
-                                type="button"
-                                class="rounded-xl px-2.5 py-1 text-xs font-semibold transition"
-                                :class="
-                                    selectedStatusFilter === 'completed'
-                                        ? 'bg-primary-600 text-white shadow-2xs dark:bg-primary-600'
-                                        : 'bg-surface-100 text-surface-600 hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300'
-                                "
-                                @click="selectedStatusFilter = 'completed'"
-                            >
-                                Selesai
-                            </button>
-                            <button
-                                type="button"
-                                class="rounded-xl px-2.5 py-1 text-xs font-semibold transition"
-                                :class="
-                                    selectedStatusFilter === 'other'
-                                        ? 'bg-primary-600 text-white shadow-2xs dark:bg-primary-600'
-                                        : 'bg-surface-100 text-surface-600 hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300'
-                                "
-                                @click="selectedStatusFilter = 'other'"
-                            >
-                                Lainnya
-                            </button>
-                        </div>
+                    <div class="min-w-0">
+                        <h2
+                            class="text-sm font-semibold text-surface-950 sm:text-[15px] dark:text-surface-50"
+                        >
+                            Kinerja & Progres Proyek
+                        </h2>
+                        <p
+                            class="mt-0.5 text-xs text-surface-500 dark:text-surface-400"
+                        >
+                            Perbandingan tingkat penyelesaian tugas pada setiap
+                            proyek tim.
+                        </p>
                     </div>
-
-                    <!-- Search and Sort Bar -->
-                    <div
-                        class="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                        <div class="relative flex-1">
-                            <span
-                                class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-surface-400"
-                            >
-                                <component
-                                    :is="getIcon('Search')"
-                                    class="h-4 w-4"
-                                />
-                            </span>
-                            <input
-                                v-model="projectSearch"
-                                type="search"
-                                placeholder="Cari nama proyek..."
-                                class="input py-2 pl-9 text-xs sm:text-sm"
-                            />
-                        </div>
-
-                        <div class="flex items-center gap-2">
-                            <span
-                                class="text-xs whitespace-nowrap text-surface-500 dark:text-surface-400"
-                            >
-                                Urutkan:
-                            </span>
-                            <select v-model="sortBy" class="input py-2 text-xs">
-                                <option value="progress">
-                                    Progres Tertinggi
-                                </option>
-                                <option value="tasks">Tugas Terbanyak</option>
-                                <option value="name">Nama (A - Z)</option>
-                            </select>
-                        </div>
+                    <div class="flex items-center gap-2">
+                        <span
+                            class="inline-flex items-center gap-1.5 rounded-md border border-surface-200/90 bg-surface-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-surface-600 tabular-nums dark:border-surface-700 dark:bg-[#0D1117] dark:text-surface-300"
+                        >
+                            {{ filteredProjects.length }} proyek
+                        </span>
+                        <span
+                            class="inline-flex items-center gap-1 rounded-md border border-[#47A389]/30 bg-[#F2FAF7] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#1D5E4C] tabular-nums dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
+                        >
+                            Rata-rata {{ averageProjectProgress }}%
+                        </span>
                     </div>
                 </div>
 
-                <!-- Projects List -->
+                <!-- Column Headers (Desktop Alignment Rail) -->
+                <div
+                    v-if="filteredProjects.length > 0"
+                    class="hidden border-b border-surface-200/80 bg-surface-50/70 px-5 py-2.5 text-[10.5px] font-bold tracking-[0.08em] text-surface-500 uppercase sm:grid sm:grid-cols-[minmax(0,1fr)_110px_190px_28px] sm:items-center sm:gap-4 dark:border-surface-800 dark:bg-[#0D1117]/80 dark:text-surface-400"
+                >
+                    <span>Proyek & Status</span>
+                    <span class="text-right">Tugas</span>
+                    <span>Penyelesaian</span>
+                    <span class="sr-only">Aksi</span>
+                </div>
+
+                <!-- Projects Comparison List -->
                 <div
                     v-if="filteredProjects.length > 0"
                     class="divide-y divide-surface-100 dark:divide-surface-800/80"
                 >
-                    <div
+                    <component
+                        :is="canViewProjects ? Link : 'div'"
                         v-for="project in filteredProjects"
                         :key="project.id"
-                        class="group p-4 transition-colors hover:bg-surface-50/70 sm:p-5 dark:hover:bg-surface-800/30"
+                        :href="
+                            canViewProjects
+                                ? projectsRoute.show.url(project.id)
+                                : undefined
+                        "
+                        class="group flex flex-col gap-3 px-4 py-4 transition-colors hover:bg-surface-50/80 sm:grid sm:grid-cols-[minmax(0,1fr)_110px_190px_28px] sm:items-center sm:gap-4 sm:px-5 dark:hover:bg-surface-800/30"
                     >
-                        <div
-                            class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                            <!-- Project Info -->
-                            <div
-                                class="flex min-w-0 flex-1 items-center gap-3.5"
+                        <!-- Col 1: Project Name & Status -->
+                        <div class="flex min-w-0 items-center gap-3">
+                            <span
+                                class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[#47A389]/25 bg-[#F2FAF7] text-[#2A6A58] transition group-hover:border-[#47A389]/45 dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
+                                aria-hidden="true"
                             >
-                                <span
-                                    class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary-50 text-primary-800 shadow-2xs transition group-hover:scale-105 dark:bg-primary-950/50 dark:text-primary-300"
+                                <FolderKanban class="h-4 w-4" />
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p
+                                    class="truncate text-sm font-semibold text-surface-950 transition group-hover:text-[#2A6A58] dark:text-surface-50 dark:group-hover:text-[#7AD4BA]"
                                 >
-                                    <component
-                                        :is="getIcon('FolderKanban')"
-                                        class="h-5 w-5"
-                                    />
-                                </span>
-
-                                <div class="min-w-0 flex-1">
-                                    <div
-                                        class="flex flex-wrap items-center gap-2"
-                                    >
-                                        <Link
-                                            v-if="canViewProjects"
-                                            :href="
-                                                projectsRoute.show.url(
-                                                    project.id,
-                                                )
-                                            "
-                                            class="truncate text-sm font-semibold text-surface-900 transition hover:text-primary-700 sm:text-base dark:text-surface-100 dark:hover:text-primary-300"
-                                        >
-                                            {{ project.name }}
-                                        </Link>
-                                        <span
-                                            v-else
-                                            class="truncate text-sm font-semibold text-surface-900 sm:text-base dark:text-surface-100"
-                                        >
-                                            {{ project.name }}
-                                        </span>
-
-                                        <span
-                                            class="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold"
-                                            :class="
-                                                projectStatusBadgeClasses[
-                                                    project.status
-                                                ] ??
-                                                projectStatusBadgeClasses.draft
-                                            "
-                                        >
-                                            {{
-                                                statusLabels[project.status] ??
+                                    {{ project.name }}
+                                </p>
+                                <div
+                                    class="mt-1 flex flex-wrap items-center gap-2"
+                                >
+                                    <span
+                                        class="inline-flex items-center rounded-md border px-2 py-0.5 text-[10.5px] font-semibold"
+                                        :class="
+                                            projectStatusBadgeClasses[
                                                 project.status
-                                            }}
-                                        </span>
-                                    </div>
-
-                                    <p
-                                        class="mt-1 text-xs text-surface-500 dark:text-surface-400"
+                                            ] ?? projectStatusBadgeClasses.draft
+                                        "
                                     >
-                                        <strong
-                                            class="font-medium text-surface-800 dark:text-surface-200"
-                                        >
-                                            {{ project.completed_tasks_count }}
-                                        </strong>
-                                        dari
-                                        <strong
-                                            class="font-medium text-surface-800 dark:text-surface-200"
-                                        >
-                                            {{ project.tasks_count }}
-                                        </strong>
-                                        tugas telah diselesaikan
-                                    </p>
+                                        {{
+                                            statusLabels[project.status] ??
+                                            project.status
+                                        }}
+                                    </span>
+                                    <span
+                                        class="font-mono text-[11px] text-surface-500 tabular-nums sm:hidden dark:text-surface-400"
+                                    >
+                                        {{ project.completed_tasks_count }}/{{
+                                            project.tasks_count
+                                        }}
+                                        tugas
+                                    </span>
                                 </div>
-                            </div>
-
-                            <!-- Progress Metric -->
-                            <div
-                                class="flex items-center gap-4 sm:w-56 sm:shrink-0"
-                            >
-                                <div class="min-w-0 flex-1">
-                                    <div
-                                        class="mb-1 flex items-center justify-between text-[11px] font-medium text-surface-400"
-                                    >
-                                        <span>Penyelesaian</span>
-                                        <span
-                                            class="font-semibold text-surface-700 dark:text-surface-300"
-                                        >
-                                            {{ projectProgress(project) }}%
-                                        </span>
-                                    </div>
-                                    <div
-                                        class="h-2 w-full overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
-                                    >
-                                        <div
-                                            class="h-full rounded-full transition-all duration-700"
-                                            :class="
-                                                projectProgress(project) === 100
-                                                    ? 'bg-emerald-600 dark:bg-emerald-400'
-                                                    : 'bg-primary-600 dark:bg-primary-400'
-                                            "
-                                            :style="{
-                                                width: `${projectProgress(project)}%`,
-                                            }"
-                                        />
-                                    </div>
-                                </div>
-
-                                <span
-                                    class="hidden font-serif text-xl font-normal text-surface-900 sm:block dark:text-surface-100"
-                                >
-                                    {{ projectProgress(project) }}%
-                                </span>
                             </div>
                         </div>
-                    </div>
+
+                        <!-- Col 2: Task Ratio (Desktop) -->
+                        <div class="hidden text-right sm:block">
+                            <p
+                                class="font-mono text-xs font-semibold text-surface-900 tabular-nums dark:text-surface-100"
+                            >
+                                {{ project.completed_tasks_count }} /
+                                {{ project.tasks_count }}
+                            </p>
+                            <p
+                                class="mt-0.5 text-[10.5px] text-surface-500 dark:text-surface-400"
+                            >
+                                tugas tuntas
+                            </p>
+                        </div>
+
+                        <!-- Col 3: Progress Bar & Percentage -->
+                        <div class="flex items-center gap-3">
+                            <div
+                                class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
+                            >
+                                <div
+                                    class="h-full rounded-full transition-all duration-500"
+                                    :class="progressBarClass(project)"
+                                    :style="{
+                                        width: `${projectProgress(project)}%`,
+                                    }"
+                                />
+                            </div>
+                            <span
+                                class="w-10 shrink-0 text-right font-mono text-xs font-bold text-surface-900 tabular-nums dark:text-surface-100"
+                            >
+                                {{ projectProgress(project) }}%
+                            </span>
+                        </div>
+
+                        <!-- Col 4: Navigation Arrow -->
+                        <span
+                            v-if="canViewProjects"
+                            class="hidden h-7 w-7 place-items-center rounded-md text-surface-400 transition group-hover:bg-[#F2FAF7] group-hover:text-[#1D5E4C] sm:grid dark:group-hover:bg-[#47A389]/15 dark:group-hover:text-[#7AD4BA]"
+                            aria-hidden="true"
+                        >
+                            <ArrowUpRight class="h-4 w-4" />
+                        </span>
+                    </component>
                 </div>
 
                 <!-- Empty State -->
-                <div v-else class="p-12 text-center">
-                    <component
-                        :is="getIcon('FolderKanban')"
-                        class="mx-auto h-10 w-10 text-surface-300 dark:text-surface-600"
-                    />
+                <div v-else class="px-6 py-14 text-center">
+                    <span
+                        class="mx-auto grid h-11 w-11 place-items-center rounded-xl border border-surface-200/90 bg-surface-50 text-surface-400 dark:border-surface-800 dark:bg-[#0D1117] dark:text-surface-500"
+                    >
+                        <FolderKanban class="h-5 w-5" aria-hidden="true" />
+                    </span>
                     <h3
-                        class="mt-3 text-sm font-semibold text-surface-800 dark:text-surface-100"
+                        class="mt-3 text-sm font-semibold text-surface-900 dark:text-surface-100"
                     >
                         Tidak ada proyek yang sesuai
                     </h3>
@@ -650,139 +651,186 @@ const filteredProjects = computed(() => {
                     <button
                         v-if="projectSearch || selectedStatusFilter !== 'all'"
                         type="button"
-                        class="btn btn-secondary mt-4 text-xs"
-                        @click="
-                            projectSearch = '';
-                            selectedStatusFilter = 'all';
-                        "
+                        class="mt-4 inline-flex h-9 items-center rounded-lg border border-surface-200/90 bg-white px-3.5 text-xs font-semibold text-surface-700 transition hover:bg-surface-50 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200"
+                        @click="resetFilters"
                     >
                         Reset Filter
                     </button>
                 </div>
             </section>
 
-            <!-- Right: Summaries & Breakdowns -->
-            <aside class="space-y-6 xl:sticky xl:top-24">
-                <!-- Task Distribution Card -->
+            <!-- Right: Analytical Breakdowns -->
+            <aside class="space-y-5 xl:sticky xl:top-20">
+                <!-- Task Distribution Card (Crisp Interactive SVG Donut) -->
                 <div
-                    class="rounded-3xl border border-surface-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-surface-800 dark:bg-surface-900"
+                    class="rounded-xl border border-surface-200/90 bg-white p-5 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
                 >
-                    <div>
-                        <h2
-                            class="text-base font-semibold text-surface-950 dark:text-surface-50"
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <h2
+                                class="text-sm font-semibold text-surface-950 sm:text-[15px] dark:text-surface-50"
+                            >
+                                Distribusi Tugas
+                            </h2>
+                            <p
+                                class="mt-0.5 text-xs text-surface-500 dark:text-surface-400"
+                            >
+                                Komposisi status seluruh tugas ruang kerja.
+                            </p>
+                        </div>
+                        <span
+                            class="shrink-0 rounded-md border border-surface-200/90 bg-surface-50 px-2 py-0.5 font-mono text-[11px] font-semibold whitespace-nowrap text-surface-600 tabular-nums dark:border-surface-700 dark:bg-[#0D1117] dark:text-surface-300"
                         >
-                            Distribusi Tugas
-                        </h2>
-                        <p
-                            class="mt-0.5 text-xs text-surface-500 dark:text-surface-400"
-                        >
-                            Komposisi status seluruh tugas aktif.
-                        </p>
+                            {{ totalTasks }} total
+                        </span>
                     </div>
 
-                    <!-- Donut Visual -->
-                    <div class="mt-6 flex flex-col items-center">
-                        <div
-                            class="relative h-40 w-40 rounded-full shadow-inner"
-                            :style="{ background: donutGradient }"
-                            role="img"
-                            :aria-label="`Total ${totalTasks} tugas, ${completionRate}% selesai`"
-                        >
-                            <div
-                                class="absolute inset-[20px] grid place-items-center rounded-full bg-white text-center shadow-xs dark:bg-surface-900"
+                    <!-- Interactive SVG Ring -->
+                    <div class="mt-5 flex flex-col items-center">
+                        <div class="relative h-40 w-40">
+                            <svg
+                                viewBox="0 0 160 160"
+                                class="h-full w-full -rotate-90"
+                                role="img"
+                                :aria-label="`Total ${totalTasks} tugas, ${completionRate}% selesai`"
                             >
-                                <div>
-                                    <p
-                                        class="font-serif text-3xl font-normal text-surface-950 dark:text-surface-50"
-                                    >
-                                        {{ completionRate }}%
-                                    </p>
-                                    <p
-                                        class="text-[10px] font-bold tracking-wider text-surface-400 uppercase dark:text-surface-500"
-                                    >
-                                        Tuntas
-                                    </p>
-                                </div>
+                                <!-- Base Track -->
+                                <circle
+                                    cx="80"
+                                    cy="80"
+                                    :r="DONUT_RADIUS"
+                                    fill="none"
+                                    stroke-width="18"
+                                    class="stroke-surface-100 dark:stroke-surface-800"
+                                />
+                                <!-- Stage Segments -->
+                                <circle
+                                    v-for="stage in statusBreakdown"
+                                    v-show="stage.count > 0"
+                                    :key="stage.key"
+                                    cx="80"
+                                    cy="80"
+                                    :r="DONUT_RADIUS"
+                                    fill="none"
+                                    :stroke="stage.color"
+                                    :stroke-width="
+                                        hoveredStage === stage.key ? 21 : 18
+                                    "
+                                    :stroke-dasharray="stage.dashArray"
+                                    :stroke-dashoffset="stage.dashOffset"
+                                    stroke-linecap="butt"
+                                    class="cursor-pointer transition-all duration-200"
+                                    :class="
+                                        hoveredStage &&
+                                        hoveredStage !== stage.key
+                                            ? 'opacity-30'
+                                            : 'opacity-100'
+                                    "
+                                    @mouseenter="hoveredStage = stage.key"
+                                    @mouseleave="hoveredStage = null"
+                                />
+                            </svg>
+
+                            <div
+                                class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center"
+                            >
+                                <p
+                                    class="font-mono text-2xl leading-none font-bold text-surface-950 tabular-nums dark:text-surface-50"
+                                >
+                                    {{ donutCenterReadout.primary }}
+                                </p>
+                                <p
+                                    class="mt-1 text-[10px] font-bold tracking-[0.08em] text-surface-500 uppercase dark:text-surface-400"
+                                >
+                                    {{ donutCenterReadout.secondary }}
+                                </p>
                             </div>
                         </div>
 
                         <p
-                            class="mt-3.5 text-xs font-medium text-surface-600 dark:text-surface-300"
+                            class="mt-3 text-xs font-medium text-surface-600 tabular-nums dark:text-surface-300"
                         >
-                            {{ totalCompleted }} dari {{ totalTasks }} tugas
-                            selesai
+                            {{ donutCenterReadout.detail }}
                         </p>
                     </div>
 
-                    <!-- Stages Legend -->
+                    <!-- Interactive Stages Legend -->
                     <div
-                        class="mt-6 space-y-2.5 border-t border-surface-100 pt-5 dark:border-surface-800"
+                        class="mt-5 space-y-1 border-t border-surface-200/80 pt-4 dark:border-surface-800"
                     >
-                        <div
+                        <button
                             v-for="status in statusBreakdown"
                             :key="status.key"
-                            class="flex items-center justify-between text-xs"
+                            type="button"
+                            class="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs transition"
+                            :class="
+                                hoveredStage === status.key
+                                    ? 'bg-surface-100/90 dark:bg-surface-800/80'
+                                    : 'hover:bg-surface-50 dark:hover:bg-surface-800/40'
+                            "
+                            @mouseenter="hoveredStage = status.key"
+                            @mouseleave="hoveredStage = null"
+                            @focus="hoveredStage = status.key"
+                            @blur="hoveredStage = null"
                         >
-                            <div class="flex min-w-0 items-center gap-2">
+                            <div class="flex min-w-0 items-center gap-2.5">
                                 <span
                                     class="h-2.5 w-2.5 shrink-0 rounded-full"
                                     :style="{ backgroundColor: status.color }"
                                 />
                                 <span
-                                    class="truncate text-surface-700 dark:text-surface-300"
+                                    class="truncate font-medium text-surface-700 dark:text-surface-200"
                                 >
                                     {{ status.label }}
                                 </span>
                             </div>
-                            <div class="flex items-center gap-2 font-medium">
+                            <div
+                                class="flex items-center gap-2 font-mono tabular-nums"
+                            >
                                 <span
-                                    class="text-surface-950 dark:text-surface-100"
+                                    class="font-semibold text-surface-950 dark:text-surface-50"
                                 >
                                     {{ status.count }}
                                 </span>
-                                <span class="text-[11px] text-surface-400">
-                                    ({{ status.percent }}%)
+                                <span
+                                    class="w-9 text-right text-[11px] text-surface-500 dark:text-surface-400"
+                                >
+                                    {{ status.percent }}%
                                 </span>
                             </div>
-                        </div>
+                        </button>
                     </div>
                 </div>
 
-                <!-- Project Status Summary Card -->
+                <!-- Project Status Summary Card (Zero orphan tiles) -->
                 <div
-                    class="rounded-3xl border border-surface-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-surface-800 dark:bg-surface-900"
+                    class="rounded-xl border border-surface-200/90 bg-white p-5 shadow-card dark:border-surface-800 dark:bg-[#11161C]"
                 >
                     <div class="flex items-start justify-between gap-3">
                         <div>
                             <h2
-                                class="text-base font-semibold text-surface-950 dark:text-surface-50"
+                                class="text-sm font-semibold text-surface-950 sm:text-[15px] dark:text-surface-50"
                             >
-                                Ringkasan Proyek
+                                Sebaran Status Proyek
                             </h2>
                             <p
-                                class="mt-0.5 text-xs text-surface-500 dark:text-surface-400"
+                                class="mt-0.5 text-xs text-surface-500 tabular-nums dark:text-surface-400"
                             >
-                                Sebaran status {{ projects.length }} proyek tim.
+                                Ringkasan {{ projects.length }} proyek
+                                terdaftar.
                             </p>
                         </div>
-                        <div class="text-right">
-                            <span
-                                class="text-[10px] font-bold tracking-wider text-surface-400 uppercase"
-                            >
-                                Rata-rata
-                            </span>
-                            <p
-                                class="font-serif text-lg font-normal text-surface-950 dark:text-surface-50"
-                            >
-                                {{ averageProjectProgress }}%
-                            </p>
-                        </div>
+                        <span
+                            class="rounded-md border border-[#47A389]/30 bg-[#F2FAF7] px-2 py-0.5 font-mono text-[11px] font-bold text-[#1D5E4C] tabular-nums dark:border-[#47A389]/30 dark:bg-[#47A389]/15 dark:text-[#7AD4BA]"
+                        >
+                            {{ averageProjectProgress }}%
+                        </span>
                     </div>
 
-                    <!-- Stacked Multi-bar -->
+                    <!-- Stacked Multi-Bar -->
                     <div
                         v-if="projects.length > 0"
-                        class="mt-4 flex h-2.5 overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
+                        class="mt-4 flex h-2 overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
                     >
                         <div
                             v-for="item in projectStatusSummary"
@@ -795,33 +843,46 @@ const filteredProjects = computed(() => {
                         />
                     </div>
 
-                    <!-- Status chips -->
-                    <div class="mt-4 grid grid-cols-2 gap-2">
+                    <!-- Clean Aligned Breakdown List -->
+                    <div class="mt-4 space-y-2.5">
                         <div
                             v-for="item in projectStatusSummary"
                             :key="item.key"
-                            class="rounded-xl border border-surface-200/70 bg-surface-50/50 p-2.5 dark:border-surface-800 dark:bg-surface-950/30"
+                            class="grid grid-cols-[96px_minmax(0,1fr)_56px] items-center gap-3 text-xs"
                         >
-                            <div class="flex items-center gap-1.5">
+                            <div class="flex min-w-0 items-center gap-2">
                                 <span
                                     class="h-2 w-2 shrink-0 rounded-full"
                                     :class="item.dot"
                                 />
                                 <span
-                                    class="truncate text-[11px] font-medium text-surface-600 dark:text-surface-400"
+                                    class="truncate font-medium text-surface-700 dark:text-surface-300"
                                 >
                                     {{ item.label }}
                                 </span>
                             </div>
+
                             <div
-                                class="mt-1 flex items-baseline justify-between"
+                                class="h-1.5 overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"
+                            >
+                                <div
+                                    class="h-full rounded-full transition-all duration-500"
+                                    :class="item.bar"
+                                    :style="{ width: `${item.percent}%` }"
+                                />
+                            </div>
+
+                            <div
+                                class="flex items-baseline justify-end gap-1.5 font-mono tabular-nums"
                             >
                                 <span
-                                    class="font-serif text-base font-normal text-surface-950 dark:text-surface-50"
+                                    class="font-semibold text-surface-900 dark:text-surface-100"
                                 >
                                     {{ item.count }}
                                 </span>
-                                <span class="text-[10px] text-surface-400">
+                                <span
+                                    class="text-[10.5px] text-surface-500 dark:text-surface-400"
+                                >
                                     {{ item.percent }}%
                                 </span>
                             </div>
