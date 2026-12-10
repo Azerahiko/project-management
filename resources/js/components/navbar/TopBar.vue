@@ -89,7 +89,6 @@ function handleSearchSubmit(): void {
         tasks.index.url({ query: { search: searchQuery.value.trim() } }),
     );
 }
-
 </script>
 
 <template>
