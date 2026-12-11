@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { usePage, Link, router } from '@inertiajs/vue3';
+import { usePage, Link } from '@inertiajs/vue3';
 import UserDropdown from './UserDropdown.vue';
 import NotificationDropdown from './NotificationDropdown.vue';
+import GlobalSearchOverlay from './GlobalSearchOverlay.vue';
 import { getIcon } from '@/components/sidebar/icons';
 import { useTheme } from '@/composables/useTheme';
 import { useToast } from '@/composables/useToast';
 import { Plus, Search, Moon, Sun, Menu } from '@lucide/vue';
-import tasks from '@/routes/tasks';
 import penugasan from '@/routes/penugasan';
 import type { User } from '@/types';
 
@@ -26,7 +26,7 @@ const page = usePage();
 const user = computed(() => page.props.auth?.user as User | null);
 const { nextTheme, toggleTheme } = useTheme();
 
-const searchQuery = ref('');
+const searchOpen = ref(false);
 
 const currentPath = computed(() => {
     const raw = page.url || '';
@@ -83,12 +83,7 @@ const canCreateTask = computed(() => {
     );
 });
 
-function handleSearchSubmit(): void {
-    if (!searchQuery.value.trim()) return;
-    router.visit(
-        tasks.index.url({ query: { search: searchQuery.value.trim() } }),
-    );
-}
+
 </script>
 
 <template>
@@ -146,21 +141,24 @@ function handleSearchSubmit(): void {
             </nav>
         </div>
 
-        <!-- Center: Command Search Bar -->
+        <!-- Center: Global Search Trigger -->
         <div class="hidden max-w-md flex-1 justify-center px-2 md:flex">
             <form
-                @submit.prevent="handleSearchSubmit"
-                class="group relative flex h-8.5 w-full items-center rounded-lg border border-surface-200/90 bg-surface-50/90 pr-2 pl-2.5 shadow-2xs transition-all focus-within:border-[#47A389] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#47A389]/15 hover:border-[#47A389]/45 dark:border-surface-800 dark:bg-[#11161C] dark:focus-within:border-[#47A389] dark:focus-within:bg-[#131A22] dark:hover:border-[#47A389]/40"
+                @submit.prevent="searchOpen = true"
+                @click.prevent="searchOpen = true"
+                class="group relative flex h-8.5 w-full cursor-pointer items-center rounded-lg border border-surface-200/90 bg-surface-50/90 pr-2 pl-2.5 shadow-2xs transition-all focus-within:border-[#47A389] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#47A389]/15 hover:border-[#47A389]/45 dark:border-surface-800 dark:bg-[#11161C] dark:focus-within:border-[#47A389] dark:focus-within:bg-[#131A22] dark:hover:border-[#47A389]/40"
             >
                 <Search
                     class="h-3.5 w-3.5 shrink-0 text-surface-400 transition-colors group-focus-within:text-[#35836C] dark:group-focus-within:text-[#7AD4BA]"
                 />
 
                 <input
-                    v-model="searchQuery"
                     type="search"
+                    readonly
                     placeholder="Cari tugas, proyek, aktivitas..."
-                    class="h-full min-w-0 flex-1 bg-transparent px-2.5 text-xs text-surface-900 placeholder-surface-400 focus:outline-hidden dark:text-surface-100 dark:placeholder-surface-500"
+                    aria-label="Buka pencarian global"
+                    class="h-full min-w-0 flex-1 cursor-pointer bg-transparent px-2.5 text-xs text-surface-900 placeholder-surface-400 focus:outline-hidden dark:text-surface-100 dark:placeholder-surface-500"
+                    @focus="searchOpen = true"
                 />
             </form>
         </div>
@@ -183,6 +181,15 @@ function handleSearchSubmit(): void {
             >
                 <button
                     type="button"
+                    class="grid h-7.5 w-7.5 place-items-center rounded-md text-surface-500 transition-colors hover:bg-white hover:text-[#2A6A58] hover:shadow-2xs md:hidden dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-[#7AD4BA]"
+                    aria-label="Buka pencarian global"
+                    @click="searchOpen = true"
+                >
+                    <Search class="h-3.5 w-3.5" />
+                </button>
+
+                <button
+                    type="button"
                     class="grid h-7.5 w-7.5 place-items-center rounded-md text-surface-500 transition-colors hover:bg-white hover:text-[#2A6A58] hover:shadow-2xs dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-[#FFD54F]"
                     :title="nextTheme === 'dark' ? 'Mode Gelap' : 'Mode Terang'"
                     :aria-label="
@@ -203,5 +210,7 @@ function handleSearchSubmit(): void {
             <!-- User Profile Capsule -->
             <UserDropdown v-if="user" :user="user" />
         </div>
+
+        <GlobalSearchOverlay :open="searchOpen" @close="searchOpen = false" />
     </header>
 </template>
