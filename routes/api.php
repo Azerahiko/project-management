@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\ChatController;
+use App\Http\Controllers\Api\GlobalSearchController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\ProjectCommentController;
 use App\Http\Controllers\Api\ProjectController;
@@ -84,6 +85,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
     });
 
     // Read-only endpoints (no rate limit)
+    Route::get('global-search', GlobalSearchController::class)
+        ->middleware('can:dashboard.view')
+        ->name('api.global-search');
     Route::get('users', [UserController::class, 'index'])->middleware('can:users.view', 'token.ability:users:read');
     Route::get('users/{user}', [UserController::class, 'show'])->middleware('can:users.view', 'token.ability:users:read');
     Route::get('roles', [UserController::class, 'roles'])->middleware('can:users.view', 'token.ability:users:read');
