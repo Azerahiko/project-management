@@ -7,7 +7,7 @@ import {
     ref,
     watch,
 } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import tasksRoute from '@/routes/tasks';
 import penugasanRoute from '@/routes/penugasan';
 import projectsRoute from '@/routes/projects';
@@ -60,13 +60,19 @@ const isPenugasan = computed(() => props.mode === 'penugasan');
 
 const { success } = useToast();
 
-const search = ref('');
+const page = usePage();
+const initialSearch =
+    new URL(page.url || '/tasks', 'http://localhost').searchParams
+        .get('search')
+        ?.trim() ?? '';
+
+const search = ref(initialSearch);
 let searchTimeout: ReturnType<typeof setTimeout>;
 
 const viewMode = ref<'list' | 'board'>('list');
 
 const filters = reactive<TaskFilters>({
-    search: '',
+    search: initialSearch,
     status: '',
     priority: '',
     assignee_id: '',
